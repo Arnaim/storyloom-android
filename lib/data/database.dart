@@ -23,7 +23,7 @@ class AppDatabase {
     final path = p.join(dir, 'storyloom.db');
     return openDatabase(
       path,
-       version: 6,
+       version: 7,
        onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE scenarios (
@@ -65,6 +65,8 @@ class AppDatabase {
             current_state TEXT,
             cover_art TEXT,
             background_art TEXT,
+            scenario_title TEXT,
+            scenario_data TEXT,
             created_at INTEGER,
             updated_at INTEGER,
             last_played_at INTEGER
@@ -191,12 +193,16 @@ class AppDatabase {
          if (oldVersion < 5) {
            await db.execute('ALTER TABLE stories ADD COLUMN cover_art TEXT');
          }
-         if (oldVersion < 6) {
-           await db.execute('ALTER TABLE scenarios ADD COLUMN background_art TEXT');
-           await db.execute('ALTER TABLE scenarios ADD COLUMN seed_version INTEGER DEFAULT 0');
-           await db.execute('ALTER TABLE stories ADD COLUMN background_art TEXT');
-           await db.execute('ALTER TABLE npcs ADD COLUMN image TEXT');
-         }
+if (oldVersion < 6) {
+          await db.execute('ALTER TABLE scenarios ADD COLUMN background_art TEXT');
+          await db.execute('ALTER TABLE scenarios ADD COLUMN seed_version INTEGER DEFAULT 0');
+          await db.execute('ALTER TABLE stories ADD COLUMN background_art TEXT');
+          await db.execute('ALTER TABLE npcs ADD COLUMN image TEXT');
+        }
+        if (oldVersion < 7) {
+          await db.execute('ALTER TABLE stories ADD COLUMN scenario_title TEXT');
+          await db.execute('ALTER TABLE stories ADD COLUMN scenario_data TEXT');
+        }
        },
     );
   }
@@ -230,7 +236,7 @@ class AppDatabase {
         'seed_version': s.seedVersion,
       };
 
-  static const _currentSeedVersion = 2;
+  static const _currentSeedVersion = 3;
 
   Future<void> seedIfEmpty() async {
     final db = await instance.db;
@@ -257,7 +263,23 @@ class AppDatabase {
   }
 
   Future<void> _refreshSamples(Database db) async {
-    // Delete old sample scenarios and re-insert the current ones
+    // 1. Find sample scenario IDs still referenced by existing stories.
+    //    These must survive the refresh — otherwise stories lose their
+    //    scenario link and throw "Scenario missing for story $storyId".
+    final referencedRows = await db.query('stories',
+        distinct: true, columns: ['scenario_id']);
+    final referencedIds = referencedRows
+        .map((r) => r['scenario_id'] as int)
+        .where((id) => id > 0)
+        .toSet();
+
+    // 2. Promote referenced samples to user scenarios (is_sample = 0) so
+    //    they survive the upcoming delete.
+    for (final id in referencedIds) {
+      await db.update('scenarios', {'is_sample': 0}, where: 'id = ?', whereArgs: [id]);
+    }
+
+    // 3. Delete remaining old sample scenarios and re-insert current seeds.
     await db.delete('scenarios', where: 'is_sample = 1');
     final batch = db.batch();
     for (final s in SeedScenarios.all) {
@@ -397,6 +419,8 @@ class AppDatabase {
       'current_state': jsonEncode(s.currentState),
       'cover_art': s.coverArt,
       'background_art': s.backgroundArt,
+      'scenario_title': s.scenarioTitle,
+      'scenario_data': s.scenarioData != null ? jsonEncode(s.scenarioData) : null,
       'created_at': now,
       'updated_at': now,
       'last_played_at': now,
@@ -431,6 +455,8 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
         lastPlayedAt: (r['last_played_at'] as num?)?.toInt() ?? 0,
         coverArt: r['cover_art'] as String?,
         backgroundArt: r['background_art'] as String?,
+        scenarioTitle: r['scenario_title'] as String?,
+        scenarioData: _decodeMap(r['scenario_data']),
       );
 
   Future<void> updateStory(Story s) async {
@@ -447,6 +473,8 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
           'current_state': jsonEncode(s.currentState),
           'cover_art': s.coverArt,
           'background_art': s.backgroundArt,
+          'scenario_title': s.scenarioTitle,
+          'scenario_data': s.scenarioData != null ? jsonEncode(s.scenarioData) : null,
           'updated_at': DateTime.now().millisecondsSinceEpoch,
           'last_played_at': DateTime.now().millisecondsSinceEpoch,
         },
@@ -875,6 +903,21 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
     );
     if (rows.isEmpty) return null;
     return _decodeMap(rows.first['snapshot']);
+  }
+
+  /// Returns all world snapshots for a story, ordered by seq.
+  Future<List<Map<String, dynamic>>> getWorldSnapshotsForStory(int storyId) async {
+    final db = await instance.db;
+    final rows = await db.query(
+      'world_snapshots',
+      where: 'story_id = ?',
+      whereArgs: [storyId],
+      orderBy: 'seq ASC',
+    );
+    return rows.map((r) => {
+      'seq': r['seq'] as int,
+      'snapshot': _decodeMap(r['snapshot']),
+    }).toList();
   }
 
   // ------------------------------------------------------------------- //

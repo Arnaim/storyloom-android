@@ -384,10 +384,10 @@ class GeminiService {
     return text.length > 4000 ? text.substring(0, 4000) : text;
   }
 
-  Future<String> generateOpening(String userMessage) async {
+  Future<String> generateOpening(String userMessage, {String? systemPrompt}) async {
     if (_useOpenAiFormat) {
       return _openAiComplete(
-        'You are Storyloom\'s narrator: an immersive, masterful interactive-fiction engine. '
+        systemPrompt ?? 'You are Storyloom\'s narrator: an immersive, masterful interactive-fiction engine. '
         'Write the opening scene for this story.',
         userMessage,
         temperature: _settings.temperature,
@@ -399,6 +399,7 @@ class GeminiService {
         temperature: _settings.temperature,
         maxOutputTokens: _settings.maxOutputTokens,
       ),
+      system: systemPrompt != null ? Content.system(systemPrompt) : null,
     );
     final response = await _withRetry(
       () => model.generateContent([Content.text(userMessage)]),

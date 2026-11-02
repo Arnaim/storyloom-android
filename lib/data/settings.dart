@@ -17,6 +17,7 @@ class AppSettings {
     this.summarizeEveryTurns = 8,
     this.maxSuggestions = 4,
     this.darkMode = true,
+    this.useKaomoji = true,
   });
 
   String apiKey;
@@ -30,6 +31,7 @@ class AppSettings {
   int summarizeEveryTurns;
   int maxSuggestions;
   bool darkMode;
+  bool useKaomoji;
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
         apiKey: (j['api_key'] as String?) ?? '',
@@ -43,14 +45,15 @@ class AppSettings {
         summarizeEveryTurns: (j['summarize_every_turns'] as num?)?.toInt() ?? 8,
         maxSuggestions: (j['max_suggestions'] as num?)?.toInt() ?? 4,
         darkMode: j['dark_mode'] as bool? ?? true,
+        useKaomoji: j['use_kaomoji'] as bool? ?? true,
       );
-}
+  }
 
 class SettingsStore {
   static const _key = 'storyloom_settings';
   static const _secureKey = 'gemini_api_key';
   static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(),
   );
 
   Future<AppSettings> load() async {
@@ -103,6 +106,7 @@ class SettingsStore {
           'summarize_every_turns': s.summarizeEveryTurns,
           'max_suggestions': s.maxSuggestions,
           'dark_mode': s.darkMode,
+          'use_kaomoji': s.useKaomoji,
         }));
     try {
       if (s.apiKey.trim().isNotEmpty) {

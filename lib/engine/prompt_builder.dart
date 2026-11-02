@@ -38,6 +38,15 @@ const String storytellingRules = '''STORYTELLING RULES (follow exactly):
    the shortest response that lands the beat is the right one.
 10. Vary sentence rhythm and sensory detail; avoid repeating earlier phrasing.''';
 
+/// Kaomoji rule injected into the system prompt when anime-style textual
+/// emojis are enabled. Sprinkled into NPC dialogue only, never narration.
+const String kaomojiRule = '''11. ANIME FLAVOR: Sprinkle inline kaomoji (textual emojis) into NPC
+   dialogue to convey tone — e.g. "(•̀ᴗ•́)و" for determination, "(>_<)" for
+   frustration, "(´• ω •`)" for shyness, "(⌐■_■)" for coolness,
+   "(´｡• ᵕ •｡`)" for warmth, "(。-`ω´-)" for embarrassment. Use sparingly
+   (1 per 2-3 lines), only inside quoted speech, never in narration. Match
+   the character's personality and the scene's emotional beat.''';
+
 const String outputContract = '''FORMAT:
 Write narrative prose only. No lists, no headings, no markdown formatting,
 no out-of-character remarks.
@@ -61,7 +70,7 @@ String ratingNote(String rating) {
       "no graphic violence, no sexual content.";
 }
 
-String buildSystemPrompt(Scenario s) {
+String buildSystemPrompt(Scenario s, {bool useKaomoji = false}) {
   final parts = <String>[
     "You are Storyloom's narrator: an immersive, masterful interactive-fiction engine.",
     'SCENARIO: ${s.title}',
@@ -70,7 +79,7 @@ String buildSystemPrompt(Scenario s) {
   if (s.tone.trim().isNotEmpty) parts.add('TONE: ${s.tone}');
   if (s.rules.trim().isNotEmpty) parts.add('WORLD RULES (obey strictly):\n${s.rules}');
   parts.add(ratingNote(s.contentRating));
-  parts.add(storytellingRules);
+  parts.add(useKaomoji ? '$storytellingRules\n\n$kaomojiRule' : storytellingRules);
   parts.add(outputContract);
   return parts.join('\n\n');
 }
@@ -308,6 +317,7 @@ class PromptBundle {
     this.isContinue = false,
     this.actionIsAction = false,
     this.npcMemories = const [],
+    this.useKaomoji = false,
   });
 
   final String system;
@@ -321,6 +331,7 @@ class PromptBundle {
   final bool isContinue;
   final bool actionIsAction;
   final List<NPCMemory> npcMemories;
+  final bool useKaomoji;
 
   String userMessage() {
     final parts = <String>[

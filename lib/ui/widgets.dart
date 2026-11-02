@@ -186,6 +186,7 @@ class TagChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.secondaryContainer.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.espressoInk, width: 2),
       ),
       child: Text(
         label,
@@ -220,7 +221,7 @@ class ScenarioCover extends StatelessWidget {
         child: isFile
             ? Image.file(
                 File(cover.startsWith('file:')
-                    ? Uri.parse(cover).toFilePath().replaceFirst(Platform.isWindows ? '/': '', '')
+                    ? Uri.parse(cover).toFilePath().replaceFirst(Platform.isWindows ? '/' : '', '')
                     : cover),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
@@ -247,10 +248,10 @@ class ScenarioCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final accent = gradientColorFor(
+    gradientColorFor(
         scenario.genre.isNotEmpty ? scenario.genre : scenario.title);
     return DecoratedBox(
-      decoration: glowCard(accent.withValues(alpha: 0.35)),
+      decoration: hardShadow(),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),

@@ -15,7 +15,7 @@ class StoryExportService {
   StoryExportService._();
   static final StoryExportService instance = StoryExportService._();
 
-  static const int exportFormatVersion = 1;
+  static const int exportFormatVersion = 2;
 
   /// Exports a single story and all its associated data (messages, NPCs, quests,
   /// inventory, memories, snapshots) to a JSON string.
@@ -30,6 +30,7 @@ class StoryExportService {
     final items = await db.inventoryForStory(storyId);
     final memories = await db.memoriesForStory(storyId, activeOnly: false);
     final npcMemories = await db.npcMemoriesForStory(storyId);
+    final worldSnapshots = await db.getWorldSnapshotsForStory(storyId);
 
     // Include the source scenario (title + full data) so imports can
     // reconstruct the scenario when the original ID no longer exists.
@@ -49,6 +50,7 @@ class StoryExportService {
       'inventory_items': items.map((i) => i.toJson()).toList(),
       'memories': memories.map((m) => m.toJson()).toList(),
       'npc_memories': npcMemories.map((m) => m.toJson()).toList(),
+      'world_snapshots': worldSnapshots,
     };
 
     return const JsonEncoder.withIndent('  ').convert(payload);
@@ -67,6 +69,7 @@ class StoryExportService {
       final items = await db.inventoryForStory(s.id);
       final memories = await db.memoriesForStory(s.id, activeOnly: false);
       final npcMemories = await db.npcMemoriesForStory(s.id);
+      final worldSnapshots = await db.getWorldSnapshotsForStory(s.id);
       final scenario = await db.getScenario(s.scenarioId);
 
       allStoriesData.add({
@@ -79,6 +82,7 @@ class StoryExportService {
         'inventory_items': items.map((i) => i.toJson()).toList(),
         'memories': memories.map((m) => m.toJson()).toList(),
         'npc_memories': npcMemories.map((m) => m.toJson()).toList(),
+        'world_snapshots': worldSnapshots,
       });
     }
 
@@ -145,8 +149,13 @@ class StoryExportService {
 
     final db = AppDatabase.instance;
 
-    // Resolve the scenario with a multi-strategy fallback so re-imports
-    // survive seed renumbering (10 → 16 scenarios) and title changes.
+    // Resolve the scenario. PRIORITY ORDER (per user request):
+    // 1. ALWAYS recreate from embedded scenario data if available — this
+    //    preserves the exact scenario state at export time, ignoring any
+    //    local changes to the same scenario on the target device.
+    // 2. Fall back to ID match (for v1 exports without embedded scenario).
+    // 3. Fall back to title match.
+    // 4. Last resort: first scenario in library.
     final originalScenarioId =
         (storyMap['scenario_id'] as num?)?.toInt() ?? 0;
     final exportedTitle = data['scenario_title'] as String?;
@@ -157,20 +166,8 @@ class StoryExportService {
     Scenario? scenario;
     String resolution = 'id $originalScenarioId';
 
-    // 1. Try exact ID match
-    if (originalScenarioId > 0) {
-      scenario = await db.getScenario(originalScenarioId);
-      if (scenario != null) resolution = 'id $originalScenarioId';
-    }
-
-    // 2. Try title match (case-insensitive)
-    if (scenario == null && exportedTitle != null && exportedTitle.trim().isNotEmpty) {
-      scenario = await db.getScenarioByTitle(exportedTitle);
-      if (scenario != null) resolution = 'title "$exportedTitle"';
-    }
-
-    // 3. Recreate from embedded scenario data (user scenario, not a seed)
-    if (scenario == null && embeddedScenario != null) {
+    // 1. ALWAYS recreate from embedded scenario data if available
+    if (embeddedScenario != null) {
       final recreated = Scenario(
         id: 0,
         title: embeddedScenario.title,
@@ -201,6 +198,17 @@ class StoryExportService {
       final newId = await db.insertUserScenario(recreated);
       scenario = await db.getScenario(newId);
       resolution = 'recreated from embedded data';
+    }
+    // 2. Try exact ID match (v1 exports without embedded scenario)
+    else if (originalScenarioId > 0) {
+      scenario = await db.getScenario(originalScenarioId);
+      if (scenario != null) resolution = 'id $originalScenarioId';
+    }
+
+    // 3. Try title match (case-insensitive)
+    if (scenario == null && exportedTitle != null && exportedTitle.trim().isNotEmpty) {
+      scenario = await db.getScenarioByTitle(exportedTitle);
+      if (scenario != null) resolution = 'title "$exportedTitle"';
     }
 
     // 4. Last resort: first scenario in the library
@@ -235,6 +243,8 @@ class StoryExportService {
           : {},
       coverArt: storyMap['cover_art'] as String?,
       backgroundArt: storyMap['background_art'] as String?,
+      scenarioTitle: scenario.title,
+      scenarioData: scenario.toJson(),
     );
 
     final newStoryId = await db.createStory(importedStory);
@@ -344,8 +354,23 @@ class StoryExportService {
       }
     }
 
+    // Import world snapshots (for rewind checkpoints)
+    final snapshotsRaw = data['world_snapshots'] as List? ?? [];
+    for (final snap in snapshotsRaw) {
+      if (snap is Map) {
+        final snapMap = Map<String, dynamic>.from(snap);
+        final seq = (snapMap['seq'] as num?)?.toInt() ?? 0;
+        final snapshot = snapMap['snapshot'] is Map
+            ? Map<String, dynamic>.from(snapMap['snapshot'] as Map)
+            : <String, dynamic>{};
+        if (seq > 0 && snapshot.isNotEmpty) {
+          await db.saveWorldSnapshot(newStoryId, seq, snapshot);
+        }
+      }
+    }
+
     return 'Imported "${importedStory.title}" — scenario matched via $resolution '
-        '(${messagesRaw.length} messages, ${npcsRaw.length} NPCs).';
+        '(${messagesRaw.length} messages, ${npcsRaw.length} NPCs, ${snapshotsRaw.length} snapshots).';
   }
 
   Future<String> _importAllStories(Map<String, dynamic> data) async {
@@ -357,7 +382,23 @@ class StoryExportService {
     var count = 0;
     for (final storyData in storiesList) {
       if (storyData is Map<String, dynamic>) {
-        await _importSingleStory(storyData);
+        // Wrap each story entry to match single_story format for _importSingleStory
+        final wrapped = {
+          'app': 'Storyloom',
+          'type': 'single_story',
+          'format_version': data['format_version'] ?? exportFormatVersion,
+          'story': storyData['story'],
+          'scenario_title': storyData['scenario_title'],
+          'scenario': storyData['scenario'],
+          'messages': storyData['messages'],
+          'npcs': storyData['npcs'],
+          'quests': storyData['quests'],
+          'inventory_items': storyData['inventory_items'],
+          'memories': storyData['memories'],
+          'npc_memories': storyData['npc_memories'],
+          'world_snapshots': storyData['world_snapshots'],
+        };
+        await _importSingleStory(wrapped);
         count++;
       }
     }

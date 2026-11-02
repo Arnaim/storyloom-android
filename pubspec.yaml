@@ -35,14 +35,16 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   google_generative_ai: ^0.4.7
+  google_fonts: ^6.2.1
   http: ^1.6.0
   sqflite: ^2.4.3
   path: ^1.9.1
   path_provider: ^2.1.6
   shared_preferences: ^2.5.5
   provider: ^6.1.5+1
-  flutter_secure_storage: 9.2.4
+  flutter_secure_storage: ^11.2.0
   image_picker: ^1.1.2
+  file_picker: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -63,13 +65,24 @@ dev_dependencies:
 flutter:
 
   # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
+  # included with your application, so that you can use the
+  # Material Icons class.
   uses-material-design: true
 
   assets:
     - assets/covers/
     - assets/branding/
+
+  fonts:
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka-Regular.ttf
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Fredoka-Regular.ttf
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/Fredoka-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

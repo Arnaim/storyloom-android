@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +28,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _testResult;
   bool _saving = false;
   bool _fetchingModels = false;
+  bool _importing = false;
   List<String> _fetchedModels = [];
   String? _fetchError;
 
@@ -54,6 +58,7 @@ class _SettingsPageState extends State<SettingsPage> {
         summarizeEveryTurns: s.summarizeEveryTurns,
         maxSuggestions: s.maxSuggestions,
         darkMode: s.darkMode,
+        useKaomoji: s.useKaomoji,
       );
 
   void _set(void Function(AppSettings) mutate) {
@@ -445,88 +450,54 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: _draft.darkMode,
                 onChanged: (v) => _set((s) => s.darkMode = v),
               ),
+              SwitchListTile(
+                secondary: const Icon(Icons.emoji_emotions_outlined),
+                title: const Text('Anime-style kaomoji in dialogue'),
+                subtitle: const Text('Sprinkle textual emojis like (•̀ᴗ•́)و into NPC speech'),
+                value: _draft.useKaomoji,
+                onChanged: (v) => _set((s) => s.useKaomoji = v),
+              ),
             ],
           ),
           _section(
             'Data Management',
             children: [
               ListTile(
-                leading: const Icon(Icons.upload_file_outlined),
-                title: const Text('Export a story'),
-                subtitle: const Text('Copy story JSON to clipboard'),
-                onTap: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  final stories = await AppDatabase.instance.listStories();
-                  if (!mounted) return;
-                  if (stories.isEmpty) {
-                    messenger.showSnackBar(const SnackBar(content: Text('No stories to export.')));
-                    return;
-                  }
-
-                  final selected = await showDialog<Story>(
-                    context: context,
-                    builder: (ctx) => SimpleDialog(
-                      title: const Text('Select a story to export'),
-                      children: stories.map((s) => SimpleDialogOption(
-                        onPressed: () => Navigator.pop(ctx, s),
-                        child: Text(s.title),
-                      )).toList(),
-                    ),
-                  );
-                  if (selected == null) return;
-
-                  try {
-                    final json = await StoryExportService.instance.exportStoryJson(selected.id);
-                    await Clipboard.setData(ClipboardData(text: json));
-                    if (!mounted) return;
-                    messenger.showSnackBar(const SnackBar(content: Text('Copied story JSON to clipboard.')));
-                  } catch (e) {
-                    if (!mounted) return;
-                    messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
-                  }
-                },
+                leading: const Icon(Icons.file_download_outlined),
+                title: const Text('Export story to file'),
+                subtitle: const Text('Save story JSON to a .json file (recommended)'),
+                onTap: _exportStoryToFile,
               ),
               ListTile(
-                leading: const Icon(Icons.download_for_offline_outlined),
-                title: const Text('Import data'),
-                subtitle: const Text('Paste story JSON to restore'),
-                onTap: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  final key = TextEditingController();
-                  await showDialog<void>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Import story JSON'),
-                      content: SizedBox(
-                        width: double.maxFinite,
-                        child: TextField(
-                          controller: key,
-                          decoration: const InputDecoration(hintText: 'Paste story JSON here'),
-                          maxLines: 10,
-                        ),
-                      ),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                        FilledButton(
-                          onPressed: () async {
-                            final json = key.text.trim();
-                            if (json.isEmpty) return;
-                            try {
-                              final result = await StoryExportService.instance.importFromJson(json);
-                              if (!mounted) return;
-                              messenger.showSnackBar(SnackBar(content: Text(result)));
-                              Navigator.pop(ctx);
-                            } catch (e) {
-                              if (!mounted) return;
-                              messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
-                            }
-                          },
-                          child: const Text('Import'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                leading: const Icon(Icons.cloud_download_outlined),
+                title: const Text('Export all stories to file'),
+                subtitle: const Text('Save all stories as a single .json backup'),
+                onTap: _exportAllStoriesToFile,
+              ),
+              ListTile(
+                leading: const Icon(Icons.content_copy_outlined),
+                title: const Text('Copy story to clipboard'),
+                subtitle: const Text('Copy story JSON to clipboard (fallback)'),
+                onTap: _copyStoryToClipboard,
+              ),
+              ListTile(
+                leading: const Icon(Icons.file_upload_outlined),
+                title: const Text('Import from file'),
+                subtitle: const Text('Load story from a .json file'),
+                trailing: _importing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: _importing ? null : _importFromFile,
+              ),
+              ListTile(
+                leading: const Icon(Icons.content_paste_outlined),
+                title: const Text('Import from clipboard'),
+                subtitle: const Text('Paste story JSON from clipboard'),
+                onTap: _importFromClipboard,
               ),
             ],
           ),
@@ -677,6 +648,182 @@ class _SettingsPageState extends State<SettingsPage> {
                 Navigator.pop(context);
               },
               child: const Text('Save key'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportStoryToFile() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final stories = await AppDatabase.instance.listStories();
+    if (!mounted) return;
+    if (stories.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('No stories to export.')));
+      return;
+    }
+
+    final selected = await showDialog<Story>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Select a story to export'),
+        children: stories.map((s) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, s),
+          child: Text(s.title),
+        )).toList(),
+      ),
+    );
+    if (selected == null) return;
+
+    try {
+      final json = await StoryExportService.instance.exportStoryJson(selected.id);
+      final filename = 'storyloom_${selected.title.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}_${DateTime.now().toIso8601String().split('T').first}.json';
+      final path = await StoryExportService.instance.saveToFile(json, filename);
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Exported to $path')));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _exportAllStoriesToFile() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final json = await StoryExportService.instance.exportAllStoriesJson();
+      final filename = 'storyloom_backup_${DateTime.now().toIso8601String().split('T').first}.json';
+      final path = await StoryExportService.instance.saveToFile(json, filename);
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Exported all stories to $path')));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _copyStoryToClipboard() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final stories = await AppDatabase.instance.listStories();
+    if (!mounted) return;
+    if (stories.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('No stories to export.')));
+      return;
+    }
+
+    final selected = await showDialog<Story>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Select a story to copy'),
+        children: stories.map((s) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, s),
+          child: Text(s.title),
+        )).toList(),
+      ),
+    );
+    if (selected == null) return;
+
+    try {
+      final json = await StoryExportService.instance.exportStoryJson(selected.id);
+      await Clipboard.setData(ClipboardData(text: json));
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Copied story JSON to clipboard.')));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _importFromFile() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _importing = true);
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (!mounted) {
+        setState(() => _importing = false);
+        return;
+      }
+      if (result.isEmpty) {
+        setState(() => _importing = false);
+        return;
+      }
+
+      final file = result.first;
+      String json;
+      if (file.path != null) {
+        json = await File(file.path!).readAsString();
+      } else {
+        final bytes = await file.readAsBytes();
+        json = String.fromCharCodes(bytes);
+      }
+
+      final importResult = await StoryExportService.instance.importFromJson(json);
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(importResult)));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _importFromClipboard() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final key = TextEditingController();
+    bool importing = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Import story JSON'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: TextField(
+              controller: key,
+              decoration: const InputDecoration(
+                hintText: 'Paste story JSON here...',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: importing ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: importing ? null : () async {
+                final json = key.text.trim();
+                if (json.isEmpty) return;
+                setDialogState(() => importing = true);
+                setState(() => _importing = true);
+                try {
+                  final result = await StoryExportService.instance.importFromJson(json);
+                  if (!mounted) return;
+                  Navigator.pop(ctx);
+                  messenger.showSnackBar(SnackBar(content: Text(result)));
+                } catch (e) {
+                  if (!mounted) return;
+                  messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
+                } finally {
+                  if (mounted) {
+                    setState(() => _importing = false);
+                    setDialogState(() => importing = false);
+                  }
+                }
+              },
+              child: importing
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Import'),
             ),
           ],
         ),

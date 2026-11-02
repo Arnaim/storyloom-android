@@ -54,6 +54,8 @@ class StoryEngine {
       character: character?.isBlank == true ? null : character,
       currentState: state,
       coverArt: scenario.coverArt,
+      scenarioTitle: scenario.title,
+      scenarioData: scenario.toJson(),
     );
     final id = await _db.createStory(story);
 
@@ -65,7 +67,7 @@ class StoryEngine {
   /// Generate + persist the opening narration (with suggestions when possible).
   Future<StoryMessage> generateOpening(int storyId) async {
     final story = await _db.getStory(storyId);
-    final scenario = await _db.getScenario(story!.scenarioId);
+    final scenario = await _resolveScenario(story!);
     if (scenario == null) throw StateError('Scenario missing for story $storyId');
 
     final npcs = await _db.npcsForStory(storyId);
@@ -75,7 +77,8 @@ class StoryEngine {
       npcContext: buildNpcs(npcs),
       state: story.currentState,
     );
-    final opening = (await gemini.generateOpening(prompt)).trim();
+    final systemPrompt = buildSystemPrompt(scenario, useKaomoji: settings.useKaomoji);
+    final opening = (await gemini.generateOpening(prompt, systemPrompt: systemPrompt)).trim();
 
     final seq = story.lastMessageSeq + 1;
     await _db.updateStory(story.copyWith(lastMessageSeq: seq));
@@ -119,7 +122,7 @@ class StoryEngine {
   }) async {
     final story = await _db.getStory(storyId);
     if (story == null) throw StateError('Story $storyId not found');
-    final scenario = await _db.getScenario(story.scenarioId);
+    final scenario = await _resolveScenario(story);
     if (scenario == null) throw StateError('Scenario missing for story ${story.scenarioId}');
 
     // Persist the player's action. *Asterisk-wrapped* input is a narrated
@@ -211,7 +214,7 @@ class StoryEngine {
   }) async {
     final story = await _db.getStory(storyId);
     if (story == null) throw StateError('Story $storyId not found');
-    final scenario = await _db.getScenario(story.scenarioId);
+    final scenario = await _resolveScenario(story);
     if (scenario == null) throw StateError('Scenario missing for story $storyId');
 
     final msgs = await _db.messagesForStory(storyId);
@@ -290,7 +293,7 @@ class StoryEngine {
   Future<StoryMessage> restartStory(int storyId) async {
     final story = await _db.getStory(storyId);
     if (story == null) throw StateError('Story $storyId not found');
-    final scenario = await _db.getScenario(story.scenarioId);
+    final scenario = await _resolveScenario(story);
     if (scenario == null) throw StateError('Scenario missing for story $storyId');
 
     // Delete all messages and world data for this story
@@ -349,7 +352,7 @@ class StoryEngine {
   }) async {
     final story = await _db.getStory(storyId);
     if (story == null) throw StateError('Story $storyId not found');
-    final scenario = await _db.getScenario(story.scenarioId);
+    final scenario = await _resolveScenario(story);
     if (scenario == null) throw StateError('Scenario missing for story $storyId');
 
     final snap = await _db.worldSnapshotAt(storyId, targetSeq);
@@ -480,6 +483,28 @@ class StoryEngine {
     }
   }
 
+  /// Resolves a scenario for a story with multiple fallback strategies so that
+  /// app updates (seed renumbering, scenario removal) don't orphan existing
+  /// stories. Returns null only when every strategy fails.
+  Future<Scenario?> _resolveScenario(Story story) async {
+    // 1. Direct ID lookup (the common case).
+    var scenario = await _db.getScenario(story.scenarioId);
+    if (scenario != null) return scenario;
+
+    // 2. Title-based lookup — handles seed renumbering.
+    if (story.scenarioTitle != null && story.scenarioTitle!.isNotEmpty) {
+      scenario = await _db.getScenarioByTitle(story.scenarioTitle!);
+      if (scenario != null) return scenario;
+    }
+
+    // 3. Embedded full scenario data — survives complete scenario removal.
+    if (story.scenarioData != null) {
+      return Scenario.fromJson(Map<String, dynamic>.from(story.scenarioData!));
+    }
+
+    return null;
+  }
+
   Future<PromptBundle> _buildBundle(Scenario scenario, Story story,
       {String? actionText, bool isContinue = false, bool isAction = false}) async {
     final npcs = await _db.npcsForStory(story.id);
@@ -487,7 +512,7 @@ class StoryEngine {
     final npcMemories = await _db.npcMemoriesForStory(story.id);
     final recent = await _db.messagesForStory(story.id, limit: settings.contextMessages);
     return PromptBundle(
-      system: buildSystemPrompt(scenario),
+      system: buildSystemPrompt(scenario, useKaomoji: settings.useKaomoji),
       scenario: scenario,
       character: story.character,
       state: story.currentState,
@@ -498,6 +523,7 @@ class StoryEngine {
       isContinue: isContinue,
       actionIsAction: isAction,
       npcMemories: npcMemories,
+      useKaomoji: settings.useKaomoji,
     );
   }
 
@@ -690,7 +716,7 @@ class StoryEngine {
   /// switches the story's branch and advances the act. Returns a system
   /// message describing the shift, or null if no fork fired.
   Future<String?> _checkForks(Story story, TurnAnalysis analysis) async {
-    final scenario = await _db.getScenario(story.scenarioId);
+    final scenario = await _resolveScenario(story);
     if (scenario == null || scenario.forks.isEmpty) return null;
     final state = Map<String, dynamic>.from(story.currentState);
     final currentBranch = (state['branching'] as Map?)?['branch'] as String? ?? '';

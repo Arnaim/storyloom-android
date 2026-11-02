@@ -120,6 +120,8 @@ class Story {
     this.lastPlayedAt = 0,
     this.coverArt,
     this.backgroundArt,
+    this.scenarioTitle,
+    this.scenarioData,
   });
 
   final int id;
@@ -135,6 +137,8 @@ class Story {
   final int lastPlayedAt;
   final String? coverArt;
   final String? backgroundArt;
+  final String? scenarioTitle;
+  final Map<String, dynamic>? scenarioData;
 
   Story copyWith({
     String? title,
@@ -146,6 +150,8 @@ class Story {
     int? lastPlayedAt,
     String? coverArt,
     String? backgroundArt,
+    String? scenarioTitle,
+    Map<String, dynamic>? scenarioData,
   }) =>
       Story(
         id: id,
@@ -161,6 +167,8 @@ class Story {
         lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
         coverArt: coverArt ?? this.coverArt,
         backgroundArt: backgroundArt ?? this.backgroundArt,
+        scenarioTitle: scenarioTitle ?? this.scenarioTitle,
+        scenarioData: scenarioData ?? this.scenarioData,
       );
 
   Map<String, dynamic> toJson() => {
@@ -177,7 +185,30 @@ class Story {
         'last_played_at': lastPlayedAt,
         'cover_art': coverArt,
         'background_art': backgroundArt,
+        'scenario_title': scenarioTitle,
+        'scenario_data': scenarioData,
       };
+
+  factory Story.fromJson(Map<String, dynamic> j) => Story(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        title: (j['title'] as String?) ?? '',
+        scenarioId: (j['scenario_id'] as num?)?.toInt() ?? 0,
+        character: Character.fromJson(
+            (j['character'] as Map?)?.cast<String, dynamic>() ?? const {}),
+        status: (j['status'] as String?) ?? 'active',
+        turnCount: (j['turn_count'] as num?)?.toInt() ?? 0,
+        lastMessageSeq: (j['last_message_seq'] as num?)?.toInt() ?? 0,
+        currentState: Map<String, dynamic>.from(j['current_state'] as Map? ?? const {}),
+        createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
+        updatedAt: (j['updated_at'] as num?)?.toInt() ?? 0,
+        lastPlayedAt: (j['last_played_at'] as num?)?.toInt() ?? 0,
+        coverArt: j['cover_art'] as String?,
+        backgroundArt: j['background_art'] as String?,
+        scenarioTitle: j['scenario_title'] as String?,
+        scenarioData: j['scenario_data'] is Map
+            ? Map<String, dynamic>.from(j['scenario_data'] as Map)
+            : null,
+      );
 }
 
 class StoryNPC {
