@@ -10,6 +10,7 @@ import '../models/scenario.dart';
 import 'player_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
+import 'theme.dart';
 
 /// Scenario detail: description, premise, cast, and "Begin story" with an
 /// optional character-creation sheet.
@@ -363,7 +364,7 @@ class _RatingBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = mature ? const Color(0xFFE0527A) : Colors.tealAccent;
+    final color = mature ? AppTheme.danger : AppTheme.ink;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

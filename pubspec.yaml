@@ -74,6 +74,16 @@ flutter:
     - assets/branding/
 
   fonts:
+    - family: HankenGrotesk
+      fonts:
+        - asset: assets/fonts/HankenGrotesk-400.ttf
+          weight: 400
+        - asset: assets/fonts/HankenGrotesk-500.ttf
+          weight: 500
+        - asset: assets/fonts/HankenGrotesk-600.ttf
+          weight: 600
+        - asset: assets/fonts/HankenGrotesk-700.ttf
+          weight: 700
     - family: Fredoka
       fonts:
         - asset: assets/fonts/Fredoka-Regular.ttf

@@ -11,6 +11,7 @@ import '../data/settings.dart';
 import '../data/story_export.dart';
 import '../engine/gemini_api.dart';
 import '../models/story.dart';
+import 'theme.dart';
 
 /// Settings: API key, model, generation sliders, memory, appearance, data.
 class SettingsPage extends StatefulWidget {
@@ -231,7 +232,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     _testResult!,
                     style: TextStyle(
                       color: _testResult!.startsWith('Connected')
-                          ? Colors.greenAccent
+                          ? AppTheme.danger
                           : Theme.of(context).colorScheme.error,
                       fontSize: 12.5,
                     ),
@@ -522,7 +523,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _statusChip() {
     final ok = _draft.apiKey.trim().isNotEmpty;
     final scheme = Theme.of(context).colorScheme;
-    final color = ok ? Colors.greenAccent : scheme.onSurfaceVariant;
+    final color = ok ? AppTheme.danger : scheme.onSurfaceVariant;
     return Row(
       children: [
         Icon(

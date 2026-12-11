@@ -7,6 +7,7 @@ import '../data/database.dart';
 import '../engine/gemini_api.dart';
 import '../models/story.dart';
 import 'widgets.dart';
+import 'theme.dart';
 
 /// The immersive story screen: narration + dialogue, suggested actions,
 /// free-form input, continue/regenerate, and world-state side panels.
@@ -288,8 +289,8 @@ class _PlayerRouteState extends State<PlayerRoute> {
                 child: ListTile(leading: Icon(Icons.restart_alt_outlined),
                     title: Text('Restart story'), contentPadding: EdgeInsets.zero)),
             PopupMenuItem(value: 'delete',
-                child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.redAccent),
-                    title: Text('Delete story', style: TextStyle(color: Colors.redAccent)),
+                child: ListTile(leading: Icon(Icons.delete_outline, color: AppTheme.danger),
+                    title: Text('Delete story', style: TextStyle(color: AppTheme.danger)),
                     contentPadding: EdgeInsets.zero)),
           ],
         ),
@@ -1476,7 +1477,7 @@ class _QuestsTab extends StatelessWidget {
         return ListTile(
           leading: Icon(icon,
               color: q.status == 'completed'
-                  ? Colors.greenAccent
+                  ? AppTheme.danger
                   : q.status == 'failed'
                       ? Theme.of(context).colorScheme.error
                       : Theme.of(context).colorScheme.primary),

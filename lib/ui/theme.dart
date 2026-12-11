@@ -1,74 +1,73 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 const List<Color> genreGradients = [
-  Color(0xFFFF6B6B), // Punchy Coral
-  Color(0xFF8B5CF6), // Electric Violet
-  Color(0xFF00C896), // Emerald
-  Color(0xFFFFB400), // Amber
-  Color(0xFF00B4D8), // Cyan
-  Color(0xFFFF6B9D), // Pink
-  Color(0xFF8E44AD), // Deep Violet
-  Color(0xFF2ECC71), // Green
+  Color(0xFF3A3A42),
+  Color(0xFF2E3440),
+  Color(0xFF33403A),
+  Color(0xFF443A4E),
+  Color(0xFF3E3A52),
+  Color(0xFF4A3A3A),
+  Color(0xFF2F3A44),
+  Color(0xFF3C3C3C),
 ];
 
 class AppTheme {
   AppTheme._();
 
-  static const espressoInk = Color(0xFF1E1625);
-  static const milkCream = Color(0xFFFFFDF6);
-  static const punchyCoral = Color(0xFFFF6B6B);
-  static const electricViolet = Color(0xFF8B5CF6);
-  static const paleLavender = Color(0xFFF5EFFF);
-  static const mintMist = Color(0xFFE6FDF5);
+  // Character.AI design-language color tokens
+  static const charcoal = Color(0xFF202024);
+  static const onCharcoal = Color(0xFFFAFAFA);
+  static const deepCharcoal = Color(0xFF131316);
+  static const zincCanvas = Color(0xFFF4F4F5);
+  static const softCanvas = Color(0xFFF8F8F8);
+  static const raisedSurface = Color(0xFFFAFAFA);
+  static const ink = Color(0xFF26272B);
+  static const inkDeep = Color(0xFF1F2937);
+  static const inkMuted = Color(0xFF585962);
+  static const hairline = Color(0xFFD9D9DF);
+  static const hairlineStrong = Color(0xFFD4D4DA);
+  static const chipGrey = Color(0xFFE4E4E7);
 
-  // Dark-mode palette — ink-black canvas, warm plum surfaces, cream text.
-  static const inkBlack = Color(0xFF0E0B14);
-  static const plumSurface = Color(0xFF1A1426);
-  static const mutedViolet = Color(0xFF3A2F4D);
+  static const auroraCyan = Color(0xFFC6F9FF);
+  static const auroraLilac = Color(0xFFF2D0FF);
+  static const auroraCream = Color(0xFFFFFDEA);
 
-  static ThemeData dark() => _base(Brightness.dark).copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: punchyCoral,
-          brightness: Brightness.dark,
-          surface: plumSurface,
-          secondary: electricViolet,
-          tertiary: punchyCoral,
-          onSurface: milkCream,
-          onSurfaceVariant: paleLavender,
-        ),
-        scaffoldBackgroundColor: inkBlack,
-      );
+  static const inkBlack = Color(0xFF0E0E10);
+  static const danger = Color(0xFFE0527A);
+  static const zincSurface = Color(0xFF1A1A1E);
 
-  static ThemeData light() => _base(Brightness.light).copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: punchyCoral,
-          brightness: Brightness.light,
-          surface: milkCream,
-          secondary: electricViolet,
-          tertiary: punchyCoral,
-        ),
-        scaffoldBackgroundColor: milkCream,
-      );
+  static ThemeData dark() => _base(Brightness.dark);
+  static ThemeData light() => _base(Brightness.light);
 
   static ThemeData _base(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: punchyCoral,
+    final scheme = ColorScheme(
       brightness: brightness,
-      secondary: electricViolet,
-      tertiary: punchyCoral,
-      surface: isDark ? plumSurface : milkCream,
-      onSurface: isDark ? milkCream : espressoInk,
-      onSurfaceVariant: isDark ? paleLavender : espressoInk,
+      primary: isDark ? onCharcoal : charcoal,
+      onPrimary: isDark ? charcoal : onCharcoal,
+      primaryContainer: isDark ? zincSurface : chipGrey,
+      onPrimaryContainer: isDark ? onCharcoal : ink,
+      secondary: deepCharcoal,
+      onSecondary: onCharcoal,
+      secondaryContainer: isDark ? zincSurface : softCanvas,
+      onSecondaryContainer: isDark ? onCharcoal : ink,
+      tertiary: Color(0xFFE0527A),
+      onTertiary: Colors.white,
+      surface: isDark ? inkBlack : zincCanvas,
+      onSurface: isDark ? onCharcoal : ink,
+      surfaceContainerHighest: isDark ? zincSurface : raisedSurface,
+      onSurfaceVariant: isDark ? Color(0xFF9C9CA6) : inkMuted,
+      outline: isDark ? Color(0xFF323238) : hairline,
+      outlineVariant: isDark ? Color(0xFF2A2A30) : hairlineStrong,
+      error: Color(0xFFE0527A),
+      onError: Colors.white,
     );
 
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
-      fontFamily: 'Fredoka',
-      scaffoldBackgroundColor: isDark ? inkBlack : milkCream,
+      fontFamily: 'HankenGrotesk',
+      scaffoldBackgroundColor: isDark ? inkBlack : zincCanvas,
       textTheme: _textTheme(scheme, isDark),
       appBarTheme: _appBarTheme(scheme, isDark),
       cardTheme: _cardTheme(scheme, isDark),
@@ -82,115 +81,102 @@ class AppTheme {
       dialogTheme: _dialogTheme(scheme, isDark),
       listTileTheme: _listTileTheme(scheme, isDark),
       snackBarTheme: _snackBarTheme(scheme, isDark),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: charcoal,
+        foregroundColor: onCharcoal,
+        elevation: 0,
+        shape: const StadiumBorder(),
+      ),
     );
   }
 
   static TextTheme _textTheme(ColorScheme scheme, bool isDark) {
-    final baseFamily = 'DM Sans';
-    final displayFamily = 'Fredoka';
-
     return TextTheme(
       displayLarge: TextStyle(
-        fontFamily: displayFamily,
-        fontWeight: FontWeight.w900,
-        fontSize: 32,
+        fontWeight: FontWeight.w600,
+        fontSize: 36,
+        height: 40 / 36,
+        letterSpacing: -0.72,
         color: scheme.onSurface,
-        letterSpacing: 0.5,
       ),
       displayMedium: TextStyle(
-        fontFamily: displayFamily,
-        fontWeight: FontWeight.w800,
-        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        fontSize: 32,
+        height: 40 / 32,
         color: scheme.onSurface,
-        letterSpacing: 0.3,
       ),
       displaySmall: TextStyle(
-        fontFamily: displayFamily,
         fontWeight: FontWeight.w700,
-        fontSize: 20,
+        fontSize: 30,
+        height: 36 / 30,
         color: scheme.onSurface,
-        letterSpacing: 0.2,
       ),
       headlineMedium: TextStyle(
-        fontFamily: displayFamily,
-        fontWeight: FontWeight.w800,
-        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        fontSize: 24,
+        height: 32 / 24,
         color: scheme.onSurface,
-        letterSpacing: 0.3,
       ),
       titleLarge: TextStyle(
-        fontFamily: displayFamily,
-        fontWeight: FontWeight.w700,
-        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        fontSize: 18,
+        height: 27 / 18,
         color: scheme.onSurface,
-        letterSpacing: 0.2,
       ),
       bodyLarge: TextStyle(
-        fontFamily: baseFamily,
         fontWeight: FontWeight.w400,
         fontSize: 16,
+        height: 24 / 16,
         color: scheme.onSurface,
-        height: 1.5,
-        letterSpacing: 0.15,
       ),
       bodyMedium: TextStyle(
-        fontFamily: baseFamily,
         fontWeight: FontWeight.w400,
         fontSize: 14,
+        height: 20 / 14,
         color: scheme.onSurface,
-        height: 1.4,
-        letterSpacing: 0.1,
       ),
       bodySmall: TextStyle(
-        fontFamily: baseFamily,
         fontWeight: FontWeight.w400,
         fontSize: 12,
+        height: 16 / 12,
         color: scheme.onSurfaceVariant,
-        height: 1.3,
-        letterSpacing: 0.1,
       ),
       labelLarge: TextStyle(
-        fontFamily: displayFamily,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w400,
         fontSize: 14,
+        height: 20 / 14,
         color: scheme.onSurface,
-        letterSpacing: 0.2,
       ),
       labelMedium: TextStyle(
-        fontFamily: baseFamily,
-        fontWeight: FontWeight.w600,
-        fontSize: 12,
-        color: scheme.onSurfaceVariant,
-        letterSpacing: 0.5,
+        fontWeight: FontWeight.w400,
+        fontSize: 16,
+        height: 24 / 16,
+        color: scheme.onSurface,
       ),
       labelSmall: TextStyle(
-        fontFamily: baseFamily,
-        fontWeight: FontWeight.w600,
-        fontSize: 10,
+        fontWeight: FontWeight.w500,
+        fontSize: 11,
+        height: 16 / 11,
         color: scheme.onSurfaceVariant,
-        letterSpacing: 1.0,
       ),
       titleSmall: TextStyle(
-        fontFamily: displayFamily,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         fontSize: 12,
+        height: 16 / 12,
         color: scheme.onSurface,
-        letterSpacing: 0.3,
       ),
     );
   }
 
   static AppBarTheme _appBarTheme(ColorScheme scheme, bool isDark) => AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: scheme.surface,
         elevation: 0,
         centerTitle: false,
         scrolledUnderElevation: 0,
         titleTextStyle: TextStyle(
           color: scheme.onSurface,
           fontSize: 20,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.2,
+          fontWeight: FontWeight.w700,
         ),
         iconTheme: IconThemeData(color: scheme.onSurface),
       );
@@ -198,136 +184,137 @@ class AppTheme {
   static CardThemeData _cardTheme(ColorScheme scheme, bool isDark) => CardThemeData(
         elevation: 0,
         clipBehavior: Clip.antiAlias,
-color: isDark ? plumSurface : milkCream,
+        color: isDark ? zincSurface : raisedSurface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: isDark ? paleLavender : espressoInk, width: 2),
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: scheme.outline, width: 1),
         ),
       );
 
   static InputDecorationTheme _inputDecorationTheme(ColorScheme scheme, bool isDark) => InputDecorationTheme(
         filled: true,
-        fillColor: isDark
-            ? plumSurface.withValues(alpha: 0.6)
-            : milkCream.withValues(alpha: 0.8),
+        fillColor: scheme.surfaceContainerHighest,
         labelStyle: TextStyle(
-            color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+            color: scheme.onSurfaceVariant, fontWeight: FontWeight.w400),
         floatingLabelStyle: TextStyle(
-            color: scheme.primary, fontWeight: FontWeight.w700),
+            color: scheme.onSurface, fontWeight: FontWeight.w500),
         hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.6)),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: isDark ? paleLavender : espressoInk, width: 2),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.outline, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: isDark ? paleLavender : espressoInk, width: 2),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.outline, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: punchyCoral, width: 2),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.onSurface, width: 1),
         ),
       );
 
   static FilledButtonThemeData _filledButtonTheme(ColorScheme scheme, bool isDark) => FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.3),
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+          minimumSize: const Size(44, 40),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontWeight: FontWeight.w400, fontSize: 14),
+          backgroundColor: charcoal,
+          foregroundColor: onCharcoal,
+          elevation: 0,
         ),
       );
 
-static OutlinedButtonThemeData _outlinedButtonTheme(ColorScheme scheme, bool isDark) => OutlinedButtonThemeData(
+  static OutlinedButtonThemeData _outlinedButtonTheme(ColorScheme scheme, bool isDark) => OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          side: BorderSide(color: isDark ? paleLavender : espressoInk, width: 2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+          minimumSize: const Size(44, 40),
+          side: BorderSide(color: scheme.outline, width: 1),
+          shape: const StadiumBorder(),
+          foregroundColor: scheme.onSurface,
+          textStyle: const TextStyle(fontWeight: FontWeight.w400, fontSize: 14),
         ),
       );
 
   static TextButtonThemeData _textButtonTheme(ColorScheme scheme, bool isDark) => TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          foregroundColor: scheme.onSurface,
         ),
       );
 
   static ChipThemeData _chipTheme(ColorScheme scheme, bool isDark) => ChipThemeData(
-        side: BorderSide(color: isDark ? paleLavender : espressoInk, width: 1),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        backgroundColor: scheme.secondaryContainer,
-        deleteIconColor: scheme.error,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        side: BorderSide(color: scheme.outline, width: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        backgroundColor: Colors.transparent,
+        selectedColor: chipGrey,
+        labelStyle: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: scheme.onSurfaceVariant,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+        shape: const StadiumBorder(),
       );
 
   static TabBarThemeData _tabBarTheme(ColorScheme scheme, bool isDark) => TabBarThemeData(
-        labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, letterSpacing: 0.3),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         unselectedLabelStyle:
-            TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: scheme.onSurfaceVariant),
+            TextStyle(fontWeight: FontWeight.w400, fontSize: 14, color: scheme.onSurfaceVariant),
         dividerColor: Colors.transparent,
-        indicatorSize: TabBarIndicatorSize.tab,
-        indicator: const UnderlineTabIndicator(
-          borderSide: BorderSide(width: 3, color: punchyCoral),
+        indicatorSize: TabBarIndicatorSize.label,
+        indicator: UnderlineTabIndicator(
+          borderSide: BorderSide(width: 2, color: scheme.onSurface),
         ),
       );
 
   static BottomSheetThemeData _bottomSheetTheme(ColorScheme scheme, bool isDark) => BottomSheetThemeData(
-        backgroundColor: isDark ? plumSurface : milkCream,
+        backgroundColor: scheme.surfaceContainerHighest,
+        elevation: 0,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       );
 
   static DialogThemeData _dialogTheme(ColorScheme scheme, bool isDark) => DialogThemeData(
-        backgroundColor: isDark ? plumSurface : milkCream,
+        backgroundColor: scheme.surfaceContainerHighest,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: TextStyle(
           color: scheme.onSurface,
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
         ),
       );
 
   static ListTileThemeData _listTileTheme(ColorScheme scheme, bool isDark) => ListTileThemeData(
         iconColor: scheme.onSurfaceVariant,
         textColor: scheme.onSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       );
 
   static SnackBarThemeData _snackBarTheme(ColorScheme scheme, bool isDark) => SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark ? plumSurface : milkCream,
-        contentTextStyle: TextStyle(color: isDark ? milkCream : espressoInk),
+        backgroundColor: isDark ? zincSurface : ink,
+        contentTextStyle: const TextStyle(color: onCharcoal),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       );
 }
 
-/// Hard, flat geometric shadow — no blur, no offset spread.
-BoxDecoration hardShadow({Color? color}) => BoxDecoration(
-      boxShadow: [
-        BoxShadow(
-          color: color ?? AppTheme.espressoInk,
-          offset: const Offset(4, 4),
-          blurRadius: 0,
-        ),
-      ],
-    );
+/// Backward-compatible shim.
+Color gradientColorFor(String seedText, {Brightness? brightness}) {
+  var hash = 0;
+  for (final code in seedText.codeUnits) {
+    hash = (hash * 31 + code) & 0x7fffffff;
+  }
+  return genreGradients[hash % genreGradients.length];
+}
 
-/// Soft outer glow — deprecated: use hardShadow instead.
-BoxDecoration glowCard(Color base) => BoxDecoration(
-      borderRadius: BorderRadius.circular(18),
-      boxShadow: [
-        BoxShadow(
-          color: base.withValues(alpha: 0.3),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
-        ),
-      ],
-    );
-
-/// Blurred backdrop layer for covers (frosted-glass feel).
-Widget backdropBlur({required Widget child, double sigma = 0.001}) => ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-      child: child,
-    );
+BoxDecoration hardShadow({Color? color}) => const BoxDecoration();
+BoxDecoration glowCard(Color base) => const BoxDecoration();
+Widget backdropBlur({required Widget child, double sigma = 0.001}) => child;

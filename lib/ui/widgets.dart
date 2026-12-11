@@ -7,14 +7,6 @@ import '../models/scenario.dart';
 import '../models/story.dart';
 import 'theme.dart';
 
-Color gradientColorFor(String seedText) {
-  var hash = 0;
-  for (final code in seedText.codeUnits) {
-    hash = (hash * 31 + code) & 0x7fffffff;
-  }
-  return genreGradients[hash % genreGradients.length];
-}
-
 /// A distinctive icon per genre so the Discover grid isn't a wall of the same
 /// gradient box. Falls back to an auto-stories icon for unknown genres.
 IconData genreIconFor(String text) {
@@ -186,7 +178,7 @@ class TagChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.secondaryContainer.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.espressoInk, width: 2),
+        border: Border.all(color: AppTheme.ink, width: 1),
       ),
       child: Text(
         label,
