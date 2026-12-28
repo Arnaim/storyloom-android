@@ -3,6 +3,7 @@ import 'dart:async';
 import '../domain/player_action.dart';
 import '../domain/world_event.dart';
 import 'ai_gateway.dart';
+import 'memory_engine.dart';
 import 'timeline_repository.dart';
 import 'turn_context.dart';
 import 'turn_journal.dart';
@@ -15,12 +16,14 @@ final class TurnOrchestrator {
     required this.journal,
     required this.gateway,
     this.context = const TurnContextBuilder(),
+    this.memory = const MemoryEngine(),
   });
 
   final TimelineRepository timelines;
   final TurnJournal journal;
   final AiGateway gateway;
   final TurnContextBuilder context;
+  final MemoryEngine memory;
   final Map<String, AiCancellation> _active = {};
   final Map<String, Completer<void>> _settled = {};
   bool _closing = false;
@@ -84,6 +87,11 @@ final class TurnOrchestrator {
         extraction = result;
         events.addAll(context.validateObservations(result.text, narration.text, intent.requestId));
       }
+      // Capture only completed, accepted draft evidence. No additional AI
+      // request; memory and narration share the same atomic finalization.
+      final memoryEvents = memory.capture(intent: intent, scenario: scenario,
+        before: before, narration: narration.text, observations: events);
+      events.addAll(memoryEvents);
       reduceWorld(before, events);
       token.check();
       final turn = TurnCommit(
