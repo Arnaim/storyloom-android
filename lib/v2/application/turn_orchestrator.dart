@@ -88,17 +88,19 @@ final class TurnOrchestrator {
         before: before, planned: planned, history: history);
       final narration = await _generate(request, token, onDraft: onDraft);
       AiCompleted? extraction;
+      final observationEvents = <WorldEvent>[];
       if (intent.extractObservations) {
         // Optional second call only. No implicit escalation or retry.
         final analysisRequest = context.extraction(intent, narration.text);
         final result = await _generate(analysisRequest, token);
         extraction = result;
-        events.addAll(context.validateObservations(result.text, narration.text, intent.requestId));
+        observationEvents.addAll(context.validateObservations(result.text, narration.text, intent.requestId));
+        events.addAll(observationEvents);
       }
       // Capture only completed, accepted draft evidence. No additional AI
       // request; memory and narration share the same atomic finalization.
       final memoryEvents = memory.capture(intent: intent, scenario: scenario,
-        before: before, narration: narration.text, observations: events);
+        before: before, narration: narration.text, observations: observationEvents);
       events.addAll(memoryEvents);
       reduceWorld(before, events);
       token.check();
