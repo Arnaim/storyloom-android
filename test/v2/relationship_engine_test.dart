@@ -31,7 +31,7 @@ void main() {
           'forgiveness': 80, 'romancePace': 100},
       }}),
       ScenarioEntity(id: 'b', name: 'Bo', source: {'character': {
-        if (secondAge != null) 'ageYears': secondAge,
+        'ageYears': ?secondAge,
         'initialLocationId': 'hall',
         'values': [compatible ? 'loyalty' : 'ambition'],
         'social': {'openness': 20, 'warmth': 20, 'caution': 80,
@@ -46,7 +46,7 @@ void main() {
       ScenarioEntity(id: 'garden', name: 'Garden', source: {}),
     ],
     source: {'romanceEnabled': allowRomance, 'playerSocial': {
-      if (playerAge != null) 'ageYears': playerAge,
+      'ageYears': ?playerAge,
       'values': ['loyalty'],
     }},
   );
