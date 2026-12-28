@@ -1,17 +1,19 @@
 import 'json_value.dart';
+import 'social_models.dart';
 
 enum PlayerActionKind { opening, say, act, continueStory, wait, move }
 
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
 final class PlayerAction {
-  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId});
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture});
 
   final PlayerActionKind kind;
   final String text;
   final int? minutes;
   final String? destinationId;
   final String? targetActorId;
+  final SocialGesture? socialGesture;
 
   factory PlayerAction.opening() =>
       PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
@@ -25,6 +27,12 @@ final class PlayerAction {
       throw const FormatException('Invalid dialogue target');
     }
     return PlayerAction._(PlayerActionKind.say, _text(text), null, null, targetActorId: id);
+  }
+
+  factory PlayerAction.socialTo(String actorId, SocialGesture gesture) {
+    final directed = PlayerAction.sayTo(actorId, gestureText(gesture));
+    return PlayerAction._(PlayerActionKind.say, directed.text, null, null,
+      targetActorId: directed.targetActorId, socialGesture: gesture);
   }
 
   factory PlayerAction.act(String text) =>
@@ -56,6 +64,7 @@ final class PlayerAction {
     if (minutes != null) 'minutes': minutes,
     if (destinationId != null) 'destinationId': destinationId,
     if (targetActorId != null) 'targetActorId': targetActorId,
+    if (socialGesture != null) 'socialGesture': socialGesture!.name,
   };
 
   factory PlayerAction.fromJson(Object? value) {
@@ -63,7 +72,10 @@ final class PlayerAction {
     final kind = PlayerActionKind.values.byName(requireText(data['kind'], 'action kind'));
     final action = switch (kind) {
       PlayerActionKind.opening => PlayerAction.opening(),
-      PlayerActionKind.say => data['targetActorId'] == null
+      PlayerActionKind.say => data['socialGesture'] != null
+          ? PlayerAction.socialTo(requireText(data['targetActorId'], 'target actor'),
+              SocialGesture.values.byName(requireText(data['socialGesture'], 'gesture')))
+          : data['targetActorId'] == null
           ? PlayerAction.say(requireText(data['text'], 'speech'))
           : PlayerAction.sayTo(requireText(data['targetActorId'], 'target actor'),
               requireText(data['text'], 'speech')),
