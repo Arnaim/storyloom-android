@@ -8,6 +8,8 @@ portable scenario transfer. M11 connects those services to the library, scenario
 entry, reader, settings, creator and import/export screens.
 M12 adds bounded checkpoint paging, persistent conservative usage accounting,
 optional daily caps, defensive protocol limits and complete adventure backups.
+M13 adds native Android acceptance targets, beta APK delivery, and fixes for
+document-provider extension filtering and secure-store error preservation.
 
 | Directory | Responsibility |
 | --- | --- |
@@ -68,7 +70,8 @@ See the [architecture charter](../../docs/storyloom-v2/ARCHITECTURE.md),
 [M12 performance, quota, security and backup contract](../../docs/storyloom-v2/MILESTONE-12.md). Historical reports
 record their own milestone; M11 supersedes their earlier presentation-pending
 notes. Verification remains tied to actual local and commit-specific CI results.
-Next is M13 native device acceptance, with main merge and signed release held
-for M14. M15 follows that release
+M13's [native acceptance contract](../../docs/storyloom-v2/MILESTONE-13.md) separates
+real emulator/plugin results from physical-phone and live-provider testing.
+Main merge and signed release remain held for M14 after acceptance. M15 follows that release
 and recreates all 16 built-in stories. Preserve the existing story content
 through M14; the deliberate content rebuild is scheduled for M15.

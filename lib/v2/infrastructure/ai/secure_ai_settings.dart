@@ -10,7 +10,10 @@ import 'ai_bounds.dart';
 final class SecureAiSecretStore implements AiSecretStore {
   SecureAiSecretStore({FlutterSecureStorage? storage})
     : _storage =
-          storage ?? const FlutterSecureStorage(aOptions: AndroidOptions());
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(resetOnError: false),
+          );
 
   final FlutterSecureStorage _storage;
   String _key(AiProfile profile) =>

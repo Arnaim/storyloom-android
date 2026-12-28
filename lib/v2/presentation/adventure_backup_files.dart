@@ -20,8 +20,9 @@ final class NativeAdventureBackupFiles implements AdventureBackupFiles {
   Future<ScenarioPickedFile?> pickBackup() async {
     final file = await FilePicker.pickFile(
       dialogTitle: 'Choose an adventure backup',
-      type: FileType.custom,
-      allowedExtensions: ['json', 'storyloom-backup'],
+      // Custom backup extensions may have a generic MIME type on Android.
+      // Selection grants no trust: the bounded backup codec checks the bytes.
+      type: FileType.any,
     );
     if (file == null) return null;
     return ScenarioPickedFile(

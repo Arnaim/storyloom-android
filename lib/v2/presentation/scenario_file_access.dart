@@ -35,10 +35,10 @@ final class NativeScenarioFileAccess implements ScenarioFileAccess {
       dialogTitle: artwork
           ? 'Choose scenario artwork'
           : 'Choose a scenario file',
-      type: FileType.custom,
-      allowedExtensions: artwork
-          ? ['png', 'jpg', 'jpeg', 'webp']
-          : ['json', 'storyloom'],
+      // Android document providers can label our custom extension as binary.
+      // The bounded scenario codec validates every selected document's bytes.
+      type: artwork ? FileType.custom : FileType.any,
+      allowedExtensions: artwork ? ['png', 'jpg', 'jpeg', 'webp'] : null,
     );
     if (file == null) {
       return null;

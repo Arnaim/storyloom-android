@@ -11,10 +11,13 @@ The `storyloom-v2` branch now opens the functional **Storyloom v2** interface by
 default: scenario browsing, adventure entry, streaming reading, scenario authoring,
 portable import/export and provider settings. M12 adds bounded checkpoint paging,
 optional daily AI limits, persistent usage estimates, defensive input limits and
-adventure backups. This remains a development build. Next is M13 native device
-acceptance; merging stable `main` and a signed release are reserved for M14. M15 then
+adventure backups. M13 prepares a downloadable **2.0.0-beta.13** Android build,
+native integration tests and a device acceptance checklist. Physical-device and
+live-provider acceptance remains explicit; merging stable `main` and a signed
+release are reserved for M14. M15 then
 recreates and redoes all 16 built-in stories. See the
 [M12 implementation report](docs/storyloom-v2/MILESTONE-12.md),
+[M13 beta testing report](docs/storyloom-v2/MILESTONE-13.md),
 [M11 interface report](docs/storyloom-v2/MILESTONE-11.md) and
 [architecture charter](docs/storyloom-v2/ARCHITECTURE.md).
 
@@ -147,8 +150,10 @@ not adventure migration. Adventure backup/restore supports v2 adventures only.
 
 The branch workflow pins Flutter **3.50.4** and JDK **17**. Dart must satisfy
 [pubspec.yaml](pubspec.yaml). Android compile/target SDK is 36; minimum SDK follows
-the Flutter build configuration. Native file/secure-storage and platform behavior
-still require the M13 device checks.
+the Flutter build configuration (API **24** for this beta). The M13 workflow runs
+real Android storage/transport integration targets on API 24 and 35, and drives
+the system document picker for native save/reopen checks. Results belong to the
+exact commit's Actions run; test source alone does not establish a passing device.
 
 ```bash
 git clone --branch storyloom-v2 https://github.com/Arnaim/storyloom-android.git
@@ -161,10 +166,19 @@ Build a development APK with `flutter build apk --debug`; its usual output is
 `build/app/outputs/flutter-apk/app-debug.apk`. The release build configuration
 still uses debug signing and is not a signed distribution release.
 
+The workflow uploads **Storyloom_v2_M13_beta.apk** with its version, application
+ID, native ABIs, SHA-256 digest and signing-certificate fingerprint in a build
+receipt. It retains those beta artifacts for fourteen days. Use the delivered
+copy and [device checklist](docs/storyloom-v2/M13-DEVICE-CHECKLIST.md) for phone
+acceptance. A later debug or production build may use a different signing key;
+privately export adventures before changing builds and report installation
+conflicts instead of clearing app data.
+
 The [v2 workflow](.github/workflows/storyloom-v2-ci.yml) checks preservation of
 seed stories and visual assets, runs analysis and tests, builds the Android debug
 APK, and inspects its separate app identity and compiled Android privacy-policy
-resources. Actual results are commit-specific;
+resources. Its additional native jobs exercise real Android plugins and loopback
+HTTP, without external provider credentials. Actual results are commit-specific;
 the commands below do not imply that a particular build has passed.
 
 ```bash
@@ -186,13 +200,15 @@ flutter build apk --debug
 | `lib/v2/presentation` | Library, scenario entry, reader, settings, editor and transfer UI |
 | `lib/v2/composition` | One runtime owner, startup recovery and adapter injection |
 | `test/v2` | Domain, repository, controller, widget and integration coverage |
+| `integration_test/` | Real Android plugin, socket and document-picker acceptance targets |
+| `tool/` | Emulator-only native UI driver and beta APK receipt preparation |
 | `lib/main_legacy.dart`, `lib/legacy_app.dart` | Preserved legacy source entry point |
 | `lib/ui/theme.dart`, `assets/` | Preserved visual identity |
 
 The [module README](lib/v2/README.md) describes dependency boundaries. Historical
 reports live in [docs/storyloom-v2](docs/storyloom-v2/), and
-[PROGRESS.md](PROGRESS.md) retains the legacy development history. After M12, the
-remaining sequence is **M13 beta device testing → M14 acceptance, main merge and
+[PROGRESS.md](PROGRESS.md) retains the legacy development history. The current
+sequence is **M13 beta device acceptance → M14 acceptance, main merge and
 signed release → M15 recreate all 16
 built-in stories**. The current story-preservation gate applies through M14;
 the dedicated story rebuild follows in M15.

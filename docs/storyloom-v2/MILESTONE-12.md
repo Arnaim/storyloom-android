@@ -1,5 +1,11 @@
 # Milestone 12 — performance, quota, security and adventure backups
 
+Delivered on `storyloom-v2` at
+[`6b8f9dc`](https://github.com/Arnaim/storyloom-android/commit/6b8f9dcb142b92bb0a15e4d373f1c74955a1a76c).
+[Actions run 52257894920](https://github.com/Arnaim/storyloom-android/actions/runs/52257894920)
+passed analysis, unit/widget tests, the Android debug build, separate v2 identity,
+and the compiled Android privacy-policy checks.
+
 M12 adds bounded reader work, persistent local AI usage accounting, optional
 daily limits, defensive transport/import validation and explicit adventure
 backup/restore to the functional v2 app. The work remains on `storyloom-v2`.
@@ -171,10 +177,9 @@ metadata references; reading every older page took **84.442 ms** in total. These
 measurements are not an on-device latency acceptance test. The structural bounds
 and semantic assertions, rather than a fragile timing threshold, are the test gate.
 
-The branch workflow independently repeats analysis and tests, builds the Android
-debug APK and inspects compiled identity/privacy resources. Its result must be
-read from the Actions run for the delivered commit; this local table does not
-claim a remote build result before that run finishes.
+The branch workflow independently repeated analysis and tests, built the Android
+debug APK and verified compiled identity/privacy resources for the delivered M12
+commit in the passing Actions run linked above. A later commit needs its own run.
 
 The central suite covers codec round trips for all sixteen preserved seed
 scenarios; rich nested branches with social, simulation, RPG and corrected/pinned
