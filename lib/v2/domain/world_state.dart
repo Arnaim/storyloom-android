@@ -1,5 +1,6 @@
 import 'character_state.dart';
 import 'json_value.dart';
+import 'narrative_models.dart';
 import 'scenario_definition.dart';
 import 'world_records.dart';
 
@@ -24,6 +25,7 @@ final class WorldState {
     Map<String, KnowledgeRecord> knowledge = const {},
     Map<String, MemoryRecord> memories = const {},
     Map<String, ScheduledWorldEvent> scheduled = const {},
+    this.narrative,
   }) : scenarioId = requireText(scenarioId, 'scenario ID'),
        scenarioRevision = requireInt(scenarioRevision, 'scenario revision', min: 1),
        playerName = requireText(playerName, 'player name'),
@@ -42,6 +44,9 @@ final class WorldState {
     }
     if (!this.actorLocations.containsKey('player')) {
       throw const FormatException('Missing player');
+    }
+    if ((narrative?.minute ?? 0) > minute) {
+      throw const FormatException('Narrative state is ahead of world time');
     }
     if (randomState > 0x7fffffff) {
       throw const FormatException('Random state out of bounds');
@@ -128,6 +133,7 @@ final class WorldState {
   final Map<String, KnowledgeRecord> knowledge;
   final Map<String, MemoryRecord> memories;
   final Map<String, ScheduledWorldEvent> scheduled;
+  final NarrativeState? narrative;
 
   bool hasActor(String id) => actorLocations.containsKey(id);
 
@@ -168,6 +174,7 @@ final class WorldState {
     'knowledge': knowledge.map((key, value) => MapEntry(key, value.toJson())),
     'memories': memories.map((key, value) => MapEntry(key, value.toJson())),
     'scheduled': scheduled.map((key, value) => MapEntry(key, value.toJson())),
+    if (narrative != null) 'narrative': narrative!.toJson(),
   };
 
   factory WorldState.fromJson(Object? value) {
@@ -206,6 +213,7 @@ final class WorldState {
       memories: jsonObject(json['memories']).map(
         (key, value) => MapEntry(key, MemoryRecord.fromJson(value)),
       ),
+      narrative: json['narrative'] == null ? null : NarrativeState.fromJson(json['narrative']),
       scheduled: jsonObject(json['scheduled']).map(
         (key, value) => MapEntry(key, ScheduledWorldEvent.fromJson(value)),
       ),
