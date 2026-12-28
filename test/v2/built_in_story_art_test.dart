@@ -1,7 +1,11 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyloom/v2/presentation/built_in_story_art.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const id = BuiltInStoryArt.unhurried;
   const root = 'assets/storyloom_v2/unhurried/';
   const lyra = '${root}portrait_lyra.webp';
@@ -40,6 +44,66 @@ void main() {
       actorLocations: locations,
       available: {obsolete},
     ), isNull);
+  });
+
+  test('all installed Unhurried artwork resolves and decodes', () async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final available = manifest.listAssets().toSet();
+    const backgrounds = {
+      'loc:waystation': 'bg_waystation.webp',
+      'loc:guild': 'bg_guild.webp',
+      'loc:inn': 'bg_inn.webp',
+      'loc:market': 'bg_market.webp',
+      'loc:causeway': 'bg_causeway.webp',
+      'loc:ford': 'bg_ford.webp',
+      'loc:chapel': 'bg_chapel.webp',
+      'loc:marsh': 'bg_marsh.webp',
+      'loc:orchard': 'bg_orchard.webp',
+      'loc:camp': 'bg_camp.webp',
+    };
+    const portraits = {
+      'npc:lyra': 'portrait_lyra.webp',
+      'npc:nemi': 'portrait_nemi.webp',
+      'npc:eira': 'portrait_eira.webp',
+      'npc:mavi': 'portrait_mavi.webp',
+      'npc:brann': 'portrait_brynn.webp',
+    };
+    expect(BuiltInStoryArt.cover(id, available), cover);
+    expect(available, isNot(contains('${root}portrait_brann.webp')));
+    for (final location in backgrounds.entries) {
+      expect(BuiltInStoryArt.background(id, location.key, available),
+          '$root${location.value}');
+      for (final actor in portraits.entries) {
+        expect(BuiltInStoryArt.portrait(
+          scenarioId: id,
+          speakerId: actor.key,
+          actorLocations: {'player': location.key, actor.key: location.key},
+          available: available,
+        ), '$root${actor.value}');
+      }
+    }
+    final paths = [
+      cover,
+      ...backgrounds.values.map((name) => '$root$name'),
+      ...portraits.values.map((name) => '$root$name'),
+    ];
+    for (final path in paths) {
+      final bytes = await rootBundle.load(path);
+      final codec = await ui.instantiateImageCodec(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
+      try {
+        final frame = await codec.getNextFrame();
+        try {
+          expect(frame.image.width, greaterThan(0), reason: path);
+          expect(frame.image.height, greaterThan(0), reason: path);
+        } finally {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    }
   });
 
   test('absent actors, unknown actors, and missing locations use fallback', () {

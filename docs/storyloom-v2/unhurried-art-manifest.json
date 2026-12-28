@@ -1,0 +1,69 @@
+{
+  "story": "legacy:unhurried-road",
+  "assets": {
+    "portrait_lyra.webp": {
+      "bytes": 118056,
+      "gitBlob": "8892451962287da894aa17c27355dbb230c5d23e"
+    },
+    "portrait_nemi.webp": {
+      "bytes": 113674,
+      "gitBlob": "4fbb3c8316d25b69b85dff518547ead9731cca34"
+    },
+    "portrait_eira.webp": {
+      "bytes": 92136,
+      "gitBlob": "ede877c93289a39ffecf0780028c1d5b163c1e08"
+    },
+    "portrait_mavi.webp": {
+      "bytes": 96898,
+      "gitBlob": "2ba98cb3d22e1a40ab6eeb0b6f014374662793be"
+    },
+    "portrait_brynn.webp": {
+      "bytes": 137830,
+      "gitBlob": "c9a9675798b1838c107a60edb02db1476d11fa6b"
+    },
+    "bg_waystation.webp": {
+      "bytes": 157176,
+      "gitBlob": "a826606a6ff2170dcd3ab0a11d23ba1f58fca66b"
+    },
+    "bg_guild.webp": {
+      "bytes": 91656,
+      "gitBlob": "4506bdc127d34c7731c951e9713377e1886eb9ae"
+    },
+    "bg_inn.webp": {
+      "bytes": 88678,
+      "gitBlob": "dba61e300191057818f8959349c3dc8e5ef62e4f"
+    },
+    "bg_market.webp": {
+      "bytes": 145956,
+      "gitBlob": "8adcc2559c435746072f5588cfb9f2bb82922b7f"
+    },
+    "bg_causeway.webp": {
+      "bytes": 103226,
+      "gitBlob": "83166def54ddeb6dec43940e77f5e5e04e5f8a88"
+    },
+    "bg_ford.webp": {
+      "bytes": 148204,
+      "gitBlob": "8083951c653cd1e6e9a3e4a896a38e8efe679df4"
+    },
+    "bg_chapel.webp": {
+      "bytes": 142648,
+      "gitBlob": "5831419e9fd3ff032752a1f9b1bf1c681f5295d9"
+    },
+    "bg_marsh.webp": {
+      "bytes": 123704,
+      "gitBlob": "af68639fd3d7c9a9397c7462208f0d62b4380c58"
+    },
+    "bg_orchard.webp": {
+      "bytes": 130464,
+      "gitBlob": "3022350eecfe07fbc3734f953b59e6001814a120"
+    },
+    "bg_camp.webp": {
+      "bytes": 97524,
+      "gitBlob": "2d02838e3bbc4b2910b76a04bdf65bfcb472e25d"
+    },
+    "cover.webp": {
+      "bytes": 267146,
+      "gitBlob": "0a35a6fb69702c189cc52db04c35eeaa5e112a33"
+    }
+  }
+}
