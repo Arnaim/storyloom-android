@@ -1,6 +1,6 @@
 # Milestone 8 — Narrative director and dynamic story progression
 
-Status: implemented on storyloom-v2, pending CI and later live-model/device validation.
+Status: implemented on storyloom-v2, integrated with M7, and verified by the combined analysis, 129-test suite and Android debug build in [run 52237007134](https://github.com/Arnaim/storyloom-android/actions/runs/52237007134). Live-model/device acceptance remains later work.
 
 ## Integration with Milestone 7
 

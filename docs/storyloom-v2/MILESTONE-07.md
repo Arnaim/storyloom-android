@@ -2,6 +2,8 @@
 
 M7 adds a deterministic local world scheduler to the `storyloom-v2` engine and connects it to M8's narrative director. It runs inside the existing staged turn transaction: either narration and the entire planned world update commit together, or none of them do. No wall-clock timer or additional model request is involved.
 
+Status: implemented and verified on 28 December 2026. The full analysis, test and Android build gates passed for code commit [`1f05fbc7`](https://github.com/Arnaim/storyloom-android/commit/1f05fbc7eeea49f8ef59c573a1b6f579cdbb6f24).
+
 ## Turn and storage contract
 
 `LocalTurnPlanner` now owns the shared pre-narration sequence: character initialization, explicit player action/time, directed character and relationship events, autonomous simulation, then narrative direction. The orchestrator uses this plan before asking for narration. SQLite independently recomputes the complete ordered prefix from the saved scenario revision and typed player action before accepting a new turn. Missing, changed, reordered, duplicated or appended simulation effects are rejected; an apparently plausible final snapshot is insufficient.
@@ -43,11 +45,16 @@ New player-visible developments are required, bounded narration context in the c
 
 ## Authoring example
 
-The following is a `source.worldSimulation` fragment for a **new scenario revision** with existing actor `archivist`, location `archive`, and goal `sort-records` whose activity is `work`. It does not modify the 16 bundled scenarios.
+The following is a `source.worldSimulation` fragment for a **new scenario revision** with existing actor `archivist`, location `archive`, and goal `sort-records` whose activity is `work`. The archivist's authored knowledge includes the blue-shelf claim used by the task. It does not modify the 16 bundled scenarios.
 
 ```json
 {
   "timedEvents": [
+    {
+      "id": "archive-opens",
+      "dueMinute": 0,
+      "facts": {"archive_open": "yes"}
+    },
     {
       "id": "archive-closes",
       "dueMinute": 120,
@@ -86,9 +93,19 @@ Definitions reject unknown fields, unknown actors/locations/goals, duplicate IDs
 
 ## Verification
 
-New pure scheduler tests cover due boundaries, retained backlog, ordering, fair work budgets, routines/tasks, deterministic replay, scoped rumors, secrets and no-op actions. SQLite/orchestrator integration tests cover rollback on failure/cancellation, idempotency, restart/forks, forged event rejection, zero-call metadata turns, visible current-turn context, and M7-to-M8 consequences. M8's earlier nullable-field compile errors and one strict lint were corrected, with added pacing-privacy regressions. A further relationship test covers extraction overlapping a planned encounter.
+Nineteen pure scheduler tests cover due boundaries, retained backlog, ordering, fair work budgets, routines/tasks, deterministic replay, scoped rumors, secrets, unambiguous knowledge IDs and no-op actions. Seven SQLite/orchestrator integration tests cover rollback on failure/cancellation, idempotency, restart/forks, forged event rejection, zero-call metadata turns, visible current-turn context, M7-to-M8 consequences, and invalid authoring failing before an AI call. M8's earlier nullable-field compile errors and strict lint were corrected, with two added pacing-privacy regressions. One further relationship test covers extraction overlapping a planned encounter. These 29 added regressions passed with the existing suite.
 
-Verification results will be recorded here after the exact milestone revision completes the repository gates.
+GitHub Actions [run 52237007134](https://github.com/Arnaim/storyloom-android/actions/runs/52237007134) completed successfully on the code commit above, using Flutter 3.50.4 and Dart 3.14.4:
+
+| Gate | Result |
+| --- | --- |
+| Exact preservation of seed stories, theme, covers, branding and fonts | Passed |
+| Repository-wide analysis | Passed; 11 existing legacy informational lints remain nonfatal |
+| Strict analysis of `lib/v2` and `test/v2` | Passed with no issues |
+| Full `flutter test` suite | **129 tests passed** |
+| `flutter build apk --debug` | Passed; produced `build/app/outputs/flutter-apk/app-debug.apk` |
+
+Standalone local Dart analysis also passed for all v2 source/tests with fatal infos enabled. No live provider keys were used. The Android result verifies packaging; it is not a signed production release or device acceptance test. This verification-record follow-up changes documentation only.
 
 ## Scope and remaining milestones
 
