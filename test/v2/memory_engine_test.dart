@@ -1,0 +1,242 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/memory_engine.dart';
+import 'package:storyloom/v2/application/timeline_repository.dart';
+import 'package:storyloom/v2/application/turn_context.dart';
+import 'package:storyloom/v2/application/turn_journal.dart';
+import 'package:storyloom/v2/domain/json_value.dart';
+import 'package:storyloom/v2/domain/memory_index.dart';
+import 'package:storyloom/v2/domain/player_action.dart';
+import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/world_event.dart';
+import 'package:storyloom/v2/domain/world_records.dart';
+import 'package:storyloom/v2/domain/world_state.dart';
+
+void main() {
+  const engine = MemoryEngine();
+  const context = TurnContextBuilder();
+  final profile = AiProfile(id: 'test', provider: AiProvider.openRouter,
+    model: 'openrouter/free', freeOnly: true);
+  final scenario = ScenarioDefinition(
+    id: 'memory-fixture', revision: 1, title: 'Memory fixture',
+    rating: AudienceRating.general, rpgEnabled: false,
+    actors: [
+      ScenarioEntity(id: 'npc:ari', name: 'Ari', source: {}),
+      ScenarioEntity(id: 'npc:bo', name: 'Bo', source: {}),
+    ],
+    locations: [
+      ScenarioEntity(id: 'location:hall', name: 'Hall', source: {}),
+    ],
+    source: {'rules': 'Respect player agency.', 'opening_scene': 'A hall.'},
+  );
+
+  WorldState initial() => WorldState.initial(
+    scenario, mode: ExperienceMode.livingWorld, playerName: 'Player', randomSeed: 11,
+  );
+
+  TurnIntent intent(String id, int revision, PlayerAction action, {int budget = 8000}) =>
+      TurnIntent(requestId: id, sourceId: 'root', expectedHead: revision,
+        action: action, profile: profile, inputTokenBudget: budget);
+
+  WorldState accept(WorldState state, TurnIntent request, String narration,
+      {List<WorldEvent> observations = const []}) {
+    final local = planAction(state, request.action, request.baseRevision);
+    final captured = engine.capture(intent: request, scenario: scenario,
+      before: state, narration: narration, observations: observations);
+    return reduceWorld(state, [...local, ...observations, ...captured]);
+  }
+
+  Map<String, dynamic> prompt(WorldState state, TurnIntent request,
+      {List<TurnCommit> history = const []}) {
+    final planned = reduceWorld(state, planAction(state, request.action, request.baseRevision));
+    final built = context.narration(intent: request, scenario: scenario,
+      before: state, planned: planned, history: history);
+    expect(built.estimatedInputTokens, lessThanOrEqualTo(request.inputTokenBudget));
+    return jsonDecode(built.messages.last.text) as Map<String, dynamic>;
+  }
+
+  test('legacy memory JSON remains byte-compatible for prior timeline replay', () {
+    final old = {
+      'id': 'old', 'kind': 'episodic', 'ownerId': 'player',
+      'text': 'Old memory', 'importance': 50, 'evidenceId': 'old-turn',
+    };
+    final record = MemoryRecord.fromJson(old);
+    expect(canonicalJson(record.toJson()), canonicalJson(old));
+    expect(record.status, MemoryStatus.active);
+    expect(record.origin, MemoryOrigin.legacy);
+    final event = WorldEvent.recordMemory(record);
+    expect(canonicalJson(WorldEvent.fromJson(event.toJson()).toJson()),
+        canonicalJson(event.toJson()));
+  });
+
+  test('a promise from turn one remains retrievable after 260 committed turns', () {
+    var state = accept(initial(), intent('promise', 0,
+      PlayerAction.say('I promise Ari that I will return the sapphire compass.')),
+      'Ari accepts the promise.');
+    for (var i = 1; i <= 260; i++) {
+      state = accept(state, intent('filler-$i', i, PlayerAction.act('Walk along the road.')),
+        'A traveler walks past the roadside trees.');
+    }
+    expect(state.memories['promise:promise']?.isActive, isTrue);
+    expect(state.memories.values.where((m) => m.kind == MemoryKind.summary), isNotEmpty);
+    final index = MemoryIndex(state, ownerId: 'player');
+    final hits = index.rank(query: 'Ari sapphire compass', revision: 261,
+      entities: ['npc:ari'], limit: 8);
+    expect(hits.first.record.id, 'promise:promise');
+    final data = prompt(state, intent('return', 261,
+      PlayerAction.say('Ari, where is the sapphire compass?')));
+    expect(canonicalJson(data['longTermMemory']), contains('return the sapphire compass'));
+    expect(canonicalJson(data['longTermMemory']), contains('"unresolved":true'));
+    expect(state.memories['episode:promise']?.evidenceId, 'turn:promise');
+  });
+
+  test('ordinary captures and consolidation are deterministic and never delete originals', () {
+    var state = initial();
+    for (var i = 0; i < 12; i++) {
+      final request = intent('turn-$i', i, PlayerAction.act('Explore the Hall.'));
+      final first = engine.capture(intent: request, scenario: scenario, before: state,
+        narration: 'Ari walks through the Hall.', observations: []);
+      final second = engine.capture(intent: request, scenario: scenario, before: state,
+        narration: 'Ari walks through the Hall.', observations: []);
+      expect(canonicalJson(first.map((e) => e.toJson()).toList()),
+          canonicalJson(second.map((e) => e.toJson()).toList()));
+      state = reduceWorld(state, first);
+    }
+    expect(state.memories.values.where((m) => m.kind == MemoryKind.episodic), hasLength(12));
+    final summary = state.memories.values.singleWhere((m) => m.kind == MemoryKind.summary);
+    expect(summary.sourceMemoryIds, hasLength(4));
+    for (final source in summary.sourceMemoryIds) {
+      expect(state.memories[source]?.ownerId, 'player');
+      expect(state.memories[source]?.isActive, isTrue);
+    }
+    expect(summary.entityIds, containsAll(['npc:ari', 'location:hall']));
+    expect(canonicalJson(WorldState.fromJson(state.toJson()).toJson()),
+        canonicalJson(state.toJson()));
+    final archived = reduceWorld(state, [engine.changeStatus(state: state,
+      ownerId: 'player', memoryId: summary.sourceMemoryIds.first,
+      status: MemoryStatus.archived, evidenceId: 'curator:archive')]);
+    final hits = MemoryIndex(archived, ownerId: 'player')
+        .rank(query: 'Ari Hall', revision: 12, limit: 50);
+    expect(hits.map((h) => h.record.id), isNot(contains(summary.id)));
+    expect(archived.memories, hasLength(state.memories.length));
+  });
+
+  test('only explicit player speech captures a promise; exact repeats deduplicate', () {
+    var state = initial();
+    state = accept(state, intent('a', 0, PlayerAction.act('I promise Ari a book.')),
+      'Bo says, "I promise a book."');
+    expect(state.memories.values.where((m) => m.kind == MemoryKind.promise), isEmpty);
+    state = accept(state, intent('b', 1, PlayerAction.say('I promise Ari a book.')), 'Ari nods.');
+    state = accept(state, intent('c', 2, PlayerAction.say('I promise Ari a book.')), 'Ari nods.');
+    expect(state.memories.values.where((m) => m.kind == MemoryKind.promise), hasLength(1));
+    final resolved = reduceWorld(state, [engine.changeStatus(state: state,
+      ownerId: 'player', memoryId: 'promise:b', status: MemoryStatus.resolved,
+      evidenceId: 'curator:fulfilled')]);
+    expect(resolved.memories['promise:b']?.status, MemoryStatus.resolved);
+    expect(MemoryIndex(resolved, ownerId: 'player').rank(query: 'Ari book', revision: 3)
+      .map((h) => h.record.id), isNot(contains('promise:b')));
+    expect(state.memories['promise:b']?.status, MemoryStatus.active);
+  });
+
+  test('local curator preserves competing claims and makes explicit correction auditable', () {
+    var state = initial();
+    final first = engine.curate(state: state, id: 'first', ownerId: 'player',
+      text: 'The vault code is amber.', subject: 'Vault code', value: 'amber',
+      evidenceId: 'curator:1', revision: 1, pinned: true);
+    state = reduceWorld(state, [first]);
+    final second = engine.curate(state: state, id: 'second', ownerId: 'player',
+      text: 'The vault code is cobalt.', subject: ' vault  CODE ', value: 'cobalt',
+      evidenceId: 'curator:2', revision: 2);
+    state = reduceWorld(state, [second]);
+    final conflicts = MemoryIndex(state, ownerId: 'player').conflicts();
+    expect(conflicts.single.subject, 'vault code');
+    expect(conflicts.single.records.map((m) => m.id).toSet(), {'first', 'second'});
+    final data = prompt(state, intent('conflict', 2, PlayerAction.say('Check the vault code.')));
+    expect(canonicalJson(data['longTermMemory']), contains('"conflictingClaim":true'));
+    expect(() => engine.changeStatus(state: state, ownerId: 'player',
+      memoryId: 'first', status: MemoryStatus.archived, evidenceId: 'curator:bad'),
+      throwsFormatException);
+
+    final correction = engine.curate(state: state, id: 'corrected', ownerId: 'player',
+      text: 'The corrected vault code is cobalt.', subject: 'vault code', value: 'cobalt',
+      evidenceId: 'curator:3', revision: 3, correctsId: 'first');
+    final changed = reduceWorld(state, [correction]);
+    expect(changed.memories['first']?.status, MemoryStatus.superseded);
+    expect(changed.memories['first']?.text, 'The vault code is amber.');
+    expect(changed.memories['corrected']?.pinned, isTrue);
+    expect(changed.memories['corrected']?.supersedesId, 'first');
+    expect(MemoryIndex(changed, ownerId: 'player').conflicts(), isEmpty);
+    expect(state.memories['first']?.status, MemoryStatus.active);
+  });
+
+  test('ownership is enforced before search and summaries cannot cross owners', () {
+    var state = initial();
+    state = reduceWorld(state, [
+      WorldEvent.recordMemory(MemoryRecord(id: 'private', ownerId: 'npc:ari',
+        kind: MemoryKind.semantic, text: 'NPC_SECRET_SAPPHIRE', importance: 100,
+        evidenceId: 'private', revision: 1, origin: MemoryOrigin.curated,
+        pinned: true, entityIds: ['npc:ari'])),
+      WorldEvent.recordMemory(MemoryRecord(id: 'public', ownerId: 'player',
+        kind: MemoryKind.episodic, text: 'Public sapphire memory', importance: 90,
+        evidenceId: 'public', revision: 1, origin: MemoryOrigin.narration)),
+    ]);
+    final player = MemoryIndex(state, ownerId: 'player').rank(query: 'sapphire Ari', revision: 2);
+    expect(player.map((h) => h.record.id), ['public']);
+    final npc = MemoryIndex(state, ownerId: 'npc:ari').rank(query: 'sapphire', revision: 2);
+    expect(npc.map((h) => h.record.id), ['private']);
+    expect(canonicalJson(prompt(state, intent('privacy', 2, PlayerAction.say('Ari, sapphire?')))),
+      isNot(contains('NPC_SECRET_SAPPHIRE')));
+    expect(() => reduceWorld(state, [
+      WorldEvent.recordMemory(MemoryRecord(id: 'bad-summary', ownerId: 'player',
+        kind: MemoryKind.summary, text: 'private', importance: 100, evidenceId: 'bad',
+        revision: 2, origin: MemoryOrigin.extractiveSummary, sourceMemoryIds: ['private'])),
+    ]), throwsFormatException);
+    expect(() => engine.changeStatus(state: state, ownerId: 'player',
+      memoryId: 'private', status: MemoryStatus.archived, evidenceId: 'bad'),
+      throwsFormatException);
+  });
+
+  test('budget is enforced without discarding pinned records or explicit player intent', () {
+    var state = initial();
+    state = reduceWorld(state, [engine.curate(state: state,
+      id: 'pin', ownerId: 'player', text: List.filled(200, 'important').join(' '),
+      subject: 'permanent fact', value: 'important', evidenceId: 'curator',
+      revision: 1, pinned: true)]);
+    final data = prompt(state, intent('large', 1, PlayerAction.say('Keep my entire action.'), budget: 8000));
+    expect(canonicalJson(data['longTermMemory']), contains('"id":"pin"'));
+    expect((data['action'] as Map)['text'], 'Keep my entire action.');
+    final request = intent('small', 1, PlayerAction.say('Keep my entire action.'), budget: 700);
+    final plan = reduceWorld(state, planAction(state, request.action, 1));
+    expect(() => context.narration(intent: request, scenario: scenario,
+      before: state, planned: plan, history: []), throwsA(isA<AiFailure>()
+      .having((e) => e.kind, 'kind', AiFailureKind.budget)));
+  });
+
+  test('multilingual terms and complete-name matching are deterministic', () {
+    expect(memoryTerms('স্মৃতি ফিরিয়ে দাও'), contains('স্মৃতি'));
+    expect(memoryTerms('魔法学院'), contains('魔法'));
+    expect(mentionedMemoryEntities(scenario, 'Ari visited the Hall.'),
+      containsAll(['npc:ari', 'location:hall']));
+    expect(mentionedMemoryEntities(scenario, 'A book about bowling.'), isEmpty);
+  });
+
+  test('observation capture deduplicates only exact scoped evidence', () {
+    final request = intent('observe', 0, PlayerAction.act('Look.'));
+    final record = KnowledgeRecord(id: 'obs', holderId: 'player',
+      claim: 'A bell rings.', source: 'turn:observe', confidence: 60);
+    final state = accept(initial(), request, 'A bell rings.',
+      observations: [WorldEvent.recordKnowledge(record)]);
+    final observations = state.memories.values.where((m) => m.origin == MemoryOrigin.observation);
+    expect(observations.single.text, 'A bell rings.');
+    expect(state.facts, isEmpty);
+    final next = intent('next', 1, PlayerAction.act('Listen.'));
+    final repeated = WorldEvent.recordKnowledge(KnowledgeRecord(id: 'obs2',
+      holderId: 'player', claim: 'A bell rings.', source: 'turn:next', confidence: 60));
+    final changed = accept(state, next, 'A bell rings.', observations: [repeated]);
+    expect(changed.memories.values.where((m) => m.origin == MemoryOrigin.observation), hasLength(1));
+    expect(() => engine.capture(intent: next, scenario: scenario, before: state,
+      narration: 'Silence.', observations: [repeated]), throwsFormatException);
+  });
+}
