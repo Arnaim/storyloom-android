@@ -120,6 +120,56 @@ Future<void> _menu(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('reading appearance persists without generating or changing history', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    final before = canonicalJson(
+      (await tester.runAsync(() => harness.repo.head(id)))!.state.toJson(),
+    );
+    final calls = harness.gateway.calls.length;
+    final prior = harness.session.preferences;
+    await _menu(tester, 'Reading appearance');
+    await _tapKey(tester, 'reader-font-26');
+    await _tapKey(tester, 'reader-spacing-2');
+    await _tapKey(tester, 'reader-show-art');
+    await _tapKey(tester, 'reader-save-appearance');
+    expect(harness.preferencesStore.value.readerFontSize, 26);
+    expect(harness.preferencesStore.value.readerLineSpacing, 1.9);
+    expect(harness.preferencesStore.value.showSceneArt, isFalse);
+    expect(harness.session.preferences.profile, same(prior.profile));
+    final accepted = find.byKey(const ValueKey('reader-accepted'));
+    expect(tester.widget<SelectableText>(accepted).style!.fontSize, 26);
+    expect(tester.widget<SelectableText>(accepted).style!.height, 1.9);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_app(harness, id, readerKey: const ValueKey('reopen-appearance')));
+    await _settle(tester);
+    expect(tester.widget<SelectableText>(accepted).style!.fontSize, 26);
+    expect(harness.gateway.calls, hasLength(calls));
+    expect(canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson()), before);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('direct scene navigation is read-only and composer returns at latest', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 3);
+    final calls = harness.gateway.calls.length;
+    final before = canonicalJson(
+      (await tester.runAsync(() => harness.repo.head(id)))!.state.toJson(),
+    );
+    await _tapKey(tester, 'reader-previous-scene');
+    expect(find.text('Checkpoint 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reader-input')), findsNothing);
+    await _tapKey(tester, 'reader-previous-scene');
+    expect(find.text('Checkpoint 1'), findsOneWidget);
+    await _tapKey(tester, 'reader-next-scene');
+    expect(find.text('Checkpoint 2'), findsOneWidget);
+    await _tapKey(tester, 'reader-return-latest');
+    expect(find.text('Checkpoint 3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reader-input')), findsOneWidget);
+    await _tapKey(tester, 'reader-jump-actions');
+    expect(harness.gateway.calls, hasLength(calls));
+    expect(canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson()), before);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'opening requires an explicit button and resuming only reads accepted text',
     (tester) async {

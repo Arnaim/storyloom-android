@@ -218,7 +218,7 @@ class _V2SettingsPageState extends State<V2SettingsPage>
     }
     await _run(() async {
       final profile = _profile();
-      final preferences = SessionPreferences(
+      final preferences = widget.session.preferences.copyWith(
         profile: profile,
         darkMode: _dark,
         extractObservations: _extract,

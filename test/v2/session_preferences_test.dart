@@ -11,6 +11,33 @@ import 'package:storyloom/v2/presentation/storyloom_session.dart';
 import 'presentation_test_support.dart';
 
 void main() {
+  test('reading appearance is optional, bounded and independent of AI settings', () {
+    final old = SessionPreferences(inputTokenBudget: 12000).toJson();
+    final defaults = SessionPreferences.fromJson(old);
+    expect(defaults.readerFontSize, 18);
+    expect(defaults.readerLineSpacing, 1.65);
+    expect(defaults.showSceneArt, isTrue);
+    expect(defaults.toJson(), old);
+    final changed = defaults.copyWith(
+      readerFontSize: 26, readerLineSpacing: 1.9, showSceneArt: false,
+    );
+    final decoded = SessionPreferences.fromJson(changed.toJson());
+    expect(decoded.readerFontSize, 26);
+    expect(decoded.readerLineSpacing, 1.9);
+    expect(decoded.showSceneArt, isFalse);
+    expect(decoded.inputTokenBudget, 12000);
+    expect(decoded.copyWith(temperature: 0.3).readerFontSize, 26);
+    expect(decoded.copyWith(readerFontSize: 18, readerLineSpacing: 1.65,
+      showSceneArt: true).toJson(), old);
+    for (final invalid in [
+      {'readerFontSize': 500}, {'readerFontSize': '18'}, {'readerFontSize': null},
+      {'readerLineSpacing': 0.1}, {'readerLineSpacing': '1.65'},
+      {'showSceneArt': 1}, {'showSceneArt': null},
+    ]) {
+      expect(() => SessionPreferences.fromJson({...old, ...invalid}), throwsFormatException);
+    }
+  });
+
   test('daily app limits preserve M11 preferences and reject invalid caps', () {
     final before = SessionPreferences().toJson()
       ..remove('dailyCallLimit')

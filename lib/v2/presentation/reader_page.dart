@@ -26,13 +26,16 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   late Listenable _changes;
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _composerKey = GlobalKey();
+  int? _lastSceneRevision;
+  String? _lastSceneTimeline;
+  bool _navigating = false;
   PlayerActionKind _kind = PlayerActionKind.say;
   String? _listener;
 
   @override
   void initState() {
     super.initState();
-    _input.addListener(_inputChanged);
     _createReader();
   }
 
@@ -56,6 +59,9 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       errorMessage: safeUiError,
       onCommitted: widget.session.refresh,
     );
+    _lastSceneRevision = null;
+    _lastSceneTimeline = null;
+    _reader.addListener(_sceneChanged);
     _changes = Listenable.merge([_reader, widget.session]);
     unawaited(_reader.load());
   }
@@ -65,21 +71,123 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.session != widget.session ||
         oldWidget.timelineId != widget.timelineId) {
+      _reader.removeListener(_sceneChanged);
       _reader.dispose();
+      _navigating = false;
       _listener = null;
       _input.clear();
       _createReader();
     }
   }
 
-  void _inputChanged() {
-    if (mounted) setState(() {});
+  /// Move to the beginning of a newly accepted or deliberately inspected
+  /// scene, never on streaming deltas, typing, or preference changes.
+  void _sceneChanged() {
+    if (_reader.head == null || _reader.isLoading) return;
+    final timeline = _reader.timelineId;
+    final revision = _reader.visibleRevision;
+    if (timeline == _lastSceneTimeline && revision == _lastSceneRevision) return;
+    _lastSceneTimeline = timeline;
+    _lastSceneRevision = revision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients ||
+          timeline != _reader.timelineId || revision != _reader.visibleRevision) return;
+      _scroll.jumpTo(0);
+    });
+  }
+
+  Future<void> _goToScene(int revision) async {
+    if (_navigating) return;
+    final reader = _reader;
+    setState(() => _navigating = true);
+    try {
+      await reader.inspectCheckpoint(revision);
+    } finally {
+      if (mounted && identical(reader, _reader)) {
+        setState(() => _navigating = false);
+      }
+    }
+  }
+
+  void _jumpToActions() {
+    final target = _composerKey.currentContext;
+    if (target != null) {
+      unawaited(Scrollable.ensureVisible(target, alignment: 0,
+        duration: MediaQuery.of(context).disableAnimations
+            ? Duration.zero : const Duration(milliseconds: 180)));
+    }
+  }
+
+  TextStyle? _proseStyle(BuildContext context) {
+    final preferences = widget.session.preferences;
+    return Theme.of(context).textTheme.bodyLarge?.copyWith(
+      fontSize: preferences.readerFontSize.toDouble(),
+      height: preferences.readerLineSpacing,
+    );
+  }
+
+  Future<void> _readingPreferences() async {
+    final session = widget.session;
+    final initial = session.preferences;
+    final choice = await showDialog<({int size, double spacing, bool artwork})>(
+      context: context,
+      builder: (_) => _ReadingPreferencesDialog(initial: initial),
+    );
+    if (choice == null || !mounted || !identical(session, widget.session)) return;
+    try {
+      await session.savePreferences(session.preferences.copyWith(
+        readerFontSize: choice.size,
+        readerLineSpacing: choice.spacing,
+        showSceneArt: choice.artwork,
+      ));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reading preferences could not be saved.')),
+        );
+      }
+    }
+  }
+
+  Widget _sceneNavigation() {
+    final revision = _reader.visibleRevision;
+    final latest = _reader.head!.revision;
+    final enabled = !_navigating && !_reader.isWorking && !_reader.isLoading &&
+        !_reader.isHistoryLoading && !_reader.hasStaleHead;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (revision > 1)
+          TextButton.icon(
+            key: const ValueKey('reader-previous-scene'),
+            onPressed: enabled ? () => _goToScene(revision - 1) : null,
+            icon: const Icon(Icons.chevron_left),
+            label: const Text('Previous scene'),
+          ),
+        if (revision < latest)
+          TextButton.icon(
+            key: const ValueKey('reader-next-scene'),
+            onPressed: enabled ? () => _goToScene(revision + 1) : null,
+            icon: const Icon(Icons.chevron_right),
+            label: const Text('Next scene'),
+          ),
+        if (!_reader.isHistorical && revision > 0)
+          TextButton.icon(
+            key: const ValueKey('reader-jump-actions'),
+            onPressed: _jumpToActions,
+            icon: const Icon(Icons.vertical_align_bottom),
+            label: const Text('Jump to actions'),
+          ),
+      ],
+    );
   }
 
   @override
   void dispose() {
+    _reader.removeListener(_sceneChanged);
     _reader.dispose();
-    _input.removeListener(_inputChanged);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -236,6 +344,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                 onSelected: (value) {
                   if (value == 'settings') {
                     unawaited(_settings());
+                  } else if (value == 'reading') {
+                    unawaited(_readingPreferences());
                   } else if (value == 'diagnostics') {
                     unawaited(_diagnostics());
                   } else if (value == 'reload') {
@@ -259,6 +369,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     value: 'reload',
                     enabled: !_reader.isWorking,
                     child: const Text('Reload saved scene'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'reading',
+                    child: Text('Reading appearance'),
                   ),
                   const PopupMenuItem(
                     value: 'settings',
@@ -308,6 +422,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                               ],
                             ),
+                            _sceneNavigation(),
                             if (_reader.isHistorical) ...[
                               const SizedBox(height: 12),
                               Card(
@@ -329,18 +444,15 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                             key: const ValueKey(
                                               'reader-return-latest',
                                             ),
-                                            onPressed: _reader.isWorking
+                                            onPressed: _reader.isWorking || _navigating
                                                 ? null
-                                                : () =>
-                                                      _reader.inspectCheckpoint(
-                                                        _reader.head!.revision,
-                                                      ),
+                                                : () => _goToScene(_reader.head!.revision),
                                             child: const Text(
                                               'Return to latest',
                                             ),
                                           ),
                                           OutlinedButton(
-                                            onPressed: _reader.isWorking
+                                            onPressed: _reader.isWorking || _navigating
                                                 ? null
                                                 : () => _reader.forkAt(
                                                     _reader.visibleRevision,
@@ -354,23 +466,25 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                               ),
                             ],
-                            if (_reader.visibleState case final state?)
-                              ReaderSceneArtwork(
-                                scenarioId: state.scenarioId,
-                                locationName: _reader.locationName,
-                                actorLocations: state.actorLocations,
-                                speakerId: _sceneSpeaker,
-                                speakerName: _sceneSpeaker == null
-                                    ? null
-                                    : _reader.actorName(_sceneSpeaker!),
-                              ),
+                            if (widget.session.preferences.showSceneArt)
+                              if (_reader.visibleState case final state?)
+                                RepaintBoundary(
+                                  child: ReaderSceneArtwork(
+                                    scenarioId: state.scenarioId,
+                                    locationName: _reader.locationName,
+                                    actorLocations: state.actorLocations,
+                                    speakerId: _sceneSpeaker,
+                                    speakerName: _sceneSpeaker == null
+                                        ? null
+                                        : _reader.actorName(_sceneSpeaker!),
+                                  ),
+                                ),
                             const SizedBox(height: 24),
                             if (_reader.acceptedNarration.isNotEmpty)
                               SelectableText(
                                 _reader.acceptedNarration,
                                 key: const ValueKey('reader-accepted'),
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(fontSize: 18, height: 1.65),
+                                style: _proseStyle(context),
                               )
                             else
                               Padding(
@@ -424,10 +538,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                         else
                                           SelectableText(
                                             _reader.draftText,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyLarge
-                                                ?.copyWith(height: 1.5),
+                                            style: _proseStyle(context),
                                           ),
                                         const SizedBox(height: 12),
                                         OutlinedButton.icon(
@@ -550,7 +661,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 label: const Text('Begin story'),
                               )
                             else if (!_reader.isHistorical)
-                              _composer(context),
+                              KeyedSubtree(key: _composerKey, child: _composer(context)),
                             if (_reader.isLoading)
                               const Padding(
                                 padding: EdgeInsets.only(top: 16),
@@ -695,12 +806,15 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             textInputAction: TextInputAction.newline,
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            key: const ValueKey('reader-send'),
-            onPressed: enabled && _input.text.trim().isNotEmpty ? _send : null,
-            icon: const Icon(Icons.arrow_upward),
-            label: Text(
-              kind == PlayerActionKind.say ? 'Send words' : 'Take action',
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _input,
+            builder: (context, value, _) => FilledButton.icon(
+              key: const ValueKey('reader-send'),
+              onPressed: enabled && value.text.trim().isNotEmpty ? _send : null,
+              icon: const Icon(Icons.arrow_upward),
+              label: Text(
+                kind == PlayerActionKind.say ? 'Send words' : 'Take action',
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -742,6 +856,95 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       ],
     );
   }
+}
+
+/// Local preview only; applying writes presentation preferences once.
+final class _ReadingPreferencesDialog extends StatefulWidget {
+  const _ReadingPreferencesDialog({required this.initial});
+  final SessionPreferences initial;
+
+  @override
+  State<_ReadingPreferencesDialog> createState() => _ReadingPreferencesDialogState();
+}
+
+final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDialog> {
+  late int _size;
+  late double _spacing;
+  late bool _artwork;
+
+  @override
+  void initState() {
+    super.initState();
+    _size = widget.initial.readerFontSize;
+    _spacing = widget.initial.readerLineSpacing;
+    _artwork = widget.initial.showSceneArt;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Reading appearance'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Text size'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final size in SessionPreferences.readerFontSizes)
+              ChoiceChip(
+                key: ValueKey('reader-font-$size'),
+                label: Text('$size'),
+                selected: size == _size,
+                onSelected: (_) => setState(() => _size = size),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Line spacing'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (index, spacing) in SessionPreferences.readerLineSpacings.indexed)
+              ChoiceChip(
+                key: ValueKey('reader-spacing-$index'),
+                label: Text(const ['Compact', 'Comfortable', 'Spacious'][index]),
+                selected: spacing == _spacing,
+                onSelected: (_) => setState(() => _spacing = spacing),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          key: const ValueKey('reader-show-art'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show scene artwork'),
+          subtitle: const Text('Turn off for a text-only reading experience.'),
+          value: _artwork,
+          onChanged: (value) => setState(() => _artwork = value),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'The lantern glows softly as the road stretches into the distance.',
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            fontSize: _size.toDouble(), height: _spacing,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel')),
+      FilledButton(
+        key: const ValueKey('reader-save-appearance'),
+        onPressed: () => Navigator.of(context).pop(
+          (size: _size, spacing: _spacing, artwork: _artwork),
+        ),
+        child: const Text('Apply'),
+      ),
+    ],
+  );
 }
 
 final class _ActionSheet extends StatefulWidget {

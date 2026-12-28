@@ -7,6 +7,9 @@ final class SessionPreferences {
   SessionPreferences({
     this.profile,
     this.darkMode = true,
+    this.readerFontSize = 18,
+    this.readerLineSpacing = 1.65,
+    this.showSceneArt = true,
     this.extractObservations = false,
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
@@ -14,7 +17,9 @@ final class SessionPreferences {
     this.dailyCallLimit = 0,
     this.dailyTokenLimit = 0,
   }) {
-    if (inputTokenBudget < 512 ||
+    if (!readerFontSizes.contains(readerFontSize) ||
+        !readerLineSpacings.contains(readerLineSpacing) ||
+        inputTokenBudget < 512 ||
         inputTokenBudget > 1000000 ||
         maxOutputTokens < 64 ||
         maxOutputTokens > 32768 ||
@@ -29,8 +34,14 @@ final class SessionPreferences {
     }
   }
 
+  static const readerFontSizes = [16, 18, 22, 26];
+  static const readerLineSpacings = [1.4, 1.65, 1.9];
+
   final AiProfile? profile;
   final bool darkMode;
+  final int readerFontSize;
+  final double readerLineSpacing;
+  final bool showSceneArt;
   final bool extractObservations;
   final int inputTokenBudget;
   final int maxOutputTokens;
@@ -45,6 +56,9 @@ final class SessionPreferences {
     AiProfile? profile,
     bool clearProfile = false,
     bool? darkMode,
+    int? readerFontSize,
+    double? readerLineSpacing,
+    bool? showSceneArt,
     bool? extractObservations,
     int? inputTokenBudget,
     int? maxOutputTokens,
@@ -54,6 +68,9 @@ final class SessionPreferences {
   }) => SessionPreferences(
     profile: clearProfile ? null : profile ?? this.profile,
     darkMode: darkMode ?? this.darkMode,
+    readerFontSize: readerFontSize ?? this.readerFontSize,
+    readerLineSpacing: readerLineSpacing ?? this.readerLineSpacing,
+    showSceneArt: showSceneArt ?? this.showSceneArt,
     extractObservations: extractObservations ?? this.extractObservations,
     inputTokenBudget: inputTokenBudget ?? this.inputTokenBudget,
     maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
@@ -66,6 +83,10 @@ final class SessionPreferences {
     'schema': 1,
     if (profile != null) 'profile': profile!.toJson(),
     'darkMode': darkMode,
+    // Defaults retain the original wire shape for existing installations.
+    if (readerFontSize != 18) 'readerFontSize': readerFontSize,
+    if (readerLineSpacing != 1.65) 'readerLineSpacing': readerLineSpacing,
+    if (!showSceneArt) 'showSceneArt': false,
     'extractObservations': extractObservations,
     'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens,
@@ -80,6 +101,9 @@ final class SessionPreferences {
       'schema',
       'profile',
       'darkMode',
+      'readerFontSize',
+      'readerLineSpacing',
+      'showSceneArt',
       'extractObservations',
       'inputTokenBudget',
       'maxOutputTokens',
@@ -90,6 +114,9 @@ final class SessionPreferences {
     if (data.keys.any((key) => !keys.contains(key)) ||
         data['schema'] != 1 ||
         data['darkMode'] is! bool ||
+        (data.containsKey('readerLineSpacing') && data['readerLineSpacing'] is! num) ||
+        (data.containsKey('readerFontSize') && data['readerFontSize'] is! int) ||
+        (data.containsKey('showSceneArt') && data['showSceneArt'] is! bool) ||
         data['extractObservations'] is! bool ||
         data['temperature'] is! num) {
       throw const FormatException('Invalid saved preferences');
@@ -99,6 +126,9 @@ final class SessionPreferences {
           ? null
           : AiProfile.fromJson(data['profile']),
       darkMode: data['darkMode'] as bool,
+      readerFontSize: (data['readerFontSize'] as int?) ?? 18,
+      readerLineSpacing: (data['readerLineSpacing'] as num?)?.toDouble() ?? 1.65,
+      showSceneArt: (data['showSceneArt'] as bool?) ?? true,
       extractObservations: data['extractObservations'] as bool,
       inputTokenBudget: requireInt(data['inputTokenBudget'], 'input budget'),
       maxOutputTokens: requireInt(data['maxOutputTokens'], 'output limit'),

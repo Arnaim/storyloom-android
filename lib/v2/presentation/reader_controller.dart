@@ -105,6 +105,18 @@ final class ReaderController extends ChangeNotifier {
   bool _staleHead = false;
   String? _historyProblem;
   List<ReaderRpgChoice>? _rpgChoices;
+  ExperiencePolicy? _experiencePolicy;
+  List<ScenarioEntity>? _dialogueTargets;
+  List<ScenarioEntity>? _travelDestinations;
+
+  ExperiencePolicy? get _policy => _scenario == null
+      ? null : _experiencePolicy ??= ExperiencePolicy.fromScenario(_scenario!);
+
+  void _clearSceneChoices() {
+    _rpgChoices = null;
+    _dialogueTargets = null;
+    _travelDestinations = null;
+  }
 
   String get timelineId => _timelineId;
   TimelineHead? get head => _head;
@@ -200,11 +212,10 @@ final class ReaderController extends ChangeNotifier {
     ].join(' ');
   }
 
-  Set<PlayerActionKind> get allowedActions => _scenario == null
-      ? const {}
-      : ExperiencePolicy.fromScenario(_scenario!).allowedActions;
+  Set<PlayerActionKind> get allowedActions => _policy?.allowedActions ?? const {};
 
   List<ScenarioEntity> get travelDestinations {
+    if (_travelDestinations != null) return _travelDestinations!;
     final scenario = _scenario;
     final state = visibleState;
     if (scenario == null ||
@@ -212,8 +223,8 @@ final class ReaderController extends ChangeNotifier {
         !allowedActions.contains(PlayerActionKind.move)) {
       return const [];
     }
-    final policy = ExperiencePolicy.fromScenario(scenario);
-    return List.unmodifiable(
+    final policy = _policy!;
+    return _travelDestinations = List.unmodifiable(
       scenario.locations.where((location) {
         try {
           policy.validateAction(state, PlayerAction.move(location.id));
@@ -226,11 +237,12 @@ final class ReaderController extends ChangeNotifier {
   }
 
   List<ScenarioEntity> get dialogueTargets {
+    if (_dialogueTargets != null) return _dialogueTargets!;
     final scenario = _scenario;
     final state = visibleState;
     if (scenario == null || state == null) return const [];
-    final policy = ExperiencePolicy.fromScenario(scenario);
-    return List.unmodifiable(
+    final policy = _policy!;
+    return _dialogueTargets = List.unmodifiable(
       scenario.actors.where((actor) {
         if (!const CharacterEngine().canConverse(state, 'player', actor.id)) {
           return false;
@@ -407,7 +419,7 @@ final class ReaderController extends ChangeNotifier {
     _inspectedRevision = null;
     _inspectedState = null;
     _inspectedTurn = null;
-    _rpgChoices = null;
+    _clearSceneChoices();
     _spoilers = false;
   }
 
@@ -443,6 +455,7 @@ final class ReaderController extends ChangeNotifier {
       _timelineId = selected;
       _head = head;
       _scenario = loaded[0] as ScenarioDefinition;
+      _experiencePolicy = null;
       _history = List.unmodifiable(history);
       _headTurn = history.lastOrNull;
       _branches = List.unmodifiable(references);
@@ -610,6 +623,8 @@ final class ReaderController extends ChangeNotifier {
       return false;
     }
     if (revision == head.revision) {
+      // Returning to latest invalidates an outstanding historical read.
+      _readEpoch++;
       _resetInspection();
       _changed();
       return true;
@@ -626,7 +641,7 @@ final class ReaderController extends ChangeNotifier {
       _inspectedState = loaded[0] as WorldState;
       _inspectedTurn = turns.lastOrNull;
       _inspectedRevision = revision;
-      _rpgChoices = null;
+      _clearSceneChoices();
       _spoilers = false;
       _changed();
       return true;
