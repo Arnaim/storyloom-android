@@ -133,7 +133,8 @@ abstract interface class TimelineRepository {
   Future<WorldState> loadAt(String timelineId, int revision);
 
   /// Inherited prefix followed by branch-local commits, ordered by revision.
-  Future<List<TurnCommit>> history(String timelineId, {int? throughRevision});
+  /// With limit, returns only the newest requested turns, still ascending.
+  Future<List<TurnCommit>> history(String timelineId, {int? throughRevision, int? limit});
 
   Future<CommitReceipt> commit(TurnCommit turn);
 
