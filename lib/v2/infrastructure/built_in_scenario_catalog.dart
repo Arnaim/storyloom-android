@@ -1,5 +1,6 @@
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
+import 'built_ins/adventurers_under_one_roof.dart';
 import 'built_ins/analog_heart_rebuilt.dart';
 import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/bullies_rebuilt.dart';
@@ -7,6 +8,8 @@ import 'built_ins/ellen_rebuilt.dart';
 import 'built_ins/hollow_crown_rebuilt.dart';
 import 'built_ins/last_light_rebuilt.dart';
 import 'built_ins/ninth_hour_rebuilt.dart';
+import 'built_ins/ones_they_cast_aside.dart';
+import 'built_ins/only_human_beyond_border.dart';
 import 'built_ins/summoned_together.dart';
 import 'built_ins/tower_rebuilt.dart';
 import 'built_ins/unhurried.dart';
@@ -32,6 +35,9 @@ final class BuiltInScenarioCatalog {
     ellenRebuiltScenario(),
     analogHeartRebuiltScenario(),
     lastLightRebuiltScenario(),
+    adventurersUnderOneRoofScenario(),
+    onesTheyCastAsideScenario(),
+    onlyHumanBeyondBorderScenario(),
   ]);
 
   static final Map<String, String> _canonical = {

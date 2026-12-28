@@ -357,7 +357,7 @@ void main() {
       expect(copied.document['source'], original.toJson()['source']);
       expect(
         (await tester.runAsync(harness.session.catalog.listScenarios))!,
-        hasLength(16),
+        hasLength(14),
       );
       expect(harness.gateway.calls, isEmpty);
       expect(harness.session.adventures, isEmpty);

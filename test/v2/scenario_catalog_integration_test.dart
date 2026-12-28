@@ -164,7 +164,7 @@ void main() {
     await repo.scenarios.installBuiltIns();
     await repo.scenarios.installBuiltIns();
     final summaries = await repo.scenarios.listScenarios();
-    expect(summaries, hasLength(11));
+    expect(summaries, hasLength(14));
     expect(
       summaries.every((entry) => entry.origin == ScenarioOrigin.builtIn),
       isTrue,
@@ -176,8 +176,18 @@ void main() {
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
       expect(summaries.any((entry) => entry.id == original.id), isFalse);
     }
+    const originalStoryIds = {
+      'legacy:adventurers-under-one-roof',
+      'legacy:ones-they-cast-aside',
+      'legacy:only-human-beyond-border',
+    };
     for (final card in summaries) {
-      expect(ScenarioArtwork.resolveBundled(card.coverArt!), isNotNull);
+      if (originalStoryIds.contains(card.id)) {
+        // Original artwork is intentionally deferred to M14C.
+        expect(card.coverArt, isNull);
+      } else {
+        expect(ScenarioArtwork.resolveBundled(card.coverArt!), isNotNull);
+      }
     }
     final newCard = summaries.singleWhere(
       (entry) => entry.id == 'legacy:unhurried-road',
@@ -228,6 +238,9 @@ void main() {
       ('legacy:ellen-rebuilt', 'Low Orbit: ELLEN', 13),
       ('legacy:analog-heart-rebuilt', 'Analog Heart', 14),
       ('legacy:last-light-rebuilt', 'Zombie Apocalypse: Last Light', 11),
+      ('legacy:adventurers-under-one-roof', 'The Adventurers Under One Roof', 10),
+      ('legacy:ones-they-cast-aside', 'The Ones They Cast Aside', 11),
+      ('legacy:only-human-beyond-border', 'The Only Human Beyond the Border', 11),
     ]) {
       final card = summaries.singleWhere((entry) => entry.id == expected.$1);
       expect(card.title, expected.$2);
@@ -237,7 +250,7 @@ void main() {
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
-    expect(await repo.scenarios.listScenarios(), hasLength(11));
+    expect(await repo.scenarios.listScenarios(), hasLength(14));
   });
 
 
@@ -1031,6 +1044,200 @@ void main() {
         (starting.resources['supplies']! + (recovered ? 2 : 0)).clamp(0, 10));
     await expectLater(recordedCheck('last-light', 'courtyard-encounter'), throwsFormatException);
     await verifyRoundTrip('last-light');
+  });
+
+
+  test('M14B original stories install with complete adult profiles and bounded opening context', () async {
+    await repo.scenarios.installBuiltIns();
+    for (final expected in const [
+      ('legacy:adventurers-under-one-roof', 23, 10, 11, 9, 8, 'loc:common'),
+      ('legacy:ones-they-cast-aside', 25, 11, 12, 10, 9, 'loc:hearth'),
+      ('legacy:only-human-beyond-border', 24, 11, 12, 10, 9, 'loc:gate'),
+    ]) {
+      final scenario = await repo.scenarios.getScenario(expected.$1);
+      expect(jsonObject(scenario.source['playerSocial'])['ageYears'], expected.$2);
+      final profiles = scenarioCharacters(scenario);
+      expect(profiles, hasLength(expected.$3));
+      expect(profiles.every((p) => (p.ageYears ?? 0) >= 18 &&
+          p.initialLocationId != null && p.goals.length == 2 &&
+          p.publicDescription.isNotEmpty && p.publicPersonality.isNotEmpty &&
+          p.secrets.isNotEmpty), isTrue);
+      expect(scenario.locations, hasLength(expected.$4));
+      final world = WorldSimulationDefinition.fromScenario(scenario);
+      expect(world.routines, hasLength(expected.$3));
+      expect(world.tasks, hasLength(expected.$5));
+      expect(world.timedEvents, hasLength(expected.$6));
+      final id = 'original-${expected.$2}';
+      await adventure(id, scenario, adultOptIn: true);
+      final genesis = await repo.head(id);
+      final opening = PlayerAction.opening();
+      final plan = const LocalTurnPlanner().plan(
+        scenario: scenario, before: genesis.state, action: opening,
+        revision: 1, requestId: '$id-open',
+      );
+      expect(plan.state.actorLocations['player'], expected.$7);
+      expect(plan.state.characters, hasLength(expected.$3));
+      final request = const TurnContextBuilder().narration(
+        intent: TurnIntent(
+          requestId: '$id-open', sourceId: id, expectedHead: 0,
+          action: opening, profile: AiProfile(
+            id: 'test-profile', provider: AiProvider.gemini, model: 'gemini-test',
+          ),
+        ),
+        scenario: scenario, before: genesis.state, planned: plan.state,
+        history: const [],
+      );
+      expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+      for (final actor in profiles) {
+        for (final secret in actor.secrets) {
+          expect(request.messages.last.text, isNot(contains(secret)));
+        }
+      }
+    }
+  });
+
+  test('M14B boarding house supports optional rent, paid work and bounded guild progress', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:adventurers-under-one-roof');
+    await adventure('house', scenario, adultOptIn: true);
+    await planned('house', 'open-house', PlayerAction.opening());
+    await planned('house', 'ask-marit', PlayerAction.sayTo('npc:marit', 'What are the room terms?'));
+    await advanceTo('house', 15);
+    await recordedCheck('house', 'rent-room');
+    expect((await repo.head('house')).state.rpg!.resources['coins'], 4);
+    await walk('house', ['market', 'inn']);
+    await expectLater(recordedCheck('house', 'rent-inn'), throwsFormatException);
+    await walk('house', ['market', 'guild']);
+    await advanceTo('house', 30);
+    await recordedCheck('house', 'register');
+    await walk('house', ['bridge', 'marsh']);
+    await advanceTo('house', 100);
+    await expectLater(recordedCheck('house', 'marsh-encounter'), throwsFormatException);
+    await walk('house', ['bridge']);
+    await retryUntil('house', 'bridge-test', 'bridge-job', 'passed');
+    await walk('house', ['marsh']);
+    // Exercise both possible outcomes without making a test depend on victory.
+    await recordedCheck('house', 'marsh-encounter');
+    final encounter = (await repo.head('house')).state;
+    expect(encounter.facts['marsh-job'], isIn(['open', 'complete']));
+    expect(encounter.rpg!.resources['coins'],
+        encounter.facts['marsh-job'] == 'complete' ? 9 : 4);
+    await walk('house', ['bridge', 'guild', 'market', 'common', 'workshop']);
+    // Restore finite resources before the independent house repair route.
+    await planned('house', 'rest-house', PlayerAction.useItem('meal'));
+    await retryUntil('house', 'roof-inspect', 'roof-inspected', 'yes');
+    await walk('house', ['common']);
+    await advanceTo('house', 160);
+    final coins = (await repo.head('house')).state.rpg!.resources['coins']!;
+    await recordedCheck('house', 'fund-roof');
+    final checkpoint = (await repo.head('house')).state;
+    expect(checkpoint.facts['roof-fund'], 'committed');
+    expect(checkpoint.facts['lodging'], 'kettle');
+    expect(checkpoint.rpg!.resources['coins'], coins - 3);
+    await expectLater(recordedCheck('house', 'fund-roof'), throwsFormatException);
+    await verifyRoundTrip('house');
+  });
+
+  test('M14B revenge evidence route restores local standing without compulsory company membership', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:ones-they-cast-aside');
+    await adventure('cast-aside', scenario, adultOptIn: true);
+    await planned('cast-aside', 'open-cast-aside', PlayerAction.opening());
+    await planned('cast-aside', 'speak-isara', PlayerAction.sayTo('npc:isara', 'What work is available?'));
+    await walk('cast-aside', ['market', 'oathcourt']);
+    await advanceTo('cast-aside', 150);
+    await expectLater(recordedCheck('cast-aside', 'expose-order'), throwsFormatException);
+    await walk('cast-aside', ['market']);
+    await recordedCheck('cast-aside', 'copy-receipt');
+    await walk('cast-aside', ['archive']);
+    await recordedCheck('cast-aside', 'copy-draft');
+    await walk('cast-aside', ['market', 'gate', 'ashwood', 'relay']);
+    await expectLater(recordedCheck('cast-aside', 'recover-tally'), throwsFormatException);
+    await walk('cast-aside', ['ashwood']);
+    await retryUntil('cast-aside', 'wraith-encounter', 'wraith', 'cleared');
+    await walk('cast-aside', ['relay']);
+    await recordedCheck('cast-aside', 'recover-tally');
+    await walk('cast-aside', ['ashwood', 'gate', 'market', 'oathcourt']);
+    await recordedCheck('cast-aside', 'expose-order');
+    final reviewed = (await repo.head('cast-aside')).state;
+    expect(reviewed.facts['choice'], 'expose');
+    expect(reviewed.facts['local-standing'], 'restored');
+    expect(reviewed.facts['marshal-review'], 'referred');
+    expect(reviewed.facts['company'], isNull);
+    await expectLater(recordedCheck('cast-aside', 'leave-feud'), throwsFormatException);
+    await advanceTo('cast-aside', 210);
+    final coins = (await repo.head('cast-aside')).state.rpg!.resources['coins']!;
+    await recordedCheck('cast-aside', 'free-company');
+    expect((await repo.head('cast-aside')).state.facts['company'], 'registered');
+    expect((await repo.head('cast-aside')).state.rpg!.resources['coins'], coins - 3);
+    await verifyRoundTrip('cast-aside');
+  });
+
+  test('M14B revenge challenge and independent routes have distinct canonical outcomes', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:ones-they-cast-aside');
+    await adventure('challenge', scenario, adultOptIn: true);
+    await planned('challenge', 'open-challenge', PlayerAction.opening());
+    await walk('challenge', ['yard']);
+    await advanceTo('challenge', 35);
+    await retryUntil('challenge', 'practice', 'practice', 'passed');
+    await walk('challenge', ['oathcourt']);
+    await advanceTo('challenge', 150);
+    await recordedCheck('challenge', 'choose-challenge');
+    await walk('challenge', ['yard']);
+    await advanceTo('challenge', 170);
+    await recordedCheck('challenge', 'oath-duel');
+    final duel = (await repo.head('challenge')).state;
+    expect(duel.facts['duel-result'], isIn(['won', 'lost']));
+    expect(duel.facts['challenge-resolved'], 'yes');
+    expect(duel.facts['marshal-review'], isNull);
+    await adventure('independent', scenario, adultOptIn: true);
+    await planned('independent', 'open-independent', PlayerAction.opening());
+    await walk('independent', ['market', 'oathcourt']);
+    await advanceTo('independent', 150);
+    await recordedCheck('independent', 'leave-feud');
+    final independent = (await repo.head('independent')).state;
+    expect(independent.facts['choice'], 'independent');
+    expect(independent.facts['route-resolved'], 'yes');
+    expect(independent.facts['challenge-resolved'], isNull);
+    expect(independent.facts['local-standing'], isNull);
+  });
+
+  test('M14B border story records independent guest life, local residence and gate evidence', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:only-human-beyond-border');
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:sylune').romanceEligible, isTrue);
+    expect(social.forPair('player', 'npc:dharan').romanceEligible, isFalse);
+    await adventure('border', scenario, adultOptIn: true);
+    await planned('border', 'open-border', PlayerAction.opening());
+    await planned('border', 'ask-vespera', PlayerAction.sayTo('npc:vespera', 'How do guest terms work?'));
+    await advanceTo('border', 15);
+    await recordedCheck('border', 'register-guest');
+    await walk('border', ['market', 'council']);
+    await advanceTo('border', 150);
+    await expectLater(recordedCheck('border', 'settle'), throwsFormatException);
+    await walk('border', ['market', 'workshop']);
+    await retryUntil('border', 'lens-assess', 'lens-status', 'verified');
+    await walk('border', ['market', 'council']);
+    await recordedCheck('border', 'settle');
+    expect((await repo.head('border')).state.facts['status'], 'resident');
+    expect((await repo.head('border')).state.rpg!.resources['tokens'], 1);
+    await expectLater(recordedCheck('border', 'travel-permit'), throwsFormatException);
+    await walk('border', ['archive', 'lanterns', 'grove']);
+    await recordedCheck('border', 'copy-inscription');
+    await walk('border', ['lanterns', 'archive']);
+    await recordedCheck('border', 'copy-truce');
+    await walk('border', ['old-gate']);
+    await advanceTo('border', 185);
+    // The study may be inconclusive without ever opening a new route.
+    await recordedCheck('border', 'gate-compare');
+    final checkpoint = (await repo.head('border')).state;
+    expect(checkpoint.facts['gate-result'], isIn(['verified', 'inconclusive']));
+    expect(checkpoint.facts['guest-registered'], 'yes');
+    expect(checkpoint.facts['settlement-recorded'], 'yes');
+    expect(checkpoint.actorLocations['player'], 'loc:old-gate');
+    await verifyRoundTrip('border');
   });
 
   test(
