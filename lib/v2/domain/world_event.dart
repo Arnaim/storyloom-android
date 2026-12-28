@@ -1,3 +1,5 @@
+import 'character_profile.dart';
+import 'character_state.dart';
 import 'json_value.dart';
 import 'world_records.dart';
 import 'world_state.dart';
@@ -5,6 +7,7 @@ import 'world_state.dart';
 enum WorldEventKind {
   advanceTime, moveActor, setFact, setRelationship, recordKnowledge,
   recordMemory, schedule, resolveScheduled, setRandomState, changeMemoryStatus,
+  initializeCharacter, setCharacterActivity, characterSignal, updateCharacterGoal, shareKnowledge,
 }
 
 /// Versioned, validated event envelope. AI responses must never write this
@@ -38,6 +41,40 @@ final class WorldEvent {
 
   factory WorldEvent.recordKnowledge(KnowledgeRecord value) =>
       WorldEvent._(WorldEventKind.recordKnowledge, value.toJson());
+
+  factory WorldEvent.initializeCharacter(CharacterState state) =>
+      WorldEvent._(WorldEventKind.initializeCharacter, state.toJson());
+
+  factory WorldEvent.setCharacterActivity(String actorId, CharacterActivity activity,
+      int revision, String evidenceId) => WorldEvent._(WorldEventKind.setCharacterActivity, {
+    'actorId': requireText(actorId, 'actor ID'), 'activity': activity.name,
+    'revision': requireInt(revision, 'revision'), 'evidenceId': requireText(evidenceId, 'evidence'),
+  });
+
+  factory WorldEvent.characterSignal(String actorId, CharacterSignal signal,
+      int revision, String evidenceId) => WorldEvent._(WorldEventKind.characterSignal, {
+    'actorId': requireText(actorId, 'actor ID'), 'signal': signal.name,
+    'revision': requireInt(revision, 'revision'), 'evidenceId': requireText(evidenceId, 'evidence'),
+  });
+
+  factory WorldEvent.updateCharacterGoal(String actorId, String goalId, GoalStatus status,
+      int progress, int revision, String evidenceId) => WorldEvent._(WorldEventKind.updateCharacterGoal, {
+    'actorId': requireText(actorId, 'actor ID'), 'goalId': requireText(goalId, 'goal ID'),
+    'status': status.name, 'progress': requireInt(progress, 'progress'),
+    'revision': requireInt(revision, 'revision'), 'evidenceId': requireText(evidenceId, 'evidence'),
+  });
+
+  /// Explicit trusted local disclosure, never an arbitrary model patch.
+  factory WorldEvent.shareKnowledge({
+    required String id, required String sourceId, required String speakerId,
+    required String recipientId, required String evidenceId, bool discloseSecret = false,
+  }) => WorldEvent._(WorldEventKind.shareKnowledge, {
+    'id': requireText(id, 'knowledge ID'), 'sourceId': requireText(sourceId, 'source ID'),
+    'speakerId': requireText(speakerId, 'speaker ID'),
+    'recipientId': requireText(recipientId, 'recipient ID'),
+    'evidenceId': requireText(evidenceId, 'evidence'),
+    if (discloseSecret) 'discloseSecret': true,
+  });
 
   factory WorldEvent.recordMemory(MemoryRecord value) =>
       WorldEvent._(WorldEventKind.recordMemory, value.toJson());
@@ -93,6 +130,26 @@ final class WorldEvent {
           WorldEvent.setRelationship(RelationshipState.fromJson(data)),
       WorldEventKind.recordKnowledge =>
           WorldEvent.recordKnowledge(KnowledgeRecord.fromJson(data)),
+      WorldEventKind.initializeCharacter => WorldEvent.initializeCharacter(CharacterState.fromJson(data)),
+      WorldEventKind.setCharacterActivity => WorldEvent.setCharacterActivity(
+        requireText(data['actorId'], 'actor'),
+        CharacterActivity.values.byName(requireText(data['activity'], 'activity')),
+        requireInt(data['revision'], 'revision'), requireText(data['evidenceId'], 'evidence')),
+      WorldEventKind.characterSignal => WorldEvent.characterSignal(
+        requireText(data['actorId'], 'actor'),
+        CharacterSignal.values.byName(requireText(data['signal'], 'signal')),
+        requireInt(data['revision'], 'revision'), requireText(data['evidenceId'], 'evidence')),
+      WorldEventKind.updateCharacterGoal => WorldEvent.updateCharacterGoal(
+        requireText(data['actorId'], 'actor'), requireText(data['goalId'], 'goal'),
+        GoalStatus.values.byName(requireText(data['status'], 'goal status')),
+        requireInt(data['progress'], 'progress'), requireInt(data['revision'], 'revision'),
+        requireText(data['evidenceId'], 'evidence')),
+      WorldEventKind.shareKnowledge => WorldEvent.shareKnowledge(
+        id: requireText(data['id'], 'ID'), sourceId: requireText(data['sourceId'], 'source'),
+        speakerId: requireText(data['speakerId'], 'speaker'),
+        recipientId: requireText(data['recipientId'], 'recipient'),
+        evidenceId: requireText(data['evidenceId'], 'evidence'),
+        discloseSecret: data['discloseSecret'] as bool? ?? false),
       WorldEventKind.recordMemory => WorldEvent.recordMemory(MemoryRecord.fromJson(data)),
       WorldEventKind.changeMemoryStatus => WorldEvent.changeMemoryStatus(
         requireText(data['id'], 'memory ID'),
@@ -114,6 +171,7 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
   var minute = previous.minute;
   var random = previous.randomState;
   final actors = Map<String, String?>.of(previous.actorLocations);
+  final characters = Map<String, CharacterState>.of(previous.characters);
   final facts = Map<String, String>.of(previous.facts);
   final relationships = Map<String, RelationshipState>.of(previous.relationships);
   final knowledge = Map<String, KnowledgeRecord>.of(previous.knowledge);
@@ -147,7 +205,63 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
         if (knowledge.containsKey(record.id)) {
           throw const FormatException('Duplicate knowledge record');
         }
+        if (record.origin == KnowledgeOrigin.reported) {
+          throw const FormatException('Reports must use an explicit sharing event');
+        }
         knowledge[record.id] = record;
+      case WorldEventKind.shareKnowledge:
+        final source = knowledge[data['sourceId']];
+        final speaker = data['speakerId'] as String;
+        final recipient = data['recipientId'] as String;
+        final id = data['id'] as String;
+        final place = actors[speaker];
+        if (source == null || source.holderId != speaker || speaker == recipient ||
+            !actors.containsKey(recipient) || place == null || actors[recipient] != place ||
+            knowledge.containsKey(id) ||
+            (source.isSecret && data['discloseSecret'] != true)) {
+          throw const FormatException('Invalid or unauthorized knowledge transfer');
+        }
+        final root = knowledgeRoot(source, knowledge);
+        if (knowledge.values.any((k) => k.holderId == recipient &&
+            knowledgeRoot(k, knowledge) == root)) {
+          throw const FormatException('Recipient already holds this claim');
+        }
+        knowledge[id] = KnowledgeRecord(id: id, holderId: recipient,
+          claim: source.claim, source: data['evidenceId'] as String,
+          confidence: (source.confidence - 10).clamp(0, 100).toInt(),
+          origin: KnowledgeOrigin.reported, isSecret: source.isSecret,
+          sourceKnowledgeId: source.id, speakerId: speaker);
+      case WorldEventKind.initializeCharacter:
+        final state = CharacterState.fromJson(data);
+        if (!actors.containsKey(state.actorId) || characters.containsKey(state.actorId) ||
+            state.lastMinute != minute || state.activity != CharacterActivity.idle ||
+            state.mood != 0 || state.tension != 0 || state.energy != 100 ||
+            state.activeGoalId != null || state.goals.values.any((g) =>
+              g.status != GoalStatus.available || g.progress != 0)) {
+          throw const FormatException('Invalid character initialization');
+        }
+        characters[state.actorId] = state;
+      case WorldEventKind.setCharacterActivity:
+        final id = data['actorId'] as String;
+        final state = characters[id];
+        if (state == null) throw const FormatException('Unknown character state');
+        characters[id] = state.withActivity(
+          CharacterActivity.values.byName(data['activity'] as String),
+          data['revision'] as int, minute, data['evidenceId'] as String);
+      case WorldEventKind.characterSignal:
+        final id = data['actorId'] as String;
+        final state = characters[id];
+        if (state == null) throw const FormatException('Unknown character state');
+        characters[id] = state.applySignal(
+          CharacterSignal.values.byName(data['signal'] as String),
+          data['revision'] as int, minute, data['evidenceId'] as String);
+      case WorldEventKind.updateCharacterGoal:
+        final id = data['actorId'] as String;
+        final state = characters[id];
+        if (state == null) throw const FormatException('Unknown character state');
+        characters[id] = state.updateGoal(data['goalId'] as String,
+          GoalStatus.values.byName(data['status'] as String), data['progress'] as int,
+          data['revision'] as int, minute, data['evidenceId'] as String);
       case WorldEventKind.recordMemory:
         final record = MemoryRecord.fromJson(data);
         if (memories.containsKey(record.id)) {
@@ -204,7 +318,7 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
     adultOptIn: previous.adultOptIn, rpgEnabled: previous.rpgEnabled,
     playerName: previous.playerName, minute: minute, randomState: random,
     locationIds: previous.locationIds, actorLocations: actors,
-    facts: facts, relationships: relationships, knowledge: knowledge,
+    characters: characters, facts: facts, relationships: relationships, knowledge: knowledge,
     memories: memories, scheduled: scheduled,
   );
 }
