@@ -210,9 +210,13 @@ final class _ProjectionRules {
           throw const FormatException('Historical RPG resource delta exceeds its authored outcome.');
         }
       }
+    } else if (outcome.kind == RpgCommandKind.craft) {
+      final recipe = rules.recipes[outcome.id];
+      if (recipe == null) throw const FormatException('Unknown historical recipe');
+      recipe.validateOutcome(outcome);
     } else {
       final item = rules.items[outcome.id];
-      if (item == null || outcome.label != item.label ||
+      if (item == null || item.material || outcome.label != item.label ||
           outcome.resourceDeltas.entries.any((entry) => entry.value > (item.effects[entry.key] ?? 0))) {
         throw const FormatException('Historical consumable refers to unknown authored effects.');
       }
@@ -334,6 +338,24 @@ void _validateEvidence(ScenarioDefinition scenario,
             (turn.playerAction != null && (turn.playerAction?.rpgCommand?.id != outcome.id ||
                 turn.playerAction?.rpgCommand?.kind != outcome.kind))) {
           throw const FormatException('Historical RPG outcome has different turn evidence.');
+        }
+        if (outcome?.kind == RpgCommandKind.craft) {
+          final prior = rpg;
+          if (prior == null || next.xp != prior.xp || next.level != prior.level ||
+              canonicalJson(next.attempts) != canonicalJson(prior.attempts)) {
+            throw const FormatException('Invalid historical recipe progression.');
+          }
+          Map<String, int> deltas(Map<String, int> before, Map<String, int> after) => {
+            for (final key in before.keys)
+              if (after[key] != null && after[key] != before[key])
+                key: after[key]! - before[key]!,
+          };
+          if (canonicalJson(deltas(prior.resources, next.resources)) !=
+                  canonicalJson(outcome!.resourceDeltas) ||
+              canonicalJson(deltas(prior.inventory, next.inventory)) !=
+                  canonicalJson(outcome.itemDeltas)) {
+            throw const FormatException('Historical recipe deltas do not match the inventory.');
+          }
         }
         rpg = next;
       default:

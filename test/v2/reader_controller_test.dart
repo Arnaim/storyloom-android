@@ -379,6 +379,10 @@ void main() {
       'Search the desk',
       'Use Tonic',
     ]);
+    expect(reader.rpgChoices.first.details, contains('20/20 successful roll faces'));
+    expect(reader.rpgChoices.first.details, contains('Costs 1 Stamina'));
+    expect(reader.rpgChoices.last.details, contains('Restores 2 Stamina'));
+    expect(reader.rpgChoices.map((choice) => choice.details).join(), isNot(contains('PRIVATE_')));
     expect(canonicalJson(reader.playerStats), isNot(contains('PRIVATE_')));
     expect(reader.cast.single.description, 'An archive apprentice.');
     expect(reader.playerKnowledge, isEmpty);

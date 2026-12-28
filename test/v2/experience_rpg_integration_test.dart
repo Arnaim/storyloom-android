@@ -62,6 +62,7 @@ ScenarioDefinition _scenario({
   bool enabled = true,
   bool configured = true,
   Map<String, Object?>? experience,
+  bool recipes = false,
 }) => ScenarioDefinition(
   id: id,
   revision: 1,
@@ -147,6 +148,10 @@ ScenarioDefinition _scenario({
             'success': {'text': 'UNREVEALED_REWARD_TEXT'},
             'failure': {'text': 'UNREVEALED_FAILURE_TEXT'},
           },
+        ],
+        if (recipes) 'recipes': [
+          {'id': 'supply', 'label': 'Prepare tonic', 'minutes': 3,
+            'locationId': 'hall', 'costs': {'stamina': 2}, 'outputs': {'tonic': 1}},
         ],
         'xpThresholds': [50, 100, 250],
       },
@@ -243,6 +248,30 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('recipe turn commits atomically and survives portable backup and replay', () async {
+    final authored = _scenario(id: 'recipe-fixture', recipes: true);
+    await repo.create(timelineId: 'recipe', scenario: authored, mode: ExperienceMode.story,
+      playerName: 'Player', randomSeed: 7);
+    gateway.scripts.add(_reply('A supply counter.'));
+    final opened = await engine.submit(intent('recipe-open', 0, PlayerAction.opening(), timeline: 'recipe'));
+    gateway.scripts.add(_reply('You prepare one tonic.'));
+    final action = PlayerAction.craft('supply');
+    final crafted = await engine.submit(intent('recipe-craft', 1, action, timeline: 'recipe'));
+    expect(crafted.state.rpg!.resources['stamina'], 8);
+    expect(crafted.state.rpg!.inventory['tonic'], 2);
+    expect(crafted.state.randomState, opened.state.randomState);
+    expect(crafted.state.minute, 3);
+    expect(crafted.turn.playerAction!.rpgCommand!.kind, RpgCommandKind.craft);
+    final snapshot = canonicalJson(crafted.state.toJson());
+    final backup = await repo.backups.exportAdventure('recipe');
+    final restored = await repo.backups.restore(backup, newAdventureId: 'recipe-copy');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()), snapshot);
+    await reopen();
+    expect(canonicalJson((await repo.loadAt('recipe', 2)).toJson()), snapshot);
+    expect((await repo.history('recipe')).last.playerAction!.rpgCommand!.id, 'supply');
+    expect(gateway.calls, isEmpty);
   });
 
   test('a first RPG turn atomically initializes rules and resolves one authored action', () async {

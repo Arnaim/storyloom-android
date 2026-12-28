@@ -65,9 +65,9 @@ Map<String, String> _facts(Object? raw) {
   });
 }
 
-enum RpgCommandKind { check, useItem }
+enum RpgCommandKind { check, useItem, craft }
 
-/// A player chooses only an authored check or consumable. Roll, result,
+/// A player chooses only an authored check, consumable or recipe. Roll, result,
 /// quantities, rewards and resource deltas never come from the caller.
 final class RpgCommand {
   RpgCommand._(this.kind, String id) : id = _id(id, 'RPG command ID');
@@ -76,12 +76,16 @@ final class RpgCommand {
   factory RpgCommand.useItem(String id) =>
       RpgCommand._(RpgCommandKind.useItem, id);
 
+  factory RpgCommand.craft(String id) =>
+      RpgCommand._(RpgCommandKind.craft, id);
+
   final RpgCommandKind kind;
   final String id;
 
   String get text => switch (kind) {
     RpgCommandKind.check => 'Attempt RPG check: $id.',
     RpgCommandKind.useItem => 'Use item: $id.',
+    RpgCommandKind.craft => 'Complete recipe: $id.',
   };
 
   Map<String, Object?> toJson() => {'kind': kind.name, 'id': id};
@@ -93,6 +97,7 @@ final class RpgCommand {
     return switch (data['kind']) {
       'check' => RpgCommand.check(id),
       'useItem' => RpgCommand.useItem(id),
+      'craft' => RpgCommand.craft(id),
       _ => throw const FormatException('Invalid RPG command kind'),
     };
   }
@@ -137,8 +142,8 @@ final class RpgSkill {
   }
 }
 
-/// Consumables restore named resources. Using one consumes exactly one unit;
-/// it cannot grant more items, XP, facts or an arbitrary model-authored buff.
+/// Consumables restore named resources; materials can be held and exchanged
+/// but cannot be used as consumables. Neither grants arbitrary model effects.
 final class RpgItem {
   RpgItem._({
     required this.id,
@@ -147,9 +152,11 @@ final class RpgItem {
     required this.maxQuantity,
     required this.minutes,
     required this.effects,
+    required this.material,
   });
   final String id, label;
   final int initial, maxQuantity, minutes;
+  final bool material;
   final Map<String, int> effects;
 
   factory RpgItem.fromJson(Object? raw) {
@@ -161,11 +168,13 @@ final class RpgItem {
       'maxQuantity',
       'minutes',
       'effects',
+      'material',
     });
     final maximum = _number(data['maxQuantity'], 'inventory maximum', min: 1);
     final effects = _values(data['effects'], 'item effect', limit: 16, min: 1);
-    if (effects.isEmpty) {
-      throw const FormatException('Consumable has no resource effect');
+    final material = data['material'] ?? false;
+    if (material is! bool || material == effects.isNotEmpty) {
+      throw const FormatException('Items must be either materials or restorative consumables');
     }
     return RpgItem._(
       id: _id(data['id'], 'item ID'),
@@ -179,6 +188,7 @@ final class RpgItem {
         max: 1440,
       ),
       effects: effects,
+      material: material,
     );
   }
 }
@@ -278,6 +288,71 @@ final class RpgCheck {
   }
 }
 
+/// A deterministic, location- and progression-gated exchange. Ingredients
+/// and costs are spent exactly; all outputs must fit. No dice or XP farming.
+final class RpgRecipe {
+  RpgRecipe._({
+    required this.id,
+    required this.label,
+    required this.minutes,
+    required this.minLevel,
+    required this.locationId,
+    required this.requiresFacts,
+    required this.ingredients,
+    required this.costs,
+    required this.outputs,
+  });
+
+  final String id, label;
+  final int minutes, minLevel;
+  final String? locationId;
+  final Map<String, String> requiresFacts;
+  final Map<String, int> ingredients, costs, outputs;
+
+  factory RpgRecipe.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {
+      'id', 'label', 'minutes', 'minLevel', 'locationId', 'requiresFacts',
+      'ingredients', 'costs', 'outputs',
+    });
+    final ingredients = _values(data['ingredients'], 'recipe ingredients', limit: 32, min: 1);
+    final costs = _values(data['costs'], 'recipe resource costs', limit: 16, min: 1);
+    final outputs = _values(data['outputs'], 'recipe outputs', limit: 32, min: 1);
+    if ((ingredients.isEmpty && costs.isEmpty) || outputs.isEmpty ||
+        ingredients.keys.any(outputs.containsKey)) {
+      throw const FormatException('Recipe requires distinct inputs and outputs');
+    }
+    return RpgRecipe._(
+      id: _id(data['id'], 'recipe ID'),
+      label: _text(data['label'], 'recipe label', 120),
+      minutes: _number(data['minutes'], 'recipe duration', min: 1, max: 1440),
+      minLevel: _number(data['minLevel'] ?? 1, 'recipe minimum level', min: 1, max: 51),
+      locationId: data['locationId'] == null
+          ? null : _text(data['locationId'], 'recipe location', 512),
+      requiresFacts: _facts(data['requiresFacts']),
+      ingredients: ingredients, costs: costs, outputs: outputs,
+    );
+  }
+
+  Map<String, int> get resourceDeltas =>
+      Map.unmodifiable({for (final entry in costs.entries) entry.key: -entry.value});
+
+  Map<String, int> get itemDeltas => Map.unmodifiable({
+    for (final entry in ingredients.entries) entry.key: -entry.value,
+    ...outputs,
+  });
+
+  /// Shared by live snapshot validation and historical backup validation.
+  void validateOutcome(RpgOutcome outcome) {
+    if (outcome.kind != RpgCommandKind.craft || outcome.id != id ||
+        outcome.label != label ||
+        canonicalJson(outcome.resourceDeltas) != canonicalJson(resourceDeltas) ||
+        canonicalJson(outcome.itemDeltas) != canonicalJson(itemDeltas)) {
+      throw const FormatException('Recipe outcome differs from authored exchange');
+    }
+  }
+}
+
 /// The RPG flag alone never creates stats or mechanics. An absent authored
 /// rules object keeps legacy scenarios narrative-only, including flagged ones.
 final class RpgDefinition {
@@ -286,12 +361,14 @@ final class RpgDefinition {
     required this.skills,
     required this.items,
     required this.checks,
+    required this.recipes,
     required this.xpThresholds,
   });
   final Map<String, RpgResource> resources;
   final Map<String, RpgSkill> skills;
   final Map<String, RpgItem> items;
   final Map<String, RpgCheck> checks;
+  final Map<String, RpgRecipe> recipes;
   final List<int> xpThresholds;
 
   int levelFor(int xp) {
@@ -309,7 +386,7 @@ final class RpgDefinition {
     }
     if (!declared || scenario.source['rpg'] == null) return null;
     final data = jsonObject(scenario.source['rpg']);
-    _fields(data, {'resources', 'skills', 'items', 'checks', 'xpThresholds'});
+    _fields(data, {'resources', 'skills', 'items', 'checks', 'recipes', 'xpThresholds'});
     Map<String, T> indexed<T>(List<T> entries, String Function(T) id) {
       final result = <String, T>{};
       for (final entry in entries) {
@@ -342,6 +419,10 @@ final class RpgDefinition {
     final checks = indexed(
       _list(data['checks'], 'checks', 64).map(RpgCheck.fromJson).toList(),
       (check) => check.id,
+    );
+    final recipes = indexed(
+      _list(data['recipes'], 'recipes', 64).map(RpgRecipe.fromJson).toList(),
+      (recipe) => recipe.id,
     );
     if (resources.isEmpty &&
         skills.isEmpty &&
@@ -380,11 +461,22 @@ final class RpgDefinition {
         }
       }
     }
+    for (final recipe in recipes.values) {
+      if ((recipe.locationId != null && !locations.contains(recipe.locationId)) ||
+          recipe.minLevel > thresholds.length + 1 ||
+          recipe.costs.entries.any((entry) =>
+            !resources.containsKey(entry.key) || entry.value > resources[entry.key]!.max) ||
+          [...recipe.ingredients.entries, ...recipe.outputs.entries].any((entry) =>
+            !items.containsKey(entry.key) || entry.value > items[entry.key]!.maxQuantity)) {
+        throw const FormatException('Invalid recipe reference or capacity');
+      }
+    }
     return RpgDefinition._(
       resources: resources,
       skills: skills,
       items: items,
       checks: checks,
+      recipes: recipes,
       xpThresholds: List.unmodifiable(thresholds),
     );
   }
@@ -460,18 +552,24 @@ final class RpgOutcome {
           passed != (sum >= difficulty)) {
         throw const FormatException('Invalid deterministic check result');
       }
-    } else if (die != null ||
-        bonus != null ||
-        difficulty != null ||
-        sum != null ||
-        passed != null ||
-        xpGained != 0 ||
-        text != null ||
-        this.itemDeltas.length != 1 ||
-        this.itemDeltas[id] != -1 ||
-        this.resourceDeltas.isEmpty ||
-        this.resourceDeltas.values.any((value) => value <= 0)) {
-      throw const FormatException('Invalid consumable result');
+    } else {
+      if (die != null || bonus != null || difficulty != null ||
+          sum != null || passed != null || xpGained != 0 || text != null) {
+        throw const FormatException('Invalid deterministic item result');
+      }
+      if (kind == RpgCommandKind.useItem &&
+          (this.itemDeltas.length != 1 || this.itemDeltas[id] != -1 ||
+           this.resourceDeltas.isEmpty ||
+           this.resourceDeltas.values.any((value) => value <= 0))) {
+        throw const FormatException('Invalid consumable result');
+      }
+      if (kind == RpgCommandKind.craft &&
+          (!this.itemDeltas.values.any((value) => value > 0) ||
+           (!this.itemDeltas.values.any((value) => value < 0) &&
+            this.resourceDeltas.isEmpty) ||
+           this.resourceDeltas.values.any((value) => value >= 0))) {
+        throw const FormatException('Invalid recipe result');
+      }
     }
   }
 

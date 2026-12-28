@@ -651,7 +651,7 @@ class _ScenarioEditorState extends State<V2ScenarioEditorPage> {
       contentPadding: EdgeInsets.zero,
       title: const Text('Authored RPG rules'),
       subtitle: const Text(
-        'Configure optional resources, checks and items in Advanced.',
+        'Configure resources, checks, items and recipes in Advanced.',
       ),
       value: _document['rpgEnabled'] as bool,
       onChanged: _editable

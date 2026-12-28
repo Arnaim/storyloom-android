@@ -151,6 +151,99 @@ Map<String, dynamic> _mutable(Object value) =>
     jsonDecode(jsonEncode(value)) as Map<String, dynamic>;
 
 void main() {
+  Map<String, Object?> recipeRules({Map<String, Object?> overrides = const {}}) {
+    final rules = _rules();
+    return {
+      ...rules,
+      'items': [
+        ...rules['items'] as List,
+        {'id': 'herb', 'label': 'Herb', 'initial': 2, 'maxQuantity': 5, 'material': true},
+      ],
+      'recipes': [
+        {'id': 'brew', 'label': 'Brew tonic', 'minutes': 3, 'locationId': 'hall',
+          'requiresFacts': {'permit': 'yes'}, 'ingredients': {'herb': 1},
+          'costs': {'stamina': 1}, 'outputs': {'tonic': 1}, ...overrides},
+      ],
+    };
+  }
+
+  test('authored recipes consume exact inputs, respect capacity and never roll', () {
+    final scenario = _scenario(rules: recipeRules());
+    final before = _initial(scenario);
+    final original = canonicalJson(before.toJson());
+    final preview = _engine.previewAction(scenario, before, RpgCommand.craft('brew'));
+    expect(preview.minutes, 3);
+    expect(preview.details, contains('Uses 1 × Herb'));
+    expect(preview.details, contains('Produces 1 × Restoring tonic'));
+    expect(() => _engine.actionMinutes(scenario, before, RpgCommand.useItem('herb')),
+      throwsFormatException);
+    final result = _command(scenario, before, RpgCommand.craft('brew'), 1);
+    final next = result.state;
+    expect(next.minute, 3);
+    expect(next.randomState, before.randomState);
+    expect(next.rpg!.inventory['herb'], 1);
+    expect(next.rpg!.inventory['tonic'], 3);
+    expect(next.rpg!.resources['stamina'], 5);
+    expect(next.rpg!.xp, 0);
+    expect(next.rpg!.attempts, isEmpty);
+    expect(next.rpg!.lastOutcome!.itemDeltas, {'herb': -1, 'tonic': 1});
+    expect(next.rpg!.lastOutcome!.resourceDeltas, {'stamina': -1});
+    expect(result.events.where((event) => event.kind == WorldEventKind.setRandomState), isEmpty);
+    expect(() => _engine.actionMinutes(scenario, next, RpgCommand.craft('brew')),
+      throwsFormatException);
+    expect(canonicalJson(before.toJson()), original);
+    expect(canonicalJson(WorldState.fromJson(next.toJson()).toJson()), canonicalJson(next.toJson()));
+    expect(canonicalJson(_engine.narratorView(scenario, next)), contains('Brew tonic'));
+    expect(canonicalJson(_engine.narratorView(scenario, before)), isNot(contains('Brew tonic')));
+  });
+
+  test('recipe rules reject free, circular, unknown and oversized exchanges', () {
+    for (final invalid in [
+      {'ingredients': {}, 'costs': {}},
+      {'outputs': {'herb': 1}},
+      {'outputs': {'missing': 1}},
+      {'outputs': {'tonic': 4}},
+      {'ingredients': {'herb': 6}},
+      {'costs': {'stamina': 9}},
+      {'locationId': 'missing'},
+      {'minLevel': 4},
+      {'minutes': 0},
+    ]) {
+      expect(() => RpgDefinition.fromScenario(_scenario(rules: recipeRules(overrides: invalid))),
+        throwsFormatException);
+    }
+    final locked = _scenario(rules: recipeRules(overrides: {'minLevel': 2}));
+    expect(() => _engine.actionMinutes(locked, _initial(locked), RpgCommand.craft('brew')),
+      throwsFormatException);
+    final scenario = _scenario(rules: recipeRules());
+    expect(() => _engine.actionMinutes(scenario, _initial(scenario, location: 'road'),
+      RpgCommand.craft('brew')), throwsFormatException);
+    expect(() => _engine.actionMinutes(scenario, _initial(scenario, facts: {}),
+      RpgCommand.craft('brew')), throwsFormatException);
+    expect(() => _engine.actionMinutes(scenario, _initial(scenario), RpgCommand.craft('missing')),
+      throwsFormatException);
+    final command = RpgCommand.craft('brew');
+    expect(RpgCommand.fromJson(command.toJson()).text, command.text);
+    expect(() => RpgCommand.fromJson({...command.toJson(), 'quantity': 10}), throwsFormatException);
+  });
+
+  test('legal check and consumable previews reveal costs but no outcomes or RNG', () {
+    final scenario = _scenario(rules: _rules());
+    final state = _initial(scenario);
+    final snapshot = canonicalJson(state.toJson());
+    final check = _engine.previewAction(scenario, state, RpgCommand.check('gate'));
+    expect(check.minutes, 5);
+    expect(check.details, contains('13/20 successful roll faces'));
+    expect(check.details, contains('Costs 2 Stamina'));
+    expect(check.details, isNot(contains('SUCCESS_ONLY_TEXT')));
+    final item = _engine.previewAction(scenario, state, RpgCommand.useItem('tonic'));
+    expect(item.details, contains('Restores 4 Health'));
+    expect(item.details, contains('Restores 2 Stamina'));
+    expect(canonicalJson(state.toJson()), snapshot);
+    expect(() => _engine.previewAction(scenario, state, RpgCommand.check('hidden-check')),
+      throwsFormatException);
+  });
+
   test('flags alone create no mechanics and explicit rules require opt-in', () {
     for (final enabled in [false, true]) {
       final scenario = _scenario(enabled: enabled);

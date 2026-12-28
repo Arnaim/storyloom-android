@@ -847,7 +847,7 @@ final class _ActionSheetState extends State<_ActionSheet> {
           if (rpg.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text(
-              'Available checks & items',
+              'Available RPG actions',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             for (final choice in rpg)
@@ -858,7 +858,8 @@ final class _ActionSheetState extends State<_ActionSheet> {
                 ),
                 title: Text(choice.label),
                 subtitle: Text(
-                  '${choice.minutes} ${choice.minutes == 1 ? 'minute' : 'minutes'}',
+                  '${choice.minutes} ${choice.minutes == 1 ? 'minute' : 'minutes'}'
+                  '${choice.details.isEmpty ? '' : '\n${choice.details}'}',
                 ),
                 trailing: const Icon(Icons.arrow_forward),
                 onTap: () => Navigator.of(context).pop(choice.action),

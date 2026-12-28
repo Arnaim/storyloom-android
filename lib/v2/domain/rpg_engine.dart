@@ -99,9 +99,13 @@ final class RpgEngine {
           );
         }
       }
+    } else if (outcome.kind == RpgCommandKind.craft) {
+      final recipe = definition.recipes[outcome.id];
+      if (recipe == null) throw const FormatException('Unknown authored recipe result');
+      recipe.validateOutcome(outcome);
     } else {
       final item = definition.items[outcome.id];
-      if (item == null ||
+      if (item == null || item.material ||
           outcome.label != item.label ||
           outcome.resourceDeltas.entries.any(
             (entry) => entry.value > (item.effects[entry.key] ?? 0),
@@ -179,7 +183,7 @@ final class RpgEngine {
         return check.minutes;
       case RpgCommandKind.useItem:
         final item = definition.items[command.id];
-        if (item == null) {
+        if (item == null || item.material) {
           throw const FormatException('Unknown authored consumable');
         }
         if (projection.inventory[item.id]! < 1) {
@@ -191,6 +195,23 @@ final class RpgEngine {
           throw const FormatException('Consumable would have no effect');
         }
         return item.minutes;
+      case RpgCommandKind.craft:
+        final recipe = definition.recipes[command.id];
+        if (recipe == null) throw const FormatException('Unknown authored recipe');
+        if ((recipe.locationId != null && state.actorLocations['player'] != recipe.locationId) ||
+            projection.level < recipe.minLevel ||
+            recipe.requiresFacts.entries.any((entry) => state.facts[entry.key] != entry.value)) {
+          throw const FormatException('Recipe prerequisites are not met');
+        }
+        if (recipe.costs.entries.any((entry) => projection.resources[entry.key]! < entry.value) ||
+            recipe.ingredients.entries.any((entry) => projection.inventory[entry.key]! < entry.value)) {
+          throw const FormatException('Insufficient recipe inputs');
+        }
+        if (recipe.outputs.entries.any((entry) =>
+            projection.inventory[entry.key]! > definition.items[entry.key]!.maxQuantity - entry.value)) {
+          throw const FormatException('Insufficient inventory capacity for recipe');
+        }
+        return recipe.minutes;
     }
   }
 
@@ -211,6 +232,48 @@ final class RpgEngine {
       throw const FormatException('RPG action exceeds world time limit');
     }
     return minutes;
+  }
+
+  /// Player-facing preview of an already legal action. This does not draw
+  /// the random stream, expose hidden prerequisites/branches, or mutate time.
+  ({int minutes, String details}) previewAction(
+    ScenarioDefinition scenario, WorldState state, RpgCommand command,
+  ) {
+    final minutes = actionMinutes(scenario, state, command);
+    final definition = RpgDefinition.fromScenario(scenario)!;
+    final projection = state.rpg!;
+    final details = <String>[];
+    switch (command.kind) {
+      case RpgCommandKind.check:
+        final check = definition.checks[command.id]!;
+        final skill = definition.skills[check.skill]!;
+        final faces = (21 + skill.modifier - check.dc).clamp(0, 20);
+        details.add('${skill.label} • $faces/20 successful roll faces');
+        details.add('${check.maxAttempts - (projection.attempts[check.id] ?? 0)} attempts left');
+        for (final cost in check.costs.entries) {
+          details.add('Costs ${cost.value} ${definition.resources[cost.key]!.label}');
+        }
+      case RpgCommandKind.useItem:
+        final item = definition.items[command.id]!;
+        for (final effect in item.effects.entries) {
+          final missing = definition.resources[effect.key]!.max - projection.resources[effect.key]!;
+          final restored = effect.value.clamp(0, missing);
+          if (restored > 0) details.add('Restores $restored ${definition.resources[effect.key]!.label}');
+        }
+        details.add('${projection.inventory[item.id]} in inventory');
+      case RpgCommandKind.craft:
+        final recipe = definition.recipes[command.id]!;
+        for (final cost in recipe.costs.entries) {
+          details.add('Costs ${cost.value} ${definition.resources[cost.key]!.label}');
+        }
+        for (final ingredient in recipe.ingredients.entries) {
+          details.add('Uses ${ingredient.value} × ${definition.items[ingredient.key]!.label}');
+        }
+        for (final output in recipe.outputs.entries) {
+          details.add('Produces ${output.value} × ${definition.items[output.key]!.label}');
+        }
+    }
+    return (minutes: minutes, details: details.join(' • '));
   }
 
   /// Park-Miller gameplay PRNG, not a source of security randomness. The
@@ -299,6 +362,15 @@ final class RpgEngine {
           resources[restore.key] = (resources[restore.key]! + restore.value)
               .clamp(0, definition.resources[restore.key]!.max)
               .toInt();
+        }
+      case RpgCommandKind.craft:
+        final recipe = definition.recipes[command.id]!;
+        label = recipe.label;
+        for (final delta in recipe.resourceDeltas.entries) {
+          resources[delta.key] = resources[delta.key]! + delta.value;
+        }
+        for (final delta in recipe.itemDeltas.entries) {
+          inventory[delta.key] = inventory[delta.key]! + delta.value;
         }
     }
     Map<String, int> changes(Map<String, int> from, Map<String, int> to) => {

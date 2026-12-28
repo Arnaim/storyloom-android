@@ -49,8 +49,9 @@ final class ReaderRpgChoice {
     required this.label,
     required this.minutes,
     required this.action,
+    this.details = '',
   });
-  final String label;
+  final String label, details;
   final int minutes;
   final PlayerAction action;
 }
@@ -327,13 +328,14 @@ final class ReaderController extends ChangeNotifier {
     final choices = <ReaderRpgChoice>[];
     void add(String label, PlayerAction action) {
       try {
-        final minutes = const RpgEngine().actionMinutes(
+        final preview = const RpgEngine().previewAction(
           scenario,
           state!,
           action.rpgCommand!,
         );
         choices.add(
-          ReaderRpgChoice(label: label, minutes: minutes, action: action),
+          ReaderRpgChoice(label: label, minutes: preview.minutes,
+            details: preview.details, action: action),
         );
       } on FormatException {
         // A missing prerequisite is not itself player knowledge.
@@ -345,6 +347,9 @@ final class ReaderController extends ChangeNotifier {
     }
     for (final item in definition.items.values) {
       add('Use ${item.label}', PlayerAction.useItem(item.id));
+    }
+    for (final recipe in definition.recipes.values) {
+      add(recipe.label, PlayerAction.craft(recipe.id));
     }
     return _rpgChoices = List.unmodifiable(choices);
   }
