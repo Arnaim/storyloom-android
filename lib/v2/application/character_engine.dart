@@ -1,0 +1,274 @@
+import '../domain/character_profile.dart';
+import '../domain/character_state.dart';
+import '../domain/json_value.dart';
+import '../domain/memory_index.dart';
+import '../domain/player_action.dart';
+import '../domain/scenario_definition.dart';
+import '../domain/world_event.dart';
+import '../domain/world_records.dart';
+import '../domain/world_state.dart';
+import 'memory_engine.dart';
+import 'turn_journal.dart';
+
+/// A local decision candidate, not proof that an action happened.
+/// Milestone 7 will schedule and execute autonomous world activities.
+final class CharacterInitiative {
+  const CharacterInitiative({required this.actorId, required this.goal,
+    required this.activity, required this.score});
+  final String actorId;
+  final CharacterGoal goal;
+  final CharacterActivity activity;
+  final int score;
+}
+
+/// The owner-only internal view. Never serialize this object wholesale into
+/// a narrator request, UI, or another actor's view.
+final class ActorPerspective {
+  ActorPerspective({required this.profile, required this.state,
+    required Iterable<KnowledgeRecord> beliefs, required Iterable<MemoryHit> memories})
+      : beliefs = List.unmodifiable(beliefs), memories = List.unmodifiable(memories);
+  final CharacterProfile profile;
+  final CharacterState state;
+  final List<KnowledgeRecord> beliefs;
+  final List<MemoryHit> memories;
+}
+
+final class CharacterEngine {
+  const CharacterEngine();
+
+  /// Lazy, event-sourced initialization makes pre-M5 checkpoints compatible.
+  /// Only authored locations/knowledge/goals are seeded; unknown stays unknown.
+  List<WorldEvent> bootstrap(ScenarioDefinition scenario, WorldState before, int revision) {
+    final events = <WorldEvent>[];
+    for (final profile in scenarioCharacters(scenario)) {
+      if (before.characters.containsKey(profile.id)) continue;
+      if (!before.hasActor(profile.id)) {
+        throw const FormatException('Scenario actor missing from timeline');
+      }
+      final evidence = 'scenario:${scenario.id}:${scenario.revision}:${profile.id}';
+      events.add(WorldEvent.initializeCharacter(CharacterState.initial(
+        profile, revision, before.minute, evidence)));
+      final location = profile.initialLocationId;
+      if (location != null && before.actorLocations[profile.id] == null) {
+        events.add(WorldEvent.moveActor(profile.id, location));
+      }
+      for (final (label, claims, secret) in [
+        ('knowledge', profile.knowledge, false),
+        ('secret', profile.secrets, true),
+      ]) {
+        for (var i = 0; i < claims.length; i++) {
+          final id = '$evidence:$label:$i';
+          if (before.knowledge.containsKey(id)) {
+            throw const FormatException('Duplicate authored knowledge ID');
+          }
+          events.add(WorldEvent.recordKnowledge(KnowledgeRecord(
+            id: id, holderId: profile.id, claim: claims[i], source: evidence,
+            confidence: 90, origin: KnowledgeOrigin.authored, isSecret: secret,
+          )));
+        }
+      }
+    }
+    reduceWorld(before, events);
+    return List.unmodifiable(events);
+  }
+
+  bool canConverse(WorldState state, String first, String second) {
+    if (first == second || !state.hasActor(first) || !state.hasActor(second)) return false;
+    final a = state.actorLocations[first];
+    final b = state.actorLocations[second];
+    return a != null && a == b ||
+        state.mode == ExperienceMode.character && state.actorLocations.length == 2 &&
+            a == null && b == null;
+  }
+
+  String? dialogueTarget(WorldState state, PlayerAction action) {
+    if (action.kind != PlayerActionKind.say) return null;
+    final explicit = action.targetActorId;
+    if (explicit != null) {
+      if (!state.characters.containsKey(explicit) || !canConverse(state, 'player', explicit)) {
+        throw const FormatException('Dialogue target is not reachable');
+      }
+      return explicit;
+    }
+    if (state.mode == ExperienceMode.character && state.characters.length == 1) {
+      final actor = state.characters.keys.single;
+      if (canConverse(state, 'player', actor)) return actor;
+    }
+    // Do not infer that a name mentioned in free prose heard the player.
+    return null;
+  }
+
+  List<CharacterInitiative> initiatives(ScenarioDefinition scenario, WorldState state,
+      {int limit = 8}) {
+    if (limit < 1 || limit > 64) throw const FormatException('Invalid initiative limit');
+    final candidates = <CharacterInitiative>[];
+    for (final profile in scenarioCharacters(scenario)) {
+      final actor = state.characters[profile.id];
+      if (actor == null || actor.energy < 15) continue;
+      for (final goal in profile.goals) {
+        final progress = actor.goals[goal.id];
+        if (progress == null || (progress.status != GoalStatus.available &&
+            progress.status != GoalStatus.active)) {
+          continue;
+        }
+        if (actor.activeGoalId != null && actor.activeGoalId != goal.id) continue;
+        candidates.add(CharacterInitiative(actorId: profile.id, goal: goal,
+          activity: goal.activity,
+          score: goal.priority * 2 + actor.energy ~/ 5 - actor.tension ~/ 5 +
+              (progress.status == GoalStatus.active ? 20 : 0)));
+      }
+    }
+    candidates.sort((a, b) {
+      final score = b.score.compareTo(a.score);
+      if (score != 0) return score;
+      final actor = a.actorId.compareTo(b.actorId);
+      return actor != 0 ? actor : a.goal.id.compareTo(b.goal.id);
+    });
+    final unique = <String>{};
+    return List.unmodifiable(candidates.where((c) => unique.add(c.actorId)).take(limit));
+  }
+
+  /// Plan local character events after the explicit player action. Goal
+  /// activation is a commitment to an objective, not fabricated progress.
+  /// No background clock, model call, random affection or semantic guess.
+  List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState planned, TurnIntent intent) {
+    final revision = intent.baseRevision + 1;
+    final evidence = 'turn:${intent.requestId}';
+    final events = <WorldEvent>[];
+    final target = dialogueTarget(planned, intent.action);
+    if (target != null) {
+      final root = 'speech:${intent.requestId}:player';
+      final claim = memoryExcerpt(intent.action.text, 800);
+      events.add(WorldEvent.recordKnowledge(KnowledgeRecord(
+        id: root, holderId: 'player', claim: claim, source: evidence,
+        confidence: 100, origin: KnowledgeOrigin.witnessed,
+      )));
+      events.add(WorldEvent.shareKnowledge(id: 'speech:${intent.requestId}:$target',
+        sourceId: root, speakerId: 'player', recipientId: target, evidenceId: evidence));
+      events.add(WorldEvent.setCharacterActivity(target, CharacterActivity.converse, revision, evidence));
+      events.add(WorldEvent.recordMemory(MemoryRecord(
+        id: 'heard:${intent.requestId}:$target', kind: MemoryKind.episodic,
+        ownerId: target, text: 'The player said: $claim', importance: 65,
+        evidenceId: evidence, revision: revision, origin: MemoryOrigin.playerAction,
+        entityIds: ['player'],
+      )));
+    }
+
+    if (intent.action.kind != PlayerActionKind.opening) {
+      // At most four new goal activations per accepted turn. Existing active
+      // goals are not advanced or penalized for lack of player attention.
+      var activated = 0;
+      for (final candidate in initiatives(scenario, planned, limit: 64)) {
+        if (activated >= 4) break;
+        final actor = planned.characters[candidate.actorId]!;
+        if (actor.activeGoalId != null) continue;
+        final goal = actor.goals[candidate.goal.id]!;
+        events.add(WorldEvent.updateCharacterGoal(candidate.actorId, goal.id,
+          GoalStatus.active, goal.progress, revision, evidence));
+        activated++;
+      }
+    }
+    reduceWorld(planned, events);
+    return List.unmodifiable(events);
+  }
+
+  /// Evidence-backed command for later simulation/relationship engines.
+  WorldEvent signal(WorldState state, String actorId, CharacterSignal signal,
+      int revision, String evidence) {
+    final event = WorldEvent.characterSignal(actorId, signal, revision, evidence);
+    reduceWorld(state, [event]);
+    return event;
+  }
+
+  WorldEvent updateGoal(WorldState state, String actorId, String goalId, GoalStatus status,
+      int progress, int revision, String evidence) {
+    final event = WorldEvent.updateCharacterGoal(actorId, goalId, status, progress, revision, evidence);
+    reduceWorld(state, [event]);
+    return event;
+  }
+
+  WorldEvent share(WorldState state, {required String id, required String sourceId,
+    required String speakerId, required String recipientId, required String evidenceId,
+    bool discloseSecret = false}) {
+    final event = WorldEvent.shareKnowledge(id: id, sourceId: sourceId, speakerId: speakerId,
+      recipientId: recipientId, evidenceId: evidenceId, discloseSecret: discloseSecret);
+    reduceWorld(state, [event]);
+    return event;
+  }
+
+  ActorPerspective perspective(ScenarioDefinition scenario, WorldState state, String actorId,
+      {String query = '', int revision = 0}) {
+    final profile = scenarioCharacters(scenario).where((p) => p.id == actorId).firstOrNull;
+    final actor = state.characters[actorId];
+    if (profile == null || actor == null) throw const FormatException('Unknown actor perspective');
+    final terms = memoryTerms(query);
+    final beliefs = state.knowledge.values.where((k) => k.holderId == actorId).toList()
+      ..sort((a, b) {
+        int score(KnowledgeRecord k) =>
+            memoryTerms(k.claim).intersection(terms).length * 100 + k.confidence;
+        final cmp = score(b).compareTo(score(a));
+        return cmp != 0 ? cmp : a.id.compareTo(b.id);
+      });
+    final memories = MemoryIndex(state, ownerId: actorId).rank(query: query,
+      revision: revision, entities: mentionedMemoryEntities(scenario, query), limit: 12);
+    return ActorPerspective(profile: profile, state: actor, beliefs: beliefs, memories: memories);
+  }
+
+  /// Narration is one affordable call, not one call per NPC. Legacy prose is
+  /// author direction (not public knowledge); explicit secret/backstory and
+  /// private knowledge/memory payloads never enter the ordinary narrator view.
+  /// Only beliefs with a propagation root also held by the player can appear.
+  List<Map<String, Object?>> narratorViews(ScenarioDefinition scenario, WorldState state,
+      {required String query, String? targetActorId, int limit = 4}) {
+    if (limit < 1 || limit > 16) throw const FormatException('Invalid narrator actor limit');
+    final mentioned = mentionedMemoryEntities(scenario, query).toSet();
+    final playerLocation = state.actorLocations['player'];
+    final profiles = scenarioCharacters(scenario).toList()
+      ..sort((a, b) {
+        int rank(CharacterProfile p) => p.id == targetActorId ? 0
+            : mentioned.contains(p.id) ? 1
+            : playerLocation != null && state.actorLocations[p.id] == playerLocation ? 2 : 3;
+        final cmp = rank(a).compareTo(rank(b));
+        return cmp != 0 ? cmp : a.id.compareTo(b.id);
+      });
+    final roots = state.knowledge.values.where((k) => k.holderId == 'player')
+        .map((k) => knowledgeRoot(k, state.knowledge)).toSet();
+    final views = <Map<String, Object?>>[];
+    for (final profile in profiles.take(limit)) {
+      final actor = state.characters[profile.id];
+      final entity = scenario.actors.firstWhere((e) => e.id == profile.id);
+      final legacy = entity.source['character'] == null;
+      final personality = legacy ? profile.personality : profile.publicPersonality;
+      final speech = legacy ? profile.speechStyle : profile.publicSpeechStyle;
+      final publicGoal = profile.goals.where((g) => g.isPublic && g.id == actor?.activeGoalId)
+          .firstOrNull;
+      final beliefs = state.knowledge.values.where((k) => k.holderId == profile.id &&
+          roots.contains(knowledgeRoot(k, state.knowledge))).toList()
+        ..sort((a, b) {
+          final confidence = b.confidence.compareTo(a.confidence);
+          return confidence != 0 ? confidence : a.id.compareTo(b.id);
+        });
+      views.add({
+        'id': profile.id, 'name': profile.name, 'ageBand': profile.ageBand.name,
+        if (profile.publicDescription.isNotEmpty)
+          'description': memoryExcerpt(profile.publicDescription, 400),
+        if (profile.profession.isNotEmpty) 'role': memoryExcerpt(profile.profession, 120),
+        if (personality.isNotEmpty) 'portrayalGuidance': memoryExcerpt(personality, 500),
+        if (speech.isNotEmpty) 'speechStyle': memoryExcerpt(speech, 400),
+        'presence': playerLocation != null && state.actorLocations[profile.id] == playerLocation
+            ? 'confirmedCoLocated' : profile.id == targetActorId ? 'directConversation' : 'unconfirmed',
+        if (actor != null) ...{
+          'activity': actor.activity.name, 'mood': actor.mood,
+          'tension': actor.tension, 'energy': actor.energy,
+          'hasOwnActiveGoal': actor.activeGoalId != null,
+        },
+        if (publicGoal != null) 'publicGoal': memoryExcerpt(publicGoal.objective, 300),
+        if (beliefs.isNotEmpty) 'sharedBeliefs': [
+          for (final belief in beliefs.take(3))
+            {'claim': memoryExcerpt(belief.claim, 240), 'confidence': belief.confidence},
+        ],
+      });
+    }
+    return List.unmodifiable(views.map(jsonObject));
+  }
+}
