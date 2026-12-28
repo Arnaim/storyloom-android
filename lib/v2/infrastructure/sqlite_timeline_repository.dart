@@ -6,6 +6,8 @@ import '../application/turn_journal.dart';
 import '../domain/character_profile.dart';
 import '../domain/character_state.dart';
 import '../domain/json_value.dart';
+import '../domain/social_models.dart';
+import '../domain/social_policy.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
@@ -406,6 +408,35 @@ CREATE TABLE turn_requests (
           if (!initialized.contains(record.holderId) || record.source != evidence ||
               permitted[record.id] != record.claim || record.confidence != 90) {
             throw const FormatException('Authored belief does not match scenario');
+          }
+        case WorldEventKind.setRelationship:
+          // The old score-only event remains readable for historical replay
+          // but cannot mint new romantic state or bypass the managed graph.
+          final edge = RelationshipState.fromJson(event.data);
+          if (edge.social != null || (edge.dimensions['attraction'] ?? 0) != 0 ||
+              previous.relationships[edge.key]?.social != null) {
+            throw const FormatException('Managed relationship requires validated interaction');
+          }
+        case WorldEventKind.socialInteraction:
+          final interaction = SocialInteraction.fromJson(event.data);
+          await profileFor(interaction.from == 'player' ? interaction.to : interaction.from);
+          final policy = SocialPolicyResolver(definition!).forPair(interaction.from, interaction.to);
+          if (interaction.revision != revision ||
+              interaction.evidenceId != 'turn:${turn.requestId}' ||
+              canonicalJson(interaction.policy.toJson()) != canonicalJson(policy.toJson())) {
+            throw const FormatException('Relationship event does not match scenario or turn evidence');
+          }
+          if (interaction.from == 'player') {
+            final expected = switch (interaction.signal) {
+              SocialSignal.expressInterest => SocialGesture.expressInterest,
+              SocialSignal.declineInterest => SocialGesture.declineInterest,
+              SocialSignal.reopenInterest => SocialGesture.reopenInterest,
+              _ => null,
+            };
+            if (expected != null && (turn.playerAction?.socialGesture != expected ||
+                turn.playerAction?.targetActorId != interaction.to)) {
+              throw const FormatException('Player romantic stance requires explicit player choice');
+            }
           }
         case WorldEventKind.setCharacterActivity:
         case WorldEventKind.characterSignal:
