@@ -9,7 +9,7 @@ import '../domain/json_value.dart';
 import '../domain/scenario_assets.dart';
 import '../domain/scenario_package.dart';
 import '../domain/scenario_validation.dart';
-import 'legacy_scenario_catalog.dart';
+import 'built_in_scenario_catalog.dart';
 
 /// Shares the active v2 connection without owning it. A restore writes only
 /// immutable scenario/artwork rows and a new timeline namespace. It never
@@ -18,10 +18,6 @@ final class SqliteAdventureBackupStore implements AdventureBackupStore {
   SqliteAdventureBackupStore(this._db);
 
   final Database _db;
-  static final _builtIns = {
-    for (final scenario in LegacyScenarioCatalog().load())
-      scenario.id: canonicalJson(scenario.toJson()),
-  };
 
   @override
   Future<AdventureBackup> exportAdventure(String timelineId) async {
@@ -104,7 +100,7 @@ WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
     // write lock is held. Serialize large ledgers outside the UI isolate too.
     final prepared = await _prepareOutsideTransaction(backup, newAdventureId);
     final definition = backup.scenario.scenario;
-    final builtIn = _builtIns[definition.id] == prepared.definition;
+    final builtIn = BuiltInScenarioCatalog.matches(definition);
     if (definition.id.startsWith('legacy:') && !builtIn) {
       throw const AdventureBackupConflict(AdventureBackupConflictKind.scenario);
     }

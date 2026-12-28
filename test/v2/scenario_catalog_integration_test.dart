@@ -16,6 +16,8 @@ import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/scenario_assets.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
 import 'package:storyloom/v2/domain/scenario_package.dart';
+import 'package:storyloom/v2/domain/simulation_models.dart';
+import 'package:storyloom/v2/domain/social_policy.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
 import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
 import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
@@ -157,7 +159,7 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  test('all sixteen built-ins install exactly, idempotently and without adventures', () async {
+  test('legacy definitions remain exact; the rebuilt story replaces its discovery card', () async {
     await repo.scenarios.installBuiltIns();
     await repo.scenarios.installBuiltIns();
     final summaries = await repo.scenarios.listScenarios();
@@ -171,15 +173,69 @@ void main() {
       expect(canonicalJson(stored.toJson()), canonicalJson(original.toJson()));
       expect(await repo.scenarios.listScenarioRevisions(original.id), [1]);
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
+      if (original.id == 'legacy:walking-path') {
+        expect(summaries.any((entry) => entry.id == original.id), isFalse);
+        continue;
+      }
       final card = summaries.singleWhere((entry) => entry.id == original.id);
       expect(card.rating, original.rating);
       expect(card.rpgConfigured, isFalse);
       expect(ScenarioArtwork.resolveBundled(card.coverArt!), isNotNull);
     }
+    final newCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:second-life-unhurried',
+    );
+    expect(newCard.title, 'A Second Life, Unhurried');
+    expect(newCard.actorCount, 10);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
     expect(await repo.scenarios.listScenarios(), hasLength(16));
+  });
+
+
+  test('M14 Unhurried edition has playable placements, routines, age boundaries and backup', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:second-life-unhurried');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 25);
+    expect(scenario.actors, hasLength(10));
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles.every((p) => p.ageYears != null &&
+        p.initialLocationId != null && p.goals.isNotEmpty &&
+        p.publicDescription.isNotEmpty), isTrue);
+    expect(WorldSimulationDefinition.fromScenario(scenario).routines,
+        hasLength(10));
+    final social = SocialPolicyResolver(scenario);
+    for (final child in ['npc:hana', 'npc:chiyo']) {
+      expect(social.forPair('player', child).romanceEligible, isFalse);
+    }
+    expect(social.forPair('player', 'npc:kobayashi').romanceEligible, isTrue);
+    await adventure('unhurried', scenario);
+    await planned('unhurried', 'open-unhurried', PlayerAction.opening());
+    final start = (await repo.head('unhurried')).state;
+    expect(start.actorLocations['player'], 'loc:meadow');
+    expect(start.actorLocations['npc:kobayashi'], 'loc:meadow');
+    await planned('unhurried', 'greet-guardian',
+        PlayerAction.sayTo('npc:kobayashi', 'Where am I?'));
+    await planned('unhurried', 'travel-path', PlayerAction.move('loc:path'));
+    await planned('unhurried', 'travel-crossing', PlayerAction.move('loc:crossing'));
+    await planned('unhurried', 'wait-crossing', PlayerAction.wait(200));
+    final checkpoint = (await repo.head('unhurried')).state;
+    expect(checkpoint.actorLocations['player'], 'loc:crossing');
+    expect(checkpoint.facts['crossing-report'], 'posted');
+    expect(checkpoint.knowledge.values.any((k) =>
+        k.holderId == 'player' && k.claim.contains('preliminary crossing notice')),
+        isTrue);
+    final exported = await repo.backups.exportAdventure('unhurried');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'unhurried-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+    final forged = ScenarioDefinition.fromJson({
+      ...scenario.toJson(), 'title': 'Untrusted replacement',
+    });
+    await expectLater(repo.scenarios.publishScenario(
+      definition: forged, expectedLatestRevision: 1,
+    ), throwsStateError);
   });
 
   test(

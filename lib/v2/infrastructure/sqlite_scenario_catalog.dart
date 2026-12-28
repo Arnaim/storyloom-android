@@ -9,7 +9,7 @@ import '../domain/scenario_definition.dart';
 import '../domain/scenario_draft.dart';
 import '../domain/scenario_package.dart';
 import '../domain/scenario_validation.dart';
-import 'legacy_scenario_catalog.dart';
+import 'built_in_scenario_catalog.dart';
 
 /// Shares the v2 database connection and immutable definition table with the
 /// timeline repository. This object does not own or close that connection.
@@ -19,10 +19,6 @@ final class SqliteScenarioCatalog
 
   final Database _db;
   static const _validator = ScenarioValidator();
-  static final _builtIns = {
-    for (final scenario in LegacyScenarioCatalog().load())
-      scenario.id: canonicalJson(scenario.toJson()),
-  };
 
   static Future<void> createSchema(DatabaseExecutor db) async {
     await db.execute('''
@@ -89,10 +85,10 @@ CREATE TABLE IF NOT EXISTS scenario_draft_assets (
     );
   }
 
-  /// Installs the original sixteen definitions atomically and idempotently.
+  /// Installs trusted legacy and rebuilt definitions atomically and idempotently.
   /// This never replaces an existing revision, even in the reserved namespace.
   Future<void> installBuiltIns() => _db.transaction((tx) async {
-    for (final definition in LegacyScenarioCatalog().load()) {
+    for (final definition in BuiltInScenarioCatalog.load()) {
       await _publish(
         tx,
         definition: definition,
@@ -104,7 +100,7 @@ CREATE TABLE IF NOT EXISTS scenario_draft_assets (
   });
 
   static bool _isBuiltIn(ScenarioDefinition definition) =>
-      _builtIns[definition.id] == canonicalJson(definition.toJson());
+      BuiltInScenarioCatalog.matches(definition);
 
   /// Existing TimelineRepository.create callers retain their validation
   /// contract. Registration adds metadata only; it never changes a definition.
@@ -194,7 +190,8 @@ ORDER BY c.scenario_id
           ),
           ScenarioOrigin.values.byName(row['origin'] as String),
         ),
-      ),
+      ).where((entry) => entry.origin != ScenarioOrigin.builtIn ||
+          !BuiltInScenarioCatalog.isRetired(entry.id)),
     );
   }
 

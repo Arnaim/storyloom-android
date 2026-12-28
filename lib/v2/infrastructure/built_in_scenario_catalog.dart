@@ -1,0 +1,26 @@
+import '../domain/json_value.dart';
+import '../domain/scenario_definition.dart';
+import 'built_ins/unhurried.dart';
+import 'legacy_scenario_catalog.dart';
+
+/// One trusted registry for bundled installation and adventure restore.
+/// The rebuilt editions use fresh identities; old editions remain readable
+/// but are not offered as new adventures once replaced.
+final class BuiltInScenarioCatalog {
+  static final List<ScenarioDefinition> _definitions = List.unmodifiable([
+    ...LegacyScenarioCatalog().load(),
+    unhurriedScenario(),
+  ]);
+
+  static final Map<String, String> _canonical = {
+    for (final definition in _definitions)
+      definition.id: canonicalJson(definition.toJson()),
+  };
+
+  static List<ScenarioDefinition> load() => _definitions;
+
+  static bool matches(ScenarioDefinition definition) =>
+      _canonical[definition.id] == canonicalJson(definition.toJson());
+
+  static bool isRetired(String id) => id == 'legacy:walking-path';
+}
