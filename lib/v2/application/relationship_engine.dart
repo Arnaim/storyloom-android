@@ -1,4 +1,5 @@
 import '../domain/json_value.dart';
+import '../domain/memory_index.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
@@ -126,6 +127,11 @@ final class RelationshipEngine {
           !directions.add(key) || edge(current, from, to)?.social?.lastRevision == revision) {
         throw const FormatException('Invalid witnessed social evidence');
       }
+      // Repeated exact narration cannot repeatedly award an experience.
+      final repeated = current.memories.values.any((m) => m.ownerId == from &&
+          m.kind == MemoryKind.relationship && m.origin == MemoryOrigin.observation &&
+          m.entityIds.contains(to) && normalizedClaim(m.text) == normalizedClaim(quote));
+      if (repeated) continue;
       final event = interaction(scenario, current, from: from, to: to, signal: signal,
         revision: revision, evidenceId: evidence);
       final memory = WorldEvent.recordMemory(MemoryRecord(
@@ -164,7 +170,15 @@ final class RelationshipEngine {
       if (other == actorId || place == null || state.actorLocations[other] != place) continue;
       final relationship = edge(state, actorId, other);
       if (relationship != null) {
-        toward.add({'actorId': other, 'tone': relationshipTone(relationship)});
+        final counterpart = edge(state, other, actorId);
+        toward.add({
+          'actorId': other, 'tone': relationshipTone(relationship),
+          if (relationship.social?.stance == RomanticStance.declined ||
+              counterpart?.social?.stance == RomanticStance.declined)
+            'romanticBoundary': 'Respect declined interest.',
+          if (mutualInterest(relationship, counterpart))
+            'mutualInterest': 'Independent interest, not implied consent.',
+        });
       }
     }
     return {
