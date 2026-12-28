@@ -14,8 +14,8 @@ String arcChoiceText(ArcChoice choice) => switch (choice) {
 /// Conditions read canonical state; never treat LLM prose as a fact or
 /// unverified knowledge as an objective accomplishment.
 final class ArcCondition {
-  ArcCondition({required this.kind, required String key, String? value, int? minute})
-      : key = requireText(key, 'condition key'), value = value, minute = minute {
+  ArcCondition({required this.kind, required String key, this.value, this.minute})
+      : key = requireText(key, 'condition key') {
     if (key.length > 512 || (value?.length ?? 0) > 2000 ||
         (kind == ArcConditionKind.minuteAtLeast
           ? minute == null || minute < 0 || value != null || key != 'clock'
