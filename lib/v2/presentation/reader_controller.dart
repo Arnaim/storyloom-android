@@ -346,7 +346,15 @@ final class ReaderController extends ChangeNotifier {
       add(check.label, PlayerAction.check(check.id));
     }
     for (final item in definition.items.values) {
-      add('Use ${item.label}', PlayerAction.useItem(item.id));
+      if (item.consumable) {
+        add('Use ${item.label}', PlayerAction.useItem(item.id));
+      } else if (item.equipment != null) {
+        if (state!.rpg!.equipped.containsValue(item.id)) {
+          add('Unequip ${item.label}', PlayerAction.unequip(item.id));
+        } else {
+          add('Equip ${item.label}', PlayerAction.equip(item.id));
+        }
+      }
     }
     for (final recipe in definition.recipes.values) {
       add(recipe.label, PlayerAction.craft(recipe.id));

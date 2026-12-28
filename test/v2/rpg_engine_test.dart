@@ -167,6 +167,97 @@ void main() {
     };
   }
 
+  Map<String, Object?> gearRules({Map<String, Object?> equipment = const {},
+      Map<String, Object?> check = const {}}) {
+    final rules = _rules(check: check);
+    return {
+      ...rules,
+      'skills': [
+        {'id': 'focus', 'label': 'Focus', 'modifier': 2, 'levelBonusEvery': 1},
+      ],
+      'items': [
+        ...rules['items'] as List,
+        {'id': 'lens', 'label': 'Inspection lens', 'initial': 1, 'maxQuantity': 1,
+          'equipment': {'slot': 'tool', 'skillBonuses': {'focus': 2}, ...equipment}},
+        {'id': 'rod', 'label': 'Precision rod', 'initial': 1, 'maxQuantity': 1,
+          'equipment': {'slot': 'tool', 'minLevel': 2, 'skillBonuses': {'focus': 4}}},
+      ],
+      'recipes': [
+        {'id': 'trade', 'label': 'Exchange lens', 'minutes': 1,
+          'ingredients': {'lens': 1}, 'outputs': {'tonic': 1}},
+      ],
+    };
+  }
+
+  test('owned gear improves checks and earned levels unlock stronger equipment', () {
+    final scenario = _scenario(rules: gearRules());
+    final before = _initial(scenario);
+    final snapshot = canonicalJson(before.toJson());
+    expect(before.rpg!.toJson().containsKey('equipped'), isFalse);
+    expect(() => _engine.actionMinutes(scenario, before, RpgCommand.equip('rod')),
+      throwsFormatException);
+    final equipped = _command(scenario, before, RpgCommand.equip('lens'), 1).state;
+    expect(equipped.rpg!.equipped, {'tool': 'lens'});
+    expect(equipped.rpg!.inventory, before.rpg!.inventory);
+    expect(equipped.randomState, before.randomState);
+    expect(equipped.rpg!.xp, 0);
+    expect(_engine.previewAction(scenario, equipped, RpgCommand.check('gate')).details,
+      contains('15/20 successful roll faces'));
+    expect(() => _engine.actionMinutes(scenario, equipped, RpgCommand.equip('lens')),
+      throwsFormatException);
+    expect(() => _engine.actionMinutes(scenario, equipped, RpgCommand.craft('trade')),
+      throwsFormatException);
+    final checked = _command(scenario, equipped, RpgCommand.check('gate'), 2).state;
+    expect(checked.rpg!.lastOutcome!.modifier, 4);
+    expect(checked.rpg!.level, 2);
+    expect(checked.rpg!.xp, 100);
+    final view = _engine.narratorView(scenario, checked);
+    expect(view['nextLevelXp'], 150);
+    expect(canonicalJson(view['skillModifiers']), contains('"modifier":5'));
+    final swapped = _command(scenario, checked, RpgCommand.equip('rod'), 3).state;
+    expect(swapped.rpg!.equipped, {'tool': 'rod'});
+    expect(swapped.rpg!.inventory, checked.rpg!.inventory);
+    expect(swapped.rpg!.xp, checked.rpg!.xp);
+    final unequipped = _command(scenario, swapped, RpgCommand.unequip('rod'), 4).state;
+    expect(unequipped.rpg!.equipped, isEmpty);
+    expect(unequipped.rpg!.toJson().containsKey('equipped'), isFalse);
+    expect(unequipped.randomState, checked.randomState);
+    expect(canonicalJson(_engine.narratorView(scenario, unequipped)['skillModifiers']),
+      contains('"modifier":3'));
+    expect(canonicalJson(WorldState.fromJson(swapped.toJson()).toJson()),
+      canonicalJson(swapped.toJson()));
+    expect(canonicalJson(before.toJson()), snapshot);
+  });
+
+  test('gear references and level prerequisites are validated without hidden previews', () {
+    for (final invalid in [
+      {'skillBonuses': {'missing': 1}},
+      {'skillBonuses': {'focus': 6}},
+      {'skillBonuses': {}},
+      {'minLevel': 4},
+      {'slot': ''},
+    ]) {
+      expect(() => RpgDefinition.fromScenario(_scenario(rules: gearRules(equipment: invalid))),
+        throwsFormatException);
+    }
+    final locked = _scenario(rules: gearRules(check: {'minLevel': 2}));
+    expect(() => _engine.previewAction(locked, _initial(locked), RpgCommand.check('gate')),
+      throwsFormatException);
+    final scenario = _scenario(rules: gearRules());
+    final state = _initial(scenario);
+    expect(() => _engine.actionMinutes(scenario, state, RpgCommand.useItem('lens')), throwsFormatException);
+    expect(() => _engine.actionMinutes(scenario, state, RpgCommand.unequip('lens')), throwsFormatException);
+    expect(() => _engine.actionMinutes(scenario, state, RpgCommand.equip('tonic')), throwsFormatException);
+    final equipped = _command(scenario, state, RpgCommand.equip('lens'), 1).state;
+    final malformed = _mutable(equipped.toJson());
+    (malformed['rpg'] as Map)['equipped'] = {'wrong-slot': 'lens'};
+    expect(() => _engine.narratorView(scenario, WorldState.fromJson(malformed)), throwsFormatException);
+    for (final command in [RpgCommand.equip('lens'), RpgCommand.unequip('lens')]) {
+      expect(RpgCommand.fromJson(command.toJson()).text, command.text);
+      expect(() => RpgCommand.fromJson({...command.toJson(), 'bonus': 20}), throwsFormatException);
+    }
+  });
+
   test('authored recipes consume exact inputs, respect capacity and never roll', () {
     final scenario = _scenario(rules: recipeRules());
     final before = _initial(scenario);

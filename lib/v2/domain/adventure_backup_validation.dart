@@ -183,6 +183,7 @@ final class _ProjectionRules {
         projection.level != rules.levelFor(projection.xp)) {
       throw const FormatException('Historical RPG values differ from the authored rulebook.');
     }
+    rules.validateLoadout(projection);
     final outcome = projection.lastOutcome;
     if (outcome == null) {
       if (projection.resources.entries.any((entry) => entry.value != rules.resources[entry.key]!.initial) ||
@@ -194,7 +195,10 @@ final class _ProjectionRules {
     if (outcome.kind == RpgCommandKind.check) {
       final check = rules.checks[outcome.id];
       if (check == null || outcome.label != check.label ||
-          outcome.modifier != rules.skills[check.skill]!.modifier || outcome.dc != check.dc ||
+          rules.levelFor(projection.xp - outcome.xpGained) < check.minLevel ||
+          outcome.modifier != rules.skillModifier(check.skill,
+            rules.levelFor(projection.xp - outcome.xpGained), projection.equipped) ||
+          outcome.dc != check.dc ||
           (projection.attempts[check.id] ?? 0) < 1) {
         throw const FormatException('Historical RPG outcome refers to an unknown authored check.');
       }
@@ -214,9 +218,11 @@ final class _ProjectionRules {
       final recipe = rules.recipes[outcome.id];
       if (recipe == null) throw const FormatException('Unknown historical recipe');
       recipe.validateOutcome(outcome);
+    } else if (outcome.kind == RpgCommandKind.equip || outcome.kind == RpgCommandKind.unequip) {
+      rules.validateEquipmentOutcome(projection, outcome);
     } else {
       final item = rules.items[outcome.id];
-      if (item == null || item.material || outcome.label != item.label ||
+      if (item == null || !item.consumable || outcome.label != item.label ||
           outcome.resourceDeltas.entries.any((entry) => entry.value > (item.effects[entry.key] ?? 0))) {
         throw const FormatException('Historical consumable refers to unknown authored effects.');
       }
@@ -355,6 +361,23 @@ void _validateEvidence(ScenarioDefinition scenario,
               canonicalJson(deltas(prior.inventory, next.inventory)) !=
                   canonicalJson(outcome.itemDeltas)) {
             throw const FormatException('Historical recipe deltas do not match the inventory.');
+          }
+        }
+        if (outcome != null) {
+          final prior = rpg;
+          if (outcome.kind == RpgCommandKind.equip || outcome.kind == RpgCommandKind.unequip) {
+            final rules = RpgDefinition.fromScenario(scenario);
+            if (prior == null || rules == null || turn.playerAction?.rpgCommand == null ||
+                next.xp != prior.xp || next.level != prior.level ||
+                canonicalJson(next.resources) != canonicalJson(prior.resources) ||
+                canonicalJson(next.inventory) != canonicalJson(prior.inventory) ||
+                canonicalJson(next.attempts) != canonicalJson(prior.attempts) ||
+                canonicalJson(next.equipped) != canonicalJson(rules.equipmentAfter(
+                  prior, turn.playerAction!.rpgCommand!))) {
+              throw const FormatException('Invalid historical equipment transition.');
+            }
+          } else if (canonicalJson(next.equipped) != canonicalJson(prior?.equipped ?? const {})) {
+            throw const FormatException('Unexpected historical loadout change.');
           }
         }
         rpg = next;

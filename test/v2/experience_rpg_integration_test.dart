@@ -63,6 +63,7 @@ ScenarioDefinition _scenario({
   bool configured = true,
   Map<String, Object?>? experience,
   bool recipes = false,
+  bool equipment = false,
 }) => ScenarioDefinition(
   id: id,
   revision: 1,
@@ -102,7 +103,8 @@ ScenarioDefinition _scenario({
           {'id': 'stamina', 'label': 'Stamina', 'initial': 10, 'max': 10},
         ],
         'skills': [
-          {'id': 'craft', 'label': 'Craft', 'modifier': 4},
+          {'id': 'craft', 'label': 'Craft', 'modifier': 4,
+            if (equipment) 'levelBonusEvery': 1},
         ],
         'items': [
           {
@@ -112,6 +114,10 @@ ScenarioDefinition _scenario({
             'maxQuantity': 5,
             'minutes': 1,
             'effects': {'health': 3},
+          },
+          if (equipment) {
+            'id': 'tools', 'label': 'Archive tools', 'initial': 1, 'maxQuantity': 1,
+            'equipment': {'slot': 'tool', 'skillBonuses': {'craft': 3}},
           },
         ],
         'checks': [
@@ -248,6 +254,32 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('equipment and progression survive branch-local replay and portable restore', () async {
+    final authored = _scenario(id: 'gear-fixture', equipment: true);
+    await repo.create(timelineId: 'gear', scenario: authored, mode: ExperienceMode.story,
+      playerName: 'Player', randomSeed: 1);
+    gateway.scripts.add(_reply('The archive stands ahead.'));
+    await engine.submit(intent('gear-open', 0, PlayerAction.opening(), timeline: 'gear'));
+    gateway.scripts.add(_reply('You equip the archive tools.'));
+    final equipped = await engine.submit(intent('gear-equip', 1, PlayerAction.equip('tools'), timeline: 'gear'));
+    expect(equipped.state.rpg!.equipped, {'tool': 'tools'});
+    expect(equipped.state.randomState, 1);
+    gateway.scripts.add(_reply('The archive lock opens.'));
+    final checked = await engine.submit(intent('gear-check', 2, PlayerAction.check('unlock'), timeline: 'gear'));
+    expect(checked.state.rpg!.lastOutcome!.modifier, 7);
+    expect(checked.state.rpg!.level, 3);
+    expect(checked.state.rpg!.xp, 120);
+    final snapshot = canonicalJson(checked.state.toJson());
+    final backup = await repo.backups.exportAdventure('gear');
+    final restored = await repo.backups.restore(backup, newAdventureId: 'gear-copy');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()), snapshot);
+    await repo.fork(parentId: 'gear', revision: 1, newTimelineId: 'without-tools');
+    expect((await repo.head('without-tools')).state.rpg!.equipped, isEmpty);
+    await reopen();
+    expect(canonicalJson((await repo.loadAt('gear', 3)).toJson()), snapshot);
+    expect(gateway.calls, isEmpty);
   });
 
   test('recipe turn commits atomically and survives portable backup and replay', () async {

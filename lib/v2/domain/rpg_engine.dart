@@ -54,6 +54,7 @@ final class RpgEngine {
         'RPG projection does not match authored rules',
       );
     }
+    definition.validateLoadout(projection);
     final outcome = projection.lastOutcome;
     if (outcome == null) {
       if (projection.resources.entries.any(
@@ -70,7 +71,9 @@ final class RpgEngine {
       final check = definition.checks[outcome.id];
       if (check == null ||
           outcome.label != check.label ||
-          outcome.modifier != definition.skills[check.skill]!.modifier ||
+          definition.levelFor(projection.xp - outcome.xpGained) < check.minLevel ||
+          outcome.modifier != definition.skillModifier(check.skill,
+            definition.levelFor(projection.xp - outcome.xpGained), projection.equipped) ||
           outcome.dc != check.dc ||
           (projection.attempts[check.id] ?? 0) < 1) {
         throw const FormatException(
@@ -103,9 +106,11 @@ final class RpgEngine {
       final recipe = definition.recipes[outcome.id];
       if (recipe == null) throw const FormatException('Unknown authored recipe result');
       recipe.validateOutcome(outcome);
+    } else if (outcome.kind == RpgCommandKind.equip || outcome.kind == RpgCommandKind.unequip) {
+      definition.validateEquipmentOutcome(projection, outcome);
     } else {
       final item = definition.items[outcome.id];
-      if (item == null || item.material ||
+      if (item == null || !item.consumable ||
           outcome.label != item.label ||
           outcome.resourceDeltas.entries.any(
             (entry) => entry.value > (item.effects[entry.key] ?? 0),
@@ -161,7 +166,8 @@ final class RpgEngine {
         if ((projection.attempts[check.id] ?? 0) >= check.maxAttempts) {
           throw const FormatException('RPG check attempt limit reached');
         }
-        if (check.locationId != null &&
+        if (projection.level < check.minLevel ||
+            check.locationId != null &&
                 state.actorLocations['player'] != check.locationId ||
             check.requiresFacts.entries.any(
               (entry) => state.facts[entry.key] != entry.value,
@@ -183,7 +189,7 @@ final class RpgEngine {
         return check.minutes;
       case RpgCommandKind.useItem:
         final item = definition.items[command.id];
-        if (item == null || item.material) {
+        if (item == null || !item.consumable) {
           throw const FormatException('Unknown authored consumable');
         }
         if (projection.inventory[item.id]! < 1) {
@@ -203,6 +209,9 @@ final class RpgEngine {
             recipe.requiresFacts.entries.any((entry) => state.facts[entry.key] != entry.value)) {
           throw const FormatException('Recipe prerequisites are not met');
         }
+        if (recipe.ingredients.keys.any(projection.equipped.containsValue)) {
+          throw const FormatException('Unequip gear before using it in a recipe');
+        }
         if (recipe.costs.entries.any((entry) => projection.resources[entry.key]! < entry.value) ||
             recipe.ingredients.entries.any((entry) => projection.inventory[entry.key]! < entry.value)) {
           throw const FormatException('Insufficient recipe inputs');
@@ -212,6 +221,10 @@ final class RpgEngine {
           throw const FormatException('Insufficient inventory capacity for recipe');
         }
         return recipe.minutes;
+      case RpgCommandKind.equip:
+      case RpgCommandKind.unequip:
+        definition.equipmentAfter(projection, command);
+        return definition.items[command.id]!.minutes;
     }
   }
 
@@ -247,7 +260,8 @@ final class RpgEngine {
       case RpgCommandKind.check:
         final check = definition.checks[command.id]!;
         final skill = definition.skills[check.skill]!;
-        final faces = (21 + skill.modifier - check.dc).clamp(0, 20);
+        final modifier = definition.skillModifier(check.skill, projection.level, projection.equipped);
+        final faces = (21 + modifier - check.dc).clamp(0, 20);
         details.add('${skill.label} • $faces/20 successful roll faces');
         details.add('${check.maxAttempts - (projection.attempts[check.id] ?? 0)} attempts left');
         for (final cost in check.costs.entries) {
@@ -271,6 +285,21 @@ final class RpgEngine {
         }
         for (final output in recipe.outputs.entries) {
           details.add('Produces ${output.value} × ${definition.items[output.key]!.label}');
+        }
+      case RpgCommandKind.equip:
+      case RpgCommandKind.unequip:
+        final item = definition.items[command.id]!;
+        final gear = item.equipment!;
+        final next = definition.equipmentAfter(projection, command);
+        details.add('Slot: ${gear.slot}');
+        final replaced = projection.equipped[gear.slot];
+        if (command.kind == RpgCommandKind.equip && replaced != null) {
+          details.add('Replaces ${definition.items[replaced]!.label}');
+        }
+        for (final skill in definition.skills.values) {
+          final before = definition.skillModifier(skill.id, projection.level, projection.equipped);
+          final after = definition.skillModifier(skill.id, projection.level, next);
+          if (before != after) details.add('${skill.label}: $before → $after');
         }
     }
     return (minutes: minutes, details: details.join(' • '));
@@ -315,6 +344,7 @@ final class RpgEngine {
     final resources = Map<String, int>.of(previous.resources);
     final inventory = Map<String, int>.of(previous.inventory);
     final attempts = Map<String, int>.of(previous.attempts);
+    var equipped = previous.equipped;
     final events = <WorldEvent>[];
     var xp = previous.xp;
     String label;
@@ -327,7 +357,7 @@ final class RpgEngine {
         label = check.label;
         final random = _nextRandom(state.randomState);
         roll = 1 + random % 20;
-        modifier = definition.skills[check.skill]!.modifier;
+        modifier = definition.skillModifier(check.skill, previous.level, previous.equipped);
         dc = check.dc;
         total = roll + modifier;
         success = total >= dc;
@@ -372,6 +402,10 @@ final class RpgEngine {
         for (final delta in recipe.itemDeltas.entries) {
           inventory[delta.key] = inventory[delta.key]! + delta.value;
         }
+      case RpgCommandKind.equip:
+      case RpgCommandKind.unequip:
+        label = definition.items[command.id]!.label;
+        equipped = definition.equipmentAfter(previous, command);
     }
     Map<String, int> changes(Map<String, int> from, Map<String, int> to) => {
       for (final id in from.keys)
@@ -402,6 +436,7 @@ final class RpgEngine {
       xp: xp,
       level: definition.levelFor(xp),
       attempts: attempts,
+      equipped: equipped,
       lastOutcome: outcome,
     );
     events.add(WorldEvent.setRpg(next));
@@ -443,10 +478,23 @@ final class RpgEngine {
               'id': item.id,
               'label': item.label,
               'quantity': projection.inventory[item.id],
+              if (projection.equipped.containsValue(item.id)) 'equippedSlot': item.equipment!.slot,
             },
       ],
       if (tracksXp) 'xp': projection.xp,
-      if (definition.xpThresholds.isNotEmpty) 'level': projection.level,
+      if (definition.xpThresholds.isNotEmpty) ...{
+        'level': projection.level,
+        if (projection.level <= definition.xpThresholds.length)
+          'nextLevelXp': definition.xpThresholds[projection.level - 1],
+      },
+      if (definition.skills.values.any((skill) => skill.levelBonusEvery > 0) ||
+          projection.equipped.isNotEmpty)
+        'skillModifiers': [
+          for (final skill in definition.skills.values) {
+            'label': skill.label,
+            'modifier': definition.skillModifier(skill.id, projection.level, projection.equipped),
+          },
+        ],
       if (includeOutcome && outcome != null) 'outcome': outcome.toJson(),
     });
   }

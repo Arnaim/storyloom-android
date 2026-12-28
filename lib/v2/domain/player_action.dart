@@ -74,6 +74,8 @@ final class PlayerAction {
   factory PlayerAction.check(String checkId) => PlayerAction.rpg(RpgCommand.check(checkId));
   factory PlayerAction.useItem(String itemId) => PlayerAction.rpg(RpgCommand.useItem(itemId));
   factory PlayerAction.craft(String recipeId) => PlayerAction.rpg(RpgCommand.craft(recipeId));
+  factory PlayerAction.equip(String itemId) => PlayerAction.rpg(RpgCommand.equip(itemId));
+  factory PlayerAction.unequip(String itemId) => PlayerAction.rpg(RpgCommand.unequip(itemId));
 
   static String _text(String text) {
     final value = requireText(text.trim(), 'player action');

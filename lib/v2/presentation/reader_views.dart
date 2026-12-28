@@ -91,6 +91,7 @@ final class _WorldView extends StatelessWidget {
     final stats = controller.playerStats;
     final resources = (stats['resources'] as List?) ?? const [];
     final items = (stats['inventory'] as List?) ?? const [];
+    final skills = (stats['skillModifiers'] as List?) ?? const [];
     final knowledge = controller.playerKnowledge;
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -118,13 +119,24 @@ final class _WorldView extends StatelessWidget {
             ),
           if (stats.containsKey('xp')) Text('Experience: ${stats['xp']}'),
           if (stats.containsKey('level')) Text('Level: ${stats['level']}'),
+          if (stats.containsKey('nextLevelXp'))
+            Text('Next level at ${stats['nextLevelXp']} XP'),
+          if (skills.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const _SectionTitle('Your skills'),
+            for (final skill in skills.whereType<Map>())
+              Text('${skill['label']}: ${skill['modifier']}'),
+          ],
           if (items.isNotEmpty) ...[
             const SizedBox(height: 16),
             const _SectionTitle('Your inventory'),
             for (final item in items.whereType<Map>())
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Text('${item['label']} × ${item['quantity']}'),
+                child: Text(
+                  '${item['label']} × ${item['quantity']}'
+                  '${item['equippedSlot'] == null ? '' : ' · Equipped (${item['equippedSlot']})'}',
+                ),
               ),
           ],
         ],

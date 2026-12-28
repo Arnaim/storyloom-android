@@ -65,9 +65,9 @@ Map<String, String> _facts(Object? raw) {
   });
 }
 
-enum RpgCommandKind { check, useItem, craft }
+enum RpgCommandKind { check, useItem, craft, equip, unequip }
 
-/// A player chooses only an authored check, consumable or recipe. Roll, result,
+/// A player chooses only an authored check, item, recipe or equipment action. Roll, result,
 /// quantities, rewards and resource deltas never come from the caller.
 final class RpgCommand {
   RpgCommand._(this.kind, String id) : id = _id(id, 'RPG command ID');
@@ -78,6 +78,10 @@ final class RpgCommand {
 
   factory RpgCommand.craft(String id) =>
       RpgCommand._(RpgCommandKind.craft, id);
+  factory RpgCommand.equip(String id) =>
+      RpgCommand._(RpgCommandKind.equip, id);
+  factory RpgCommand.unequip(String id) =>
+      RpgCommand._(RpgCommandKind.unequip, id);
 
   final RpgCommandKind kind;
   final String id;
@@ -86,6 +90,8 @@ final class RpgCommand {
     RpgCommandKind.check => 'Attempt RPG check: $id.',
     RpgCommandKind.useItem => 'Use item: $id.',
     RpgCommandKind.craft => 'Complete recipe: $id.',
+    RpgCommandKind.equip => 'Equip item: $id.',
+    RpgCommandKind.unequip => 'Unequip item: $id.',
   };
 
   Map<String, Object?> toJson() => {'kind': kind.name, 'id': id};
@@ -98,6 +104,8 @@ final class RpgCommand {
       'check' => RpgCommand.check(id),
       'useItem' => RpgCommand.useItem(id),
       'craft' => RpgCommand.craft(id),
+      'equip' => RpgCommand.equip(id),
+      'unequip' => RpgCommand.unequip(id),
       _ => throw const FormatException('Invalid RPG command kind'),
     };
   }
@@ -127,17 +135,44 @@ final class RpgResource {
 }
 
 final class RpgSkill {
-  RpgSkill._({required this.id, required this.label, required this.modifier});
+  RpgSkill._({required this.id, required this.label, required this.modifier,
+    required this.levelBonusEvery});
   final String id, label;
-  final int modifier;
+  final int modifier, levelBonusEvery;
+
+  int levelBonusAt(int level) => levelBonusEvery == 0
+      ? 0 : ((level - 1) ~/ levelBonusEvery).clamp(0, 5).toInt();
 
   factory RpgSkill.fromJson(Object? raw) {
     final data = jsonObject(raw);
-    _fields(data, {'id', 'label', 'modifier'});
+    _fields(data, {'id', 'label', 'modifier', 'levelBonusEvery'});
     return RpgSkill._(
       id: _id(data['id'], 'skill ID'),
       label: _text(data['label'], 'skill label', 120),
       modifier: _number(data['modifier'], 'skill modifier', min: -20, max: 20),
+      levelBonusEvery: _number(data['levelBonusEvery'] ?? 0, 'skill progression interval', max: 50),
+    );
+  }
+}
+
+/// An owned unique item can occupy one authored slot. Modifiers are small,
+/// positive and refer only to declared skills. Gear is never consumed.
+final class RpgEquipment {
+  RpgEquipment._(this.slot, this.minLevel, this.skillBonuses);
+  final String slot;
+  final int minLevel;
+  final Map<String, int> skillBonuses;
+
+  factory RpgEquipment.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {'slot', 'minLevel', 'skillBonuses'});
+    final bonuses = _values(data['skillBonuses'], 'equipment skill bonus',
+      limit: 8, min: 1, max: 5);
+    if (bonuses.isEmpty) throw const FormatException('Equipment has no skill bonus');
+    return RpgEquipment._(
+      _id(data['slot'], 'equipment slot'),
+      _number(data['minLevel'] ?? 1, 'equipment minimum level', min: 1, max: 51),
+      bonuses,
     );
   }
 }
@@ -153,11 +188,14 @@ final class RpgItem {
     required this.minutes,
     required this.effects,
     required this.material,
+    required this.equipment,
   });
   final String id, label;
   final int initial, maxQuantity, minutes;
   final bool material;
   final Map<String, int> effects;
+  final RpgEquipment? equipment;
+  bool get consumable => !material && equipment == null;
 
   factory RpgItem.fromJson(Object? raw) {
     final data = jsonObject(raw);
@@ -169,12 +207,16 @@ final class RpgItem {
       'minutes',
       'effects',
       'material',
+      'equipment',
     });
     final maximum = _number(data['maxQuantity'], 'inventory maximum', min: 1);
     final effects = _values(data['effects'], 'item effect', limit: 16, min: 1);
     final material = data['material'] ?? false;
-    if (material is! bool || material == effects.isNotEmpty) {
-      throw const FormatException('Items must be either materials or restorative consumables');
+    final gear = data['equipment'] == null ? null : RpgEquipment.fromJson(data['equipment']);
+    if (material is! bool ||
+        (gear != null ? material || effects.isNotEmpty || maximum != 1
+            : material == effects.isNotEmpty)) {
+      throw const FormatException('Invalid consumable, material or unique equipment definition');
     }
     return RpgItem._(
       id: _id(data['id'], 'item ID'),
@@ -189,6 +231,7 @@ final class RpgItem {
       ),
       effects: effects,
       material: material,
+      equipment: gear,
     );
   }
 }
@@ -240,11 +283,12 @@ final class RpgCheck {
     required this.locationId,
     required this.requiresFacts,
     required this.maxAttempts,
+    required this.minLevel,
     required this.success,
     required this.failure,
   });
   final String id, label, skill;
-  final int dc, minutes, maxAttempts;
+  final int dc, minutes, maxAttempts, minLevel;
   final Map<String, int> costs;
   final String? locationId;
   final Map<String, String> requiresFacts;
@@ -262,6 +306,7 @@ final class RpgCheck {
       'locationId',
       'requiresFacts',
       'maxAttempts',
+      'minLevel',
       'success',
       'failure',
     });
@@ -282,6 +327,7 @@ final class RpgCheck {
         min: 1,
         max: 10,
       ),
+      minLevel: _number(data['minLevel'] ?? 1, 'check minimum level', min: 1, max: 51),
       success: RpgEffects.fromJson(data['success']),
       failure: RpgEffects.fromJson(data['failure']),
     );
@@ -376,6 +422,65 @@ final class RpgDefinition {
     return 1 + xpThresholds.where((threshold) => xp >= threshold).length;
   }
 
+  /// The same modifier drives the action preview, actual roll and verification.
+  /// Gear bonuses cap at +8, earned level bonuses at +5, and the total remains
+  /// within the historical d20 result bounds. No bonus exists by default.
+  int skillModifier(String skillId, int level, Map<String, String> equipped) {
+    final skill = skills[skillId]!;
+    var equipmentBonus = 0;
+    for (final itemId in equipped.values) {
+      equipmentBonus += items[itemId]?.equipment?.skillBonuses[skillId] ?? 0;
+    }
+    return (skill.modifier + skill.levelBonusAt(level) +
+        equipmentBonus.clamp(0, 8)).clamp(-20, 20).toInt();
+  }
+
+  void validateLoadout(RpgState state) {
+    for (final entry in state.equipped.entries) {
+      final gear = items[entry.value]?.equipment;
+      if (gear == null || gear.slot != entry.key || state.level < gear.minLevel ||
+          state.inventory[entry.value] != 1) {
+        throw const FormatException('Equipment does not match owned gear or authored slot');
+      }
+    }
+  }
+
+  /// One slot per item. Replacing gear returns the old item to the unequipped
+  /// inventory view; ownership does not change. Used for both planning and
+  /// validating historical equipment transitions.
+  Map<String, String> equipmentAfter(RpgState state, RpgCommand command) {
+    if (command.kind != RpgCommandKind.equip && command.kind != RpgCommandKind.unequip) {
+      throw const FormatException('Not an equipment command');
+    }
+    validateLoadout(state);
+    final gear = items[command.id]?.equipment;
+    if (gear == null || state.inventory[command.id] != 1 ||
+        state.level < gear.minLevel) {
+      throw const FormatException('Equipment is not available');
+    }
+    final result = Map<String, String>.of(state.equipped);
+    if (command.kind == RpgCommandKind.equip) {
+      if (result[gear.slot] == command.id) throw const FormatException('Item is already equipped');
+      result[gear.slot] = command.id;
+    } else {
+      if (result[gear.slot] != command.id) throw const FormatException('Item is not equipped');
+      result.remove(gear.slot);
+    }
+    return Map.unmodifiable(result);
+  }
+
+  void validateEquipmentOutcome(RpgState state, RpgOutcome outcome) {
+    final item = items[outcome.id];
+    final gear = item?.equipment;
+    if (gear == null || item!.label != outcome.label || state.inventory[item.id] != 1 ||
+        state.level < gear.minLevel ||
+        (outcome.kind == RpgCommandKind.equip
+          ? state.equipped[gear.slot] != item.id
+          : state.equipped.containsKey(gear.slot))) {
+      throw const FormatException('Invalid equipment result');
+    }
+  }
+
   static RpgDefinition? fromScenario(ScenarioDefinition scenario) {
     final declared = scenario.source.containsKey('rpg');
     if (!scenario.rpgEnabled) {
@@ -438,14 +543,25 @@ final class RpgDefinition {
         throw const FormatException('XP thresholds must strictly increase');
       }
     }
+    final slots = <String>{};
     for (final item in items.values) {
       if (item.effects.keys.any((id) => !resources.containsKey(id))) {
         throw const FormatException('Unknown consumable resource');
       }
+      final gear = item.equipment;
+      if (gear != null) {
+        slots.add(gear.slot);
+        if (gear.minLevel > thresholds.length + 1 ||
+            gear.skillBonuses.keys.any((id) => !skills.containsKey(id))) {
+          throw const FormatException('Invalid equipment skill or level reference');
+        }
+      }
     }
+    if (slots.length > 8) throw const FormatException('Too many equipment slots');
     final locations = scenario.locations.map((location) => location.id).toSet();
     for (final check in checks.values) {
       if (!skills.containsKey(check.skill) ||
+          check.minLevel > thresholds.length + 1 ||
           (check.locationId != null && !locations.contains(check.locationId)) ||
           check.costs.entries.any(
             (entry) =>
@@ -570,6 +686,10 @@ final class RpgOutcome {
            this.resourceDeltas.values.any((value) => value >= 0))) {
         throw const FormatException('Invalid recipe result');
       }
+      if ((kind == RpgCommandKind.equip || kind == RpgCommandKind.unequip) &&
+          (this.itemDeltas.isNotEmpty || this.resourceDeltas.isNotEmpty)) {
+        throw const FormatException('Equipment changes cannot grant or spend inventory or resources');
+      }
     }
   }
 
@@ -679,11 +799,16 @@ final class RpgState {
     int xp = 0,
     int level = 1,
     Map<String, int> attempts = const {},
+    Map<String, String> equipped = const {},
     this.lastOutcome,
   }) : revision = _number(revision, 'RPG revision', max: rpgMaxMinute),
        minute = _number(minute, 'RPG minute', max: rpgMaxMinute),
        resources = _values(resources, 'resource state', limit: 16),
        inventory = _values(inventory, 'inventory state', limit: 32),
+       equipped = Map.unmodifiable({
+         for (final entry in equipped.entries)
+           _id(entry.key, 'equipment slot'): _id(entry.value, 'equipped item'),
+       }),
        xp = _number(xp, 'XP', max: rpgMaxXp),
        level = _number(level, 'level', min: 1, max: 51),
        attempts = _values(
@@ -693,6 +818,11 @@ final class RpgState {
          min: 1,
          max: 10,
        ) {
+    if (this.equipped.length > 8 ||
+        this.equipped.values.toSet().length != this.equipped.length ||
+        this.equipped.values.any((id) => this.inventory[id] != 1)) {
+      throw const FormatException('Invalid equipped inventory');
+    }
     final outcome = lastOutcome;
     if (outcome != null &&
         (outcome.revision != revision ||
@@ -707,7 +837,7 @@ final class RpgState {
       throw const FormatException('RPG outcome does not match its projection');
     }
     if (outcome == null &&
-        (xp != 0 || level != 1 || this.attempts.isNotEmpty)) {
+        (xp != 0 || level != 1 || this.attempts.isNotEmpty || this.equipped.isNotEmpty)) {
       throw const FormatException('Uninitialized RPG progression');
     }
   }
@@ -715,6 +845,7 @@ final class RpgState {
   static const schemaVersion = 1;
   final int revision, minute, xp, level;
   final Map<String, int> resources, inventory, attempts;
+  final Map<String, String> equipped;
   final RpgOutcome? lastOutcome;
 
   Map<String, Object?> toJson() => {
@@ -726,6 +857,7 @@ final class RpgState {
     'xp': xp,
     'level': level,
     'attempts': attempts,
+    if (equipped.isNotEmpty) 'equipped': equipped,
     if (lastOutcome != null) 'lastOutcome': lastOutcome!.toJson(),
   };
 
@@ -740,6 +872,7 @@ final class RpgState {
       'xp',
       'level',
       'attempts',
+      'equipped',
       'lastOutcome',
     });
     if (data['schema'] != schemaVersion) {
@@ -759,6 +892,8 @@ final class RpgState {
         min: 1,
         max: 10,
       ),
+      equipped: jsonObject(data['equipped'] ?? const {}).map(
+        (slot, id) => MapEntry(slot, _id(id, 'equipped item'))),
       lastOutcome: data['lastOutcome'] == null
           ? null
           : RpgOutcome.fromJson(data['lastOutcome']),

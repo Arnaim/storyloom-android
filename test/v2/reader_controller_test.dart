@@ -308,6 +308,35 @@ void main() {
     expect(reader.acceptedNarration, isEmpty);
   });
 
+  test('reader presents only owned eligible equipment and reflects the selected slot', () async {
+    final scenario = presentationScenario(id: 'ui:gear', rpgEnabled: true, source: {
+      'rpg': {
+        'skills': [{'id': 'focus', 'label': 'Focus', 'modifier': 1}],
+        'items': [
+          {'id': 'lens', 'label': 'Lens', 'initial': 1, 'maxQuantity': 1,
+            'equipment': {'slot': 'tool', 'skillBonuses': {'focus': 2}}},
+          {'id': 'future', 'label': 'PRIVATE_FUTURE_GEAR', 'initial': 0, 'maxQuantity': 1,
+            'equipment': {'slot': 'tool', 'skillBonuses': {'focus': 5}}},
+        ],
+      },
+    });
+    await harness.session.catalog.publishScenario(definition: scenario, expectedLatestRevision: 0);
+    final head = await harness.session.createAdventure(scenario, mode: ExperienceMode.story, playerName: 'Mina');
+    reader.dispose();
+    reader = _controller(harness, head.id);
+    await reader.load();
+    await reader.submit(PlayerAction.opening());
+    expect(reader.rpgChoices.map((choice) => choice.label), ['Equip Lens']);
+    expect(reader.rpgChoices.single.details, contains('Focus: 1 → 3'));
+    await reader.submit(PlayerAction.equip('lens'));
+    expect(reader.rpgChoices.map((choice) => choice.label), ['Unequip Lens']);
+    expect(canonicalJson(reader.playerStats), contains('"equippedSlot":"tool"'));
+    expect(canonicalJson(reader.playerStats), isNot(contains('PRIVATE_FUTURE_GEAR')));
+    await reader.submit(PlayerAction.unequip('lens'));
+    expect(reader.rpgChoices.map((choice) => choice.label), ['Equip Lens']);
+    expect(canonicalJson(reader.playerStats), isNot(contains('equippedSlot')));
+  });
+
   test('player views omit NPC secrets, private canonical facts and unrevealed RPG definitions', () async {
     final scenario = presentationScenario(
       id: 'ui:rpg',
