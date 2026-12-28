@@ -20,7 +20,7 @@ List<NarrativeArc> narrativeArcs(ScenarioDefinition scenario) {
   final locations = scenario.locations.map((e) => e.id).toSet();
   final profiles = {for (final p in scenarioCharacters(scenario)) p.id: p};
   for (final arc in arcs) {
-    for (final condition in [...arc.activateWhen, ...arc.failWhen,
+    for (final condition in [...arc.activateWhen, ...arc.failWhen, ...arc.outcomeRevealWhen,
       for (final step in arc.steps) ...[...step.completeWhen, ...step.revealWhen]]) {
       if (condition.kind == ArcConditionKind.playerAt && !locations.contains(condition.key)) {
         throw const FormatException('Unknown narrative location');
@@ -95,7 +95,8 @@ final class NarrativeDirector {
       } else if (old.status == ArcStatus.dormant && _all(arc.activateWhen, planned)) {
         next = ArcProgress(status: ArcStatus.active, step: 0, changedRevision: revision);
         changed = true;
-        conflict = conflict || arc.kind == ArcKind.conflict;
+        conflict = conflict || arc.kind == ArcKind.conflict &&
+            arc.publicTitle != null && _all(arc.steps.first.revealWhen, planned);
       } else if (old.status == ArcStatus.active) {
         // One transition per arc per accepted turn. Failure wins if competing
         // predicates are simultaneously true; deferred arcs still progress.
@@ -111,7 +112,8 @@ final class NarrativeDirector {
           ended = ended || last;
         }
         changed = changed || next.status != old.status || next.step != old.step;
-        conflict = conflict || arc.kind == ArcKind.conflict &&
+        conflict = conflict || arc.kind == ArcKind.conflict && arc.publicTitle != null &&
+            _all(arc.steps[next.step].revealWhen, planned) &&
             (next.status != old.status || next.step != old.step);
       }
       progress[arc.id] = next;
@@ -123,8 +125,10 @@ final class NarrativeDirector {
       }.contains(r.social?.lastSignal));
     final pace = action.arcChoice != null ? NarrativePace.quiet
         : action.kind == PlayerActionKind.opening ? NarrativePace.opening
-        : conflict || socialTension ? NarrativePace.tension
-        : ended || prior?.pace == NarrativePace.tension ? NarrativePace.aftermath
+        : socialTension ? NarrativePace.tension
+        : ended ? NarrativePace.aftermath
+        : conflict ? NarrativePace.tension
+        : prior?.pace == NarrativePace.tension ? NarrativePace.aftermath
         : action.kind == PlayerActionKind.wait ? NarrativePace.quiet
         : action.kind == PlayerActionKind.say ? NarrativePace.dialogue
         : action.kind == PlayerActionKind.move || action.kind == PlayerActionKind.act
@@ -172,9 +176,22 @@ final class NarrativeDirector {
   Map<String, Object?> guidance(ScenarioDefinition scenario, WorldState state) {
     final narrative = state.narrative;
     if (narrative == null) return const {};
-    final arc = narrativeArcs(scenario).where((a) => a.id == narrative.offeredArcId).firstOrNull;
+    final definitions = narrativeArcs(scenario);
+    final arc = definitions.where((a) => a.id == narrative.offeredArcId).firstOrNull;
     final progress = arc == null ? null : narrative.arcs[arc.id];
     final step = arc == null || progress == null ? null : arc.steps[progress.step];
+    final outcomes = <Map<String, Object?>>[];
+    for (final definition in definitions) {
+      final p = narrative.arcs[definition.id];
+      if (p == null || p.changedRevision != narrative.revision || definition.publicTitle == null ||
+          !_all(definition.outcomeRevealWhen, state)) continue;
+      final text = switch (p.status) {
+        ArcStatus.resolved => definition.publicResolution,
+        ArcStatus.failed => definition.publicFailure,
+        _ => null,
+      };
+      if (text != null) outcomes.add({'title': definition.publicTitle, 'outcome': text});
+    }
     return {
       'pace': narrative.pace.name,
       'instruction': switch (narrative.pace) {
@@ -185,6 +202,7 @@ final class NarrativeDirector {
         NarrativePace.tension => 'Show only established conflict consequences; avoid arbitrary escalation.',
         NarrativePace.aftermath => 'Allow consequences and reflection before another major beat.',
       },
+      if (outcomes.isNotEmpty) 'establishedPublicOutcomes': outcomes.take(2).toList(),
       if (arc != null && progress != null && step != null &&
           progress.status == ArcStatus.active && !progress.deferred &&
           arc.publicTitle != null && step.publicHint != null && _all(step.revealWhen, state))
