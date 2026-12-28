@@ -49,4 +49,6 @@ See the [architecture charter](../../docs/storyloom-v2/ARCHITECTURE.md),
 record their own milestone; M11 supersedes their earlier presentation-pending
 notes. Verification remains tied to actual local and commit-specific CI results.
 Next is M12 performance, quota, security and backups; native device acceptance is
-M13, with main merge and signed release held for M14.
+M13, with main merge and signed release held for M14. M15 follows that release
+and recreates all 16 built-in stories. Preserve the existing story content
+through M14; the deliberate content rebuild is scheduled for M15.

@@ -11,7 +11,8 @@ The `storyloom-v2` branch now opens the functional **Storyloom v2** interface by
 default: scenario browsing, adventure entry, streaming reading, scenario authoring,
 portable import/export and provider settings. This remains a development build.
 Next is M12 performance, quota, security and backups; native device acceptance is
-M13; merging stable `main` and a signed release are reserved for M14. See the
+M13; merging stable `main` and a signed release are reserved for M14. M15 then
+recreates and redoes all 16 built-in stories. See the
 [M11 implementation report](docs/storyloom-v2/MILESTONE-11.md) and
 [architecture charter](docs/storyloom-v2/ARCHITECTURE.md).
 
@@ -167,4 +168,6 @@ The [module README](lib/v2/README.md) describes dependency boundaries. Historica
 reports live in [docs/storyloom-v2](docs/storyloom-v2/), and
 [PROGRESS.md](PROGRESS.md) retains the legacy development history. After M11, the accepted
 sequence is **M12 performance, quota, security and backups → M13 beta device
-testing → M14 acceptance, main merge and signed release**.
+testing → M14 acceptance, main merge and signed release → M15 recreate all 16
+built-in stories**. The current story-preservation gate applies through M14;
+the dedicated story rebuild follows in M15.
