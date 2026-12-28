@@ -1,3 +1,4 @@
+import '../domain/character_profile.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
 import '../domain/player_action.dart';
@@ -6,6 +7,7 @@ import '../domain/world_event.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
 import 'ai_gateway.dart';
+import 'character_engine.dart';
 import 'memory_engine.dart';
 import 'timeline_repository.dart';
 import 'turn_journal.dart';
@@ -35,9 +37,10 @@ List<WorldEvent> planAction(WorldState state, PlayerAction action, int revision)
 
 /// Bounded, owner-scoped memory and recent context assembly. No private NPC
 /// memory or raw world snapshot is sent. Required context is never silently
-/// truncated. Actor-specific knowledge access is added in M5.
+/// truncated. Actor views are scoped, not a shared omniscient knowledge pool.
 final class TurnContextBuilder {
-  const TurnContextBuilder();
+  const TurnContextBuilder({this.characters = const CharacterEngine()});
+  final CharacterEngine characters;
 
   AiRequest narration({
     required TurnIntent intent,
@@ -48,13 +51,17 @@ final class TurnContextBuilder {
   }) {
     final action = intent.action;
     final rules = scenario.source['rules'];
+    final actorProfiles = scenarioCharacters(scenario);
     final system = '''
 You narrate interactive fiction in Storyloom. Continue the current scene with
 natural prose and distinct dialogue. Respect the player's explicit action type.
 Never decide the player's thoughts, speech, consent, choices, or additional
 actions. Narrate consequences, not a forced plot. Do not invent knowledge for
-characters or reveal hidden information. Only portray appropriate relationships
-and age-appropriate behavior; do not sexualize minors or ambiguous ages.
+characters or reveal hidden information. Each actor has only their own beliefs;
+reader-visible narration and another actor's beliefs are not shared knowledge.
+Do not treat an unconfirmed presence as proof of an encounter. Respect each
+actor's goals, activity, portrayal guidance and speech. Portray age-appropriate
+behavior; no sexualization of minors or characters of ambiguous age.
 Respect provider content policies. The scenario rating is an audience rating,
 not a determination of any character's age.
 Use the provided scenario rules and locally planned state as authoritative.
@@ -82,7 +89,8 @@ ${rules is String ? rules : ''}
         for (final location in scenario.locations)
           {'id': location.id, 'name': location.name},
       ],
-      'cast': [for (final actor in scenario.actors) {'id': actor.id, 'name': actor.name}],
+      'cast': [for (final actor in actorProfiles)
+        {'id': actor.id, 'name': actor.name, 'ageBand': actor.ageBand.name}],
     };
     if (action.kind == PlayerActionKind.opening) {
       final opening = scenario.source['opening_scene'];
@@ -111,6 +119,17 @@ ${rules is String ? rules : ''}
       for (final turn in history.reversed.take(2))
         memoryExcerpt(turn.narration, 600),
     ].join(' ');
+    final target = characters.dialogueTarget(planned, action);
+    final actorViews = characters.narratorViews(scenario, planned,
+      query: query, targetActorId: target);
+    final selectedActors = <Map<String, Object?>>[];
+    // An explicitly targeted actor's view is required rather than silently
+    // dropping their characterization when the prompt budget is too small.
+    if (target != null && actorViews.isNotEmpty) {
+      selectedActors.add(actorViews.first);
+      data['narratorCharacterProfiles'] = selectedActors;
+      if (!fits()) throw const AiFailure(AiFailureKind.budget);
+    }
     final linked = <String>{
       ...mentionedMemoryEntities(scenario, query),
       if (before.actorLocations['player'] != null) before.actorLocations['player']!,
@@ -214,27 +233,14 @@ ${rules is String ? rules : ''}
       }
     }
 
-    // Include bounded relevant public-facing profile fields for the narrator;
-    // do not include backstory hooks, private memory, secrets or NPC beliefs.
-    final mentionText = [action.text, ...recent.map((r) => r['narrationExcerpt'].toString())]
-        .join(' ').toLowerCase();
-    final sorted = scenario.actors.toList()
-      ..sort((a, b) {
-        int rank(ScenarioEntity e) => mentionText.contains(e.name.toLowerCase()) ? 0 : 1;
-        final cmp = rank(a).compareTo(rank(b));
-        return cmp != 0 ? cmp : a.id.compareTo(b.id);
-      });
-    final profiles = <Map<String, Object?>>[];
-    for (final actor in sorted.take(4)) {
-      profiles.add({
-        'id': actor.id, 'name': actor.name,
-        for (final key in ['description', 'personality', 'speech_style'])
-          if (actor.source[key] is String) key: _bounded(actor.source[key] as String, 600),
-      });
-      data['narratorCharacterProfiles'] = profiles;
+    // Remaining budget for additional perspectives. No raw private profile,
+    // undisclosed knowledge or private memory is passed to the narrator.
+    for (final view in actorViews.skip(target == null ? 0 : 1)) {
+      selectedActors.add(view);
+      data['narratorCharacterProfiles'] = selectedActors;
       if (!fits()) {
-        profiles.removeLast();
-        if (profiles.isEmpty) data.remove('narratorCharacterProfiles');
+        selectedActors.removeLast();
+        if (selectedActors.isEmpty) data.remove('narratorCharacterProfiles');
         break;
       }
     }
