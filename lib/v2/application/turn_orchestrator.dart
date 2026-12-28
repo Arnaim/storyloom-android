@@ -3,6 +3,7 @@ import 'dart:async';
 import '../domain/player_action.dart';
 import '../domain/world_event.dart';
 import 'ai_gateway.dart';
+import 'character_engine.dart';
 import 'memory_engine.dart';
 import 'timeline_repository.dart';
 import 'turn_context.dart';
@@ -17,6 +18,7 @@ final class TurnOrchestrator {
     required this.gateway,
     this.context = const TurnContextBuilder(),
     this.memory = const MemoryEngine(),
+    this.characters = const CharacterEngine(),
   });
 
   final TimelineRepository timelines;
@@ -24,6 +26,7 @@ final class TurnOrchestrator {
   final AiGateway gateway;
   final TurnContextBuilder context;
   final MemoryEngine memory;
+  final CharacterEngine characters;
   final Map<String, AiCancellation> _active = {};
   final Map<String, Completer<void>> _settled = {};
   bool _closing = false;
@@ -82,8 +85,14 @@ final class TurnOrchestrator {
       final history = await timelines.history(intent.sourceId,
         throughRevision: intent.baseRevision, limit: 8);
       token.check();
-      final events = planAction(before, intent.action, intent.baseRevision).toList();
-      final planned = reduceWorld(before, events);
+      final events = characters.bootstrap(scenario, before, intent.baseRevision + 1).toList();
+      final initialized = reduceWorld(before, events);
+      final playerEvents = planAction(initialized, intent.action, intent.baseRevision);
+      events.addAll(playerEvents);
+      final afterAction = reduceWorld(initialized, playerEvents);
+      final characterEvents = characters.planTurn(scenario, afterAction, intent);
+      events.addAll(characterEvents);
+      final planned = reduceWorld(afterAction, characterEvents);
       final request = context.narration(intent: intent, scenario: scenario,
         before: before, planned: planned, history: history);
       final narration = await _generate(request, token, onDraft: onDraft);
