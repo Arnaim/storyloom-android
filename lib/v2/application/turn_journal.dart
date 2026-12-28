@@ -29,7 +29,7 @@ final class TurnIntent {
         (this.branchId?.length ?? 0) > 128 ||
         (this.branchId == null) != (branchRevision == null) ||
         this.branchId == sourceId ||
-        (branchRevision != null && (branchRevision! < 0 || branchRevision! >= expectedHead)) ||
+        (branchRevision != null && (branchRevision < 0 || branchRevision >= expectedHead)) ||
         inputTokenBudget < 1 || inputTokenBudget > 1000000 ||
         maxOutputTokens < 1 || maxOutputTokens > 32768 ||
         !temperature.isFinite || temperature < 0 || temperature > 2) {
