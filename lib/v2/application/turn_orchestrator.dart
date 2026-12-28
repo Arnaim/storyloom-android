@@ -1,0 +1,175 @@
+import '../domain/player_action.dart';
+import '../domain/world_event.dart';
+import 'ai_gateway.dart';
+import 'timeline_repository.dart';
+import 'turn_context.dart';
+import 'turn_journal.dart';
+
+/// Owns the entire turn lifecycle. The journal and timeline ports must share
+/// one database/transaction boundary. All network I/O occurs outside SQLite.
+final class TurnOrchestrator {
+  TurnOrchestrator({
+    required this.timelines,
+    required this.journal,
+    required this.gateway,
+    this.context = const TurnContextBuilder(),
+  });
+
+  final TimelineRepository timelines;
+  final TurnJournal journal;
+  final AiGateway gateway;
+  final TurnContextBuilder context;
+  final Map<String, AiCancellation> _active = {};
+
+  bool cancel(String requestId) {
+    final token = _active[requestId];
+    if (token == null) return false;
+    token.cancel();
+    return true;
+  }
+
+  void cancelAll() {
+    for (final token in _active.values.toList()) {
+      token.cancel();
+    }
+  }
+
+  /// No automatic resubmission after crash. UI may inspect/retry the exact
+  /// durable intent with retry:true, or explicitly start a new request.
+  Future<TurnOutcome> submit(TurnIntent intent, {
+    bool retry = false,
+    void Function(String delta)? onDraft,
+  }) async {
+    if (_active.containsKey(intent.requestId)) throw const TurnBusy();
+    final token = AiCancellation();
+    _active[intent.requestId] = token;
+    JournalEntry? staged;
+    try {
+      final entry = await journal.stage(intent, retry: retry);
+      if (entry.status == TurnStatus.committed) {
+        return await journal.committedOutcome(entry);
+      }
+      staged = entry;
+      token.check();
+      final scenario = await timelines.scenarioFor(intent.sourceId);
+      final before = await timelines.loadAt(intent.sourceId, intent.baseRevision);
+      final history = await timelines.history(intent.sourceId, throughRevision: intent.baseRevision);
+      token.check();
+      final events = planAction(before, intent.action, intent.baseRevision).toList();
+      final planned = reduceWorld(before, events);
+      final request = context.narration(intent: intent, scenario: scenario,
+        before: before, planned: planned, history: history);
+      final narration = await _generate(request, token, onDraft: onDraft);
+      AiCompleted? extraction;
+      if (intent.extractObservations) {
+        // Optional second call only. No implicit escalation or retry.
+        final analysisRequest = context.extraction(intent, narration.text);
+        final result = await _generate(analysisRequest, token);
+        extraction = result;
+        events.addAll(context.validateObservations(result.text, narration.text, intent.requestId));
+      }
+      reduceWorld(before, events);
+      token.check();
+      final turn = TurnCommit(
+        timelineId: intent.targetId, requestId: intent.requestId,
+        expectedRevision: intent.baseRevision, action: intent.action.text,
+        playerAction: intent.action, narration: narration.text, events: events,
+      );
+      final committed = await journal.finalize(entry, turn, checkCancellation: token.check);
+      // A committed transaction wins over a cancellation arriving afterward.
+      return TurnOutcome(turn: committed.turn, state: committed.state,
+        alreadyCommitted: committed.alreadyCommitted,
+        narrationUsage: narration.usage, extractionUsage: extraction?.usage);
+    } catch (error) {
+      final entry = staged;
+      if (entry != null) {
+        final cancelled = token.isCancelled ||
+            error is AiFailure && error.kind == AiFailureKind.cancelled;
+        final code = cancelled ? 'cancelled' : _code(error);
+        // If SQLite reports an ambiguous failure, consult the durable journal.
+        // If failure recording itself fails, leave the request recoverable
+        // rather than pretending it was safely closed.
+        final terminal = await journal.finishFailure(intent.requestId, entry.attempt,
+          cancelled ? TurnStatus.cancelled : TurnStatus.failed, code);
+        if (terminal.status == TurnStatus.committed) {
+          return await journal.committedOutcome(terminal);
+        }
+        if (cancelled) throw const AiFailure(AiFailureKind.cancelled);
+      }
+      rethrow;
+    } finally {
+      token.cancel();
+      _active.remove(intent.requestId);
+    }
+  }
+
+  String _code(Object error) {
+    if (error is AiFailure) return 'ai.${error.kind.name}';
+    if (error is RevisionConflict) return 'revisionConflict';
+    if (error is RequestConflict) return 'requestConflict';
+    if (error is FormatException || error is ArgumentError || error is TypeError) {
+      return 'validation';
+    }
+    if (error is TurnBusy) return 'ownershipConflict';
+    return 'turnFailure';
+  }
+
+  Future<AiCompleted> _generate(AiRequest request, AiCancellation token,
+      {void Function(String delta)? onDraft}) async {
+    token.check();
+    if (request.estimatedInputTokens > request.inputTokenBudget) {
+      throw const AiFailure(AiFailureKind.budget);
+    }
+    final buffer = StringBuffer();
+    AiCompleted? completed;
+    await for (final event in gateway.generate(request, token)) {
+      token.check();
+      if (completed != null) throw const AiFailure(AiFailureKind.protocol);
+      switch (event) {
+        case AiDelta(:final text):
+          buffer.write(text);
+          if (buffer.length > 1024 * 1024) throw const AiFailure(AiFailureKind.protocol);
+          onDraft?.call(text);
+        case AiCompleted():
+          completed = event;
+      }
+    }
+    token.check();
+    final result = completed;
+    if (result == null || result.text.trim().isEmpty ||
+        result.text.length > 1024 * 1024 ||
+        (buffer.isNotEmpty && buffer.toString() != result.text)) {
+      throw const AiFailure(AiFailureKind.protocol);
+    }
+    return result;
+  }
+
+  /// Prepare a non-destructive rewrite of any committed M3 turn. Existing
+  /// action metadata is reused exactly; no guessed interpretation of old data.
+  Future<TurnIntent> regeneration({
+    required String requestId,
+    required String sourceId,
+    required int expectedHead,
+    required int replaceRevision,
+    required String branchId,
+    required AiProfile profile,
+    PlayerAction? editedAction,
+    bool extractObservations = false,
+    int inputTokenBudget = 8000,
+    int maxOutputTokens = 1024,
+    double temperature = 0.8,
+  }) async {
+    if (replaceRevision < 1 || replaceRevision > expectedHead) {
+      throw const FormatException('Invalid revision to replace');
+    }
+    final history = await timelines.history(sourceId, throughRevision: replaceRevision);
+    final previous = history.last;
+    final action = editedAction ?? previous.playerAction;
+    if (action == null) throw const FormatException('Turn has no structured player action');
+    return TurnIntent(requestId: requestId, sourceId: sourceId,
+      expectedHead: expectedHead, branchId: branchId,
+      branchRevision: replaceRevision - 1, action: action, profile: profile,
+      extractObservations: extractObservations, inputTokenBudget: inputTokenBudget,
+      maxOutputTokens: maxOutputTokens, temperature: temperature);
+  }
+}
