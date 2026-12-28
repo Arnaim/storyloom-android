@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../../application/ai_gateway.dart';
 import '../../domain/json_value.dart';
@@ -80,19 +81,32 @@ AiUsage _mergeUsage(AiUsage old, AiUsage next) => AiUsage(
 );
 
 AiFailure statusFailure(int status, Map<String, String> headers) {
-  final seconds = int.tryParse(headers['retry-after'] ?? '');
-  final retryAfter = seconds != null && seconds >= 0 && seconds <= 86400
-      ? Duration(seconds: seconds) : null;
+  final raw = headers['retry-after'];
+  Duration? retryAfter;
+  if (raw != null) {
+    final seconds = int.tryParse(raw);
+    if (seconds != null && seconds >= 0 && seconds <= 86400) {
+      retryAfter = Duration(seconds: seconds);
+    } else {
+      try {
+        final delay = HttpDate.parse(raw).difference(DateTime.now().toUtc());
+        retryAfter = delay.isNegative ? Duration.zero : delay;
+      } catch (_) {
+        // Unknown retry-after is not permission to hammer the endpoint.
+        retryAfter = const Duration(days: 1);
+      }
+    }
+  }
   if (status == 401) return AiFailure(AiFailureKind.authentication, status: status);
   if (status == 403) return AiFailure(AiFailureKind.permission, status: status);
   if (status == 429) return AiFailure(AiFailureKind.rateLimited, status: status,
     retryAfter: retryAfter, retryable: true);
+  if (status == 404 || status == 405 || status == 501) {
+    return AiFailure(AiFailureKind.unsupported, status: status);
+  }
   if (status == 408 || status >= 500 && status <= 599) {
     return AiFailure(AiFailureKind.unavailable, status: status,
       retryAfter: retryAfter, retryable: true);
-  }
-  if (status == 404 || status == 405 || status == 501) {
-    return AiFailure(AiFailureKind.unsupported, status: status);
   }
   return AiFailure(AiFailureKind.invalidRequest, status: status);
 }
@@ -116,6 +130,21 @@ AiFailure _providerError(Object? error) {
     return const AiFailure(AiFailureKind.authentication);
   }
   return const AiFailure(AiFailureKind.protocol);
+}
+
+/// Recognize explicit policy errors in a non-stream HTTP error response.
+/// Never expose untrusted error messages or infer a policy block from prose.
+AiFailure? policyFailureFromBody(String body, int status) {
+  try {
+    final error = decodeObject(body)['error'];
+    if (error == null) return null;
+    if (_providerError(error).kind == AiFailureKind.policy) {
+      return AiFailure(AiFailureKind.policy, status: status);
+    }
+  } catch (_) {
+    // A malformed error body must not hide the original HTTP status.
+  }
+  return null;
 }
 
 /// Stateful decoder for one attempt only. A finish signal is mandatory;
@@ -167,6 +196,9 @@ final class ProviderStreamDecoder {
     if (text != null && text is! String) {
       throw const AiFailure(AiFailureKind.protocol);
     }
+    if (_stopped && text is String && text.isNotEmpty) {
+      throw const AiFailure(AiFailureKind.protocol);
+    }
     final finish = choice['finish_reason'];
     if (finish != null) _finish(finish, gemini: false);
     // Ignore reasoning_content and all other private/internal fields.
@@ -189,6 +221,7 @@ final class ProviderStreamDecoder {
     if (candidates.isEmpty) return '';
     if (candidates.length != 1) throw const AiFailure(AiFailureKind.protocol);
     final candidate = jsonObject(candidates.single);
+    final alreadyStopped = _stopped;
     final finish = candidate['finishReason'];
     if (finish != null && finish != 'FINISH_REASON_UNSPECIFIED') {
       _finish(finish, gemini: true);
@@ -205,6 +238,9 @@ final class ProviderStreamDecoder {
         throw const AiFailure(AiFailureKind.protocol);
       }
       if (text is String) output.write(text);
+    }
+    if (alreadyStopped && output.isNotEmpty) {
+      throw const AiFailure(AiFailureKind.protocol);
     }
     return output.toString();
   }
