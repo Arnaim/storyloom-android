@@ -215,8 +215,15 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
         final recipient = data['recipientId'] as String;
         final id = data['id'] as String;
         final place = actors[speaker];
+        final samePlace = place != null && actors[recipient] == place;
+        // Character mode permits a single explicit conversational pair before
+        // a physical location is assigned. Unknown locations in world/story
+        // mode never imply co-presence.
+        final abstractConversation = previous.mode.name == 'character' &&
+            actors.length == 2 && actors.containsKey(speaker) &&
+            actors.containsKey(recipient) && place == null && actors[recipient] == null;
         if (source == null || source.holderId != speaker || speaker == recipient ||
-            !actors.containsKey(recipient) || place == null || actors[recipient] != place ||
+            !actors.containsKey(recipient) || (!samePlace && !abstractConversation) ||
             knowledge.containsKey(id) ||
             (source.isSecret && data['discloseSecret'] != true)) {
           throw const FormatException('Invalid or unauthorized knowledge transfer');
