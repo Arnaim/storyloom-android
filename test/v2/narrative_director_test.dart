@@ -25,6 +25,7 @@ void main() {
     locations: [ScenarioEntity(id: 'hall', name: 'Hall', source: {})],
     source: {'narrativeArcs': [
       {'id': 'mystery', 'kind': 'mystery', 'priority': 90, 'publicTitle': 'Lost map',
+        'publicResolution': 'The map has been returned.',
         'steps': [
           {'id': 'clue', 'publicHint': 'Ari may have heard about the map.',
             'completeWhen': [fact('map_found', 'yes')],
@@ -34,6 +35,8 @@ void main() {
         ]},
       {'id': 'festival', 'kind': 'personal', 'priority': 40, 'publicTitle': 'Festival',
         'failWhen': [clock(60)],
+        'publicFailure': 'The festival window has closed.',
+        'outcomeRevealWhen': [{'kind': 'playerAt', 'key': 'hall'}],
         'steps': [{'id': 'prepare', 'publicHint': 'Festival preparations are open.',
           'completeWhen': [fact('festival_prepared', 'yes')]}]},
       {'id': 'private', 'kind': 'conflict', 'activateWhen': [fact('private_trigger', 'SECRET_VALUE')],
@@ -88,6 +91,7 @@ void main() {
     expect(state.narrative?.arcs['mystery']?.status, ArcStatus.resolved);
     expect(state.narrative?.arcs['festival']?.status, ArcStatus.active);
     expect(state.narrative?.pace, NarrativePace.aftermath);
+    expect(canonicalJson(director.guidance(scenario, state)), contains('The map has been returned.'));
     expect(state.actorLocations['player'], isNull);
   });
 
@@ -134,6 +138,11 @@ void main() {
     expect(expired.narrative?.arcs['festival']?.status, ArcStatus.failed);
     expect(expired.narrative?.arcs['festival']?.deferred, isFalse);
     expect(expired.narrative?.offeredArcId, isNull);
+    expect(director.guidance(scenario, expired).containsKey('establishedPublicOutcomes'), isFalse);
+    final witnessed = turn(scenario, deferred, 3, action: PlayerAction.wait(60), events: [
+      WorldEvent.advanceTime(60), WorldEvent.moveActor('player', 'hall'),
+    ]);
+    expect(canonicalJson(director.guidance(scenario, witnessed)), contains('The festival window has closed.'));
     expect(() => turn(scenario, expired, 4, action: PlayerAction.chooseArc('festival', ArcChoice.resume)),
       throwsFormatException);
   });
