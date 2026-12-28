@@ -9,6 +9,10 @@ import 'package:storyloom/v2/infrastructure/ai/ai_transport.dart';
 import 'package:storyloom/v2/infrastructure/ai/provider_gateway.dart';
 import 'package:storyloom/v2/infrastructure/ai/secure_ai_settings.dart';
 
+// Flutter's test binding normally intercepts HTTP; this explicit override
+// enables only the loopback server test below.
+final class _LoopbackHttpOverrides extends HttpOverrides {}
+
 final class _Secrets implements AiSecretStore {
   final values = <String, String>{};
   @override
@@ -55,7 +59,7 @@ AiWireResponse _response(String text, {int status = 200,
   close: onClose ?? () {},
 );
 
-Matcher _failure(AiFailureKind kind) =>
+TypeMatcher<AiFailure> _failure(AiFailureKind kind) =>
     isA<AiFailure>().having((e) => e.kind, 'kind', kind);
 
 void main() {
@@ -288,6 +292,18 @@ void main() {
     expect(transport.requests, hasLength(6));
   });
 
+  test('explicit HTTP policy block is typed, sanitized and never retried', () async {
+    final transport = _Transport([(_, _) => _response(
+      jsonEncode({'error': {'code': 'content_filter', 'message': 'raw secret'}}),
+      status: 400, headers: {'content-type': 'application/json'},
+    )]);
+    final gateway = ProviderGateway(secrets: secrets, transport: transport);
+    await expectLater(gateway.generate(request(openRouter, maxAttempts: 3), cancel).toList(),
+      throwsA(_failure(AiFailureKind.policy)
+        .having((e) => e.toString(), 'message', isNot(contains('raw secret')))));
+    expect(transport.requests, hasLength(1));
+  });
+
   test('invalid JSON-mode output is rejected after provider stop', () async {
     final transport = _Transport([(_, _) => _response(_sse({
       'candidates': [{'content': {'parts': [{'text': 'not JSON'}]},
@@ -371,6 +387,7 @@ void main() {
   });
 
   test('real HTTP transport refuses redirects instead of forwarding a request', () async {
+    await HttpOverrides.runWithHttpOverrides(() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     var calls = 0;
     final subscription = server.listen((incoming) async {
@@ -391,5 +408,6 @@ void main() {
       await subscription.cancel();
       await server.close(force: true);
     }
+    }, _LoopbackHttpOverrides());
   });
 }
