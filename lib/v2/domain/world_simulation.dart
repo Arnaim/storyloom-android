@@ -215,8 +215,9 @@ final class WorldSimulation {
         emit(WorldEvent.setFact(fact.key, fact.value));
       }
       final publicNotice = event.publicNotice;
-      if (publicNotice != null)
+      if (publicNotice != null) {
         notice('timed:${event.id}', publicNotice, event.witnessLocationId);
+      }
       emit(WorldEvent.resolveScheduled(queued.id));
       delivered++;
     }
