@@ -29,6 +29,12 @@ The v2 application ID remains separate from v1. The default app does not open or
 migrate v1 adventures or credentials. Beta installation must not require
 uninstalling v1 or clearing either application's data.
 
+The Gradle namespace also matches v2. Flutter's integration runner can cache the
+namespace before an APK exists and later use that cached identity for teardown.
+Aligning it prevents a fresh native-test build from targeting v1 during cleanup;
+the manifest explicitly names the existing Kotlin activity class. Every native
+suite additionally requires an emulator with no v1 app or normal v2 database.
+
 After the baseline analysis/test/build/privacy gates pass,
 `tool/prepare_beta_apk.py` inspects the actual compiled APK with `aapt` and
 `apksigner`. It verifies identity, version, minimum API, launcher label, signature
@@ -115,6 +121,8 @@ uses a real on-device loopback server and the production HTTP adapter; it never
 uses an external provider or real API key. Plugin/connection reopen tests do not
 claim OS process-kill or crash durability. Keyboard, rotation, accessibility and
 OEM behavior remain explicit physical-device items unless recorded separately.
+Cooldown persistence is compared exactly at its documented UTC millisecond
+precision, including endpoint scope, request blocking and the unchanged ledger.
 
 ## Native document-picker driver
 
@@ -135,6 +143,9 @@ The helper has bounded waits, cleans up its child process and writes only
 synthetic screenshots, native hierarchies and test output under
 `build/m13-native-ui`. It does not use arbitrary user documents or provider keys.
 Native controls are not replaced by a fake `AdventureBackupFiles` implementation.
+`tool/m13_run_native.sh` performs the shared emulator/data preflight before any
+Flutter suite, runs all three targets, and fails if any target or log capture
+fails. One assertion failure therefore does not suppress the remaining evidence.
 
 ## Local verification and acceptance handoff
 

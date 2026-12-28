@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "io.storyloom.storyloom"
+    namespace = "io.storyloom.storyloom.v2"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 

@@ -170,11 +170,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: |
-            mkdir -p build/m13-native-ui
-            bash -o pipefail -c 'flutter test integration_test/m13_storage_test.dart -d emulator-5554 --reporter expanded 2>&1 | tee build/m13-native-ui/storage.log'
-            bash -o pipefail -c 'flutter test integration_test/m13_transport_test.dart -d emulator-5554 --reporter expanded 2>&1 | tee build/m13-native-ui/transport.log'
-            python3 tool/m13_android_acceptance.py --serial emulator-5554
+          script: bash tool/m13_run_native.sh emulator-5554
       - name: Save native acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

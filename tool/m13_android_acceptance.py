@@ -29,6 +29,7 @@ import xml.etree.ElementTree as ET
 
 
 APP = "io.storyloom.storyloom.v2"
+LEGACY_APP = "io.storyloom.storyloom"
 DOCUMENT_APPS = {"com.android.documentsui", "com.google.android.documentsui"}
 COMMAND_PATH = "files/m13-ui-command.json"
 RESPONSE_PATH = "files/m13-ui-response.json"
@@ -195,8 +196,19 @@ class AndroidDriver:
         if not self.api.isdigit():
             raise AcceptanceError("The emulator did not report an Android API level")
         # Existence checks only. Never read, migrate, delete or open normal data.
-        installed = self.adb("shell", "pm", "path", APP, check=False)
-        if installed.returncode == 0 and installed.stdout.strip():
+        package_bytes = self.adb("shell", "pm", "list", "packages").stdout
+        if len(package_bytes) > 2 * 1024 * 1024:
+            raise AcceptanceError("The emulator package inventory exceeds its bound")
+        package_lines = package_bytes.decode("utf-8", errors="replace").splitlines()
+        if not package_lines or any(
+            re.fullmatch(r"package:[A-Za-z0-9_.]+", line.strip()) is None
+            for line in package_lines
+        ):
+            raise AcceptanceError("The emulator package inventory could not be established")
+        packages = {line.strip().removeprefix("package:") for line in package_lines}
+        if LEGACY_APP in packages:
+            raise AcceptanceError("Use a fresh emulator without the original Storyloom app")
+        if APP in packages:
             absent = self.adb(
                 "shell", "run-as", APP, "sh", "-c",
                 "'test ! -e databases/storyloom_v2.db && test ! -e databases/storyloom.db'",
@@ -499,6 +511,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=1200)
     parser.add_argument("--step-timeout", type=float, default=90)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--preflight-only", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         parser_self_test()
@@ -513,6 +526,9 @@ def main() -> int:
     try:
         driver = AndroidDriver(args.serial, args.step_timeout)
         driver.preflight()
+        if args.preflight_only:
+            print(f"M13 native preflight passed: emulator {args.serial}, Android API {driver.api}", flush=True)
+            return 0
         print(f"M13 native UI gate: emulator {args.serial}, Android API {driver.api}", flush=True)
         with (ARTIFACTS / "flutter-ui.log").open("wb") as log:
             child = subprocess.Popen(

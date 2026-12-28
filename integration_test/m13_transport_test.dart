@@ -539,10 +539,15 @@ void main() {
             model: 'other-fixture-model',
           );
           final persisted = await reopened.snapshot(profile: changedModel);
-          expect(
-            persisted.cooldownUntilUtc,
-            native.instant.add(const Duration(seconds: 120)),
+          // The durable ledger stores UTC epoch milliseconds, not the
+          // device clock's finer microsecond precision.
+          final expectedExpiry = DateTime.fromMillisecondsSinceEpoch(
+            native.instant
+                .add(const Duration(seconds: 120))
+                .millisecondsSinceEpoch,
+            isUtc: true,
           );
+          expect(persisted.cooldownUntilUtc, expectedExpiry);
           expect(persisted.reservedCalls, 1);
           expect(persisted.failedCalls, 1);
           expect(persisted.unknownUsageCalls, 1);
