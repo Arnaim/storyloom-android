@@ -1,0 +1,804 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/local_turn_planner.dart';
+import 'package:storyloom/v2/application/scenario_authoring_service.dart';
+import 'package:storyloom/v2/application/scenario_catalog.dart';
+import 'package:storyloom/v2/application/timeline_repository.dart';
+import 'package:storyloom/v2/application/turn_journal.dart';
+import 'package:storyloom/v2/domain/character_profile.dart';
+import 'package:storyloom/v2/domain/json_value.dart';
+import 'package:storyloom/v2/domain/player_action.dart';
+import 'package:storyloom/v2/domain/scenario_assets.dart';
+import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/scenario_package.dart';
+import 'package:storyloom/v2/domain/world_event.dart';
+import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
+import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
+
+ScenarioDefinition _scenario({
+  String id = 'custom:archive',
+  int revision = 1,
+  String title = 'The archive',
+  bool artwork = false,
+  bool experience = true,
+  AudienceRating rating = AudienceRating.general,
+}) => ScenarioDefinition(
+  id: id,
+  revision: revision,
+  title: title,
+  rating: rating,
+  rpgEnabled: false,
+  actors: [
+    ScenarioEntity(
+      id: 'guide',
+      name: 'Ari',
+      source: {
+        'character': {
+          'ageYears': 17,
+          'initialLocationId': 'hall',
+          'public': {'description': 'An archive apprentice.'},
+          'secrets': ['AUTHORED_NPC_SECRET'],
+        },
+      },
+    ),
+  ],
+  locations: [
+    ScenarioEntity(id: 'hall', name: 'Hall', source: {}),
+    ScenarioEntity(id: 'garden', name: 'Garden', source: {}),
+  ],
+  source: {
+    'description': 'Explore a quiet archive.',
+    'genre': 'Mystery',
+    'tags': ['Exploration'],
+    'rules': 'Respect the player’s decisions.',
+    if (experience)
+      'experience': {
+        'entryLocationId': 'hall',
+        'focusActorId': 'guide',
+        'travelLinks': [
+          {'from': 'hall', 'to': 'garden'},
+        ],
+      },
+    if (artwork) 'cover_art': 'scenario-asset:cover',
+  },
+);
+
+ScenarioAsset _asset({String id = 'cover', bool alternate = false}) =>
+    ScenarioAsset(
+      id: id,
+      mimeType: 'image/png',
+      bytes: base64Decode(
+        alternate
+            ? 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+            : 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7peWQAAAAASUVORK5CYII=',
+      ),
+    );
+
+void main() {
+  sqfliteFfiInit();
+  final factory = databaseFactoryFfi;
+  late Directory temp;
+  late String databasePath;
+  late SqliteTimelineRepository repo;
+  late ScenarioCreator creator;
+  late ScenarioTransferService transfers;
+
+  void configure() {
+    creator = ScenarioCreator(catalog: repo.scenarios, drafts: repo.scenarios);
+    transfers = ScenarioTransferService(catalog: repo.scenarios);
+  }
+
+  Future<void> reopen() async {
+    await repo.close();
+    repo = await SqliteTimelineRepository.open(
+      factory: factory,
+      path: databasePath,
+    );
+    configure();
+  }
+
+  Future<TimelineHead> adventure(
+    String id,
+    ScenarioDefinition scenario, {
+    bool adultOptIn = false,
+  }) => repo.create(
+    timelineId: id,
+    scenario: scenario,
+    mode: ExperienceMode.story,
+    playerName: 'Player',
+    randomSeed: 11,
+    adultOptIn: adultOptIn,
+  );
+
+  Future<CommitReceipt> planned(
+    String id,
+    String request,
+    PlayerAction action,
+  ) async {
+    final head = await repo.head(id);
+    final definition = await repo.scenarioFor(id);
+    final plan = const LocalTurnPlanner().plan(
+      scenario: definition,
+      before: head.state,
+      action: action,
+      revision: head.revision + 1,
+      requestId: request,
+    );
+    return repo.commit(
+      TurnCommit(
+        timelineId: id,
+        requestId: request,
+        expectedRevision: head.revision,
+        action: action.text,
+        playerAction: action,
+        narration: 'PRIVATE_PLAY_NARRATION',
+        events: plan.events,
+      ),
+    );
+  }
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('storyloom-m10-');
+    databasePath = p.join(temp.path, SqliteTimelineRepository.databaseName);
+    repo = await SqliteTimelineRepository.open(
+      factory: factory,
+      path: databasePath,
+    );
+    configure();
+  });
+
+  tearDown(() async {
+    await repo.close();
+    await temp.delete(recursive: true);
+  });
+
+  test('all sixteen built-ins install exactly, idempotently and without adventures', () async {
+    await repo.scenarios.installBuiltIns();
+    await repo.scenarios.installBuiltIns();
+    final summaries = await repo.scenarios.listScenarios();
+    expect(summaries, hasLength(16));
+    expect(
+      summaries.every((entry) => entry.origin == ScenarioOrigin.builtIn),
+      isTrue,
+    );
+    for (final original in LegacyScenarioCatalog().load()) {
+      final stored = await repo.scenarios.getScenario(original.id);
+      expect(canonicalJson(stored.toJson()), canonicalJson(original.toJson()));
+      expect(await repo.scenarios.listScenarioRevisions(original.id), [1]);
+      expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
+      final card = summaries.singleWhere((entry) => entry.id == original.id);
+      expect(card.rating, original.rating);
+      expect(card.rpgConfigured, isFalse);
+      expect(ScenarioArtwork.resolveBundled(card.coverArt!), isNotNull);
+    }
+    expect(await repo.list(), isEmpty);
+    expect(await repo.pending(), isEmpty);
+    await reopen();
+    expect(await repo.scenarios.listScenarios(), hasLength(16));
+  });
+
+  test(
+    'incomplete drafts persist, require repair, then become immutable receipts',
+    () async {
+      var draft = await creator.create(
+        draftId: 'draft',
+        scenarioId: 'new-story',
+      );
+      expect(draft.version, 1);
+      expect((await creator.validate('draft')).isValid, isFalse);
+      await expectLater(
+        creator.publish('draft', expectedVersion: 1),
+        throwsFormatException,
+      );
+      expect(await repo.scenarios.listScenarios(), isEmpty);
+      await reopen();
+      draft = await creator.reopen('draft');
+      draft = await creator.save(
+        draft.update(title: 'An authored beginning'),
+        expectedVersion: 1,
+      );
+      expect(draft.version, 2);
+      expect((await creator.validate('draft')).isValid, isTrue);
+      final publication = await creator.publish('draft', expectedVersion: 2);
+      expect(publication.alreadyStored, isFalse);
+      expect(publication.definition.revision, 1);
+      expect(
+        (await creator.publish('draft', expectedVersion: 2)).alreadyStored,
+        isTrue,
+      );
+      final receipt = await creator.reopen('draft');
+      expect(receipt.version, 2);
+      expect(receipt.publishedRevision, 1);
+      expect(() => receipt.update(title: 'Changed'), throwsStateError);
+      await expectLater(
+        creator.save(draft.update(title: 'Stale'), expectedVersion: 2),
+        throwsStateError,
+      );
+      expect(await repo.scenarios.listDrafts(), isEmpty);
+      expect(
+        await repo.scenarios.listDrafts(includePublished: true),
+        hasLength(1),
+      );
+      expect(await repo.list(), isEmpty);
+    },
+  );
+
+  test('draft saves and deletion reject stale versions without losing current content', () async {
+    final first = await creator.create(
+      draftId: 'draft',
+      scenarioId: 'new-story',
+      title: 'First',
+    );
+    final second = await creator.save(
+      first.update(title: 'Second'),
+      expectedVersion: first.version,
+    );
+    await expectLater(
+      creator.save(first.update(title: 'Lost edit'), expectedVersion: 1),
+      throwsA(isA<DraftVersionConflict>()),
+    );
+    await expectLater(
+      repo.scenarios.deleteDraft('draft', expectedVersion: 1),
+      throwsA(isA<DraftVersionConflict>()),
+    );
+    expect((await creator.reopen('draft')).document['title'], 'Second');
+    await repo.scenarios.deleteDraft('draft', expectedVersion: second.version);
+    expect(await repo.scenarios.listDrafts(), isEmpty);
+  });
+
+  test(
+    'competing publications cannot replace the same immutable revision',
+    () async {
+      final original = _scenario();
+      await repo.scenarios.publishScenario(
+        definition: original,
+        expectedLatestRevision: 0,
+      );
+      final first = await creator.edit(
+        draftId: 'first',
+        scenarioId: original.id,
+      );
+      final second = await creator.edit(
+        draftId: 'second',
+        scenarioId: original.id,
+      );
+      final firstSaved = await creator.save(
+        first.update(title: 'First edit'),
+        expectedVersion: 1,
+      );
+      final secondSaved = await creator.save(
+        second.update(title: 'Second edit'),
+        expectedVersion: 1,
+      );
+      Future<bool> publish(String id, int version) async {
+        try {
+          await creator.publish(id, expectedVersion: version);
+          return true;
+        } on ScenarioContentConflict {
+          return false;
+        } on ScenarioRevisionConflict {
+          return false;
+        }
+      }
+
+      final results = await Future.wait([
+        publish('first', firstSaved.version),
+        publish('second', secondSaved.version),
+      ]);
+      expect(results.where((result) => result), hasLength(1));
+      expect(await repo.scenarios.listScenarioRevisions(original.id), [1, 2]);
+      expect(await repo.scenarios.listDrafts(), hasLength(1));
+      expect(
+        canonicalJson(
+          (await repo.scenarios.getScenario(original.id, revision: 1)).toJson(),
+        ),
+        canonicalJson(original.toJson()),
+      );
+    },
+  );
+
+  test('publishing rules leaves existing adventures and their future turns on the selected revision', () async {
+    final original = _scenario();
+    await repo.scenarios.publishScenario(
+      definition: original,
+      expectedLatestRevision: 0,
+    );
+    await adventure('old', original);
+    final opening = await planned('old', 'open', PlayerAction.opening());
+    final before = canonicalJson(opening.state.toJson());
+    var draft = await creator.edit(draftId: 'edit', scenarioId: original.id);
+    draft = await creator.save(
+      draft.update(title: 'Revised archive').withSourceField('experience', {
+        'entryLocationId': 'garden',
+        'allowedActions': ['wait'],
+      }),
+      expectedVersion: draft.version,
+    );
+    final revised = (await creator.publish(
+      'edit',
+      expectedVersion: draft.version,
+    )).definition;
+    expect(revised.revision, 2);
+    expect(canonicalJson((await repo.head('old')).state.toJson()), before);
+    expect((await repo.scenarioFor('old')).revision, 1);
+    expect(
+      (await planned(
+        'old',
+        'move',
+        PlayerAction.move('garden'),
+      )).state.actorLocations['player'],
+      'garden',
+    );
+    await adventure('new', revised);
+    expect(
+      (await planned(
+        'new',
+        'new-open',
+        PlayerAction.opening(),
+      )).state.actorLocations['player'],
+      'garden',
+    );
+    await expectLater(
+      planned('new', 'new-move', PlayerAction.move('hall')),
+      throwsFormatException,
+    );
+    await repo.fork(parentId: 'old', revision: 1, newTimelineId: 'old-fork');
+    await reopen();
+    expect((await repo.scenarioFor('old-fork')).revision, 1);
+    expect(canonicalJson((await repo.loadAt('old', 1)).toJson()), before);
+    expect((await repo.scenarios.getScenario(original.id)).revision, 2);
+  });
+
+  test('publication failure rolls back definition, catalog head and draft receipt together', () async {
+    var draft = await creator.create(
+      draftId: 'draft',
+      scenarioId: 'with-art',
+      title: 'Artwork',
+    );
+    draft = await creator.save(
+      draft.withSourceField('cover_art', 'scenario-asset:cover'),
+      expectedVersion: draft.version,
+      assets: [_asset()],
+    );
+    final db = await factory.openDatabase(databasePath);
+    await db.execute('''
+CREATE TRIGGER fail_draft_receipt BEFORE UPDATE OF published_revision ON scenario_drafts
+WHEN NEW.published_revision IS NOT NULL
+BEGIN SELECT RAISE(ABORT, 'injected receipt failure'); END
+''');
+    await expectLater(
+      creator.publish('draft', expectedVersion: draft.version),
+      throwsA(isA<DatabaseException>()),
+    );
+    expect(await repo.scenarios.listScenarios(), isEmpty);
+    expect(await repo.scenarios.listScenarioRevisions('with-art'), isEmpty);
+    expect((await creator.reopen('draft')).publishedRevision, isNull);
+    expect(await repo.scenarios.assetsForDraft('draft'), hasLength(1));
+    expect(await db.query('scenario_revision_assets'), isEmpty);
+    await db.execute('DROP TRIGGER fail_draft_receipt');
+    expect(
+      (await creator.publish(
+        'draft',
+        expectedVersion: draft.version,
+      )).alreadyStored,
+      isFalse,
+    );
+  });
+
+  test(
+    'failed import removes newly inserted artwork and definition rows',
+    () async {
+      final db = await factory.openDatabase(databasePath);
+      await db.execute('''
+CREATE TRIGGER fail_catalog_head BEFORE INSERT ON scenario_catalog
+BEGIN SELECT RAISE(ABORT, 'injected catalog failure'); END
+''');
+      final package = ScenarioPackage(
+        scenario: _scenario(artwork: true),
+        assets: [_asset()],
+      );
+      await expectLater(
+        transfers.importPackage(package, expectedLatestRevision: 0),
+        throwsA(isA<DatabaseException>()),
+      );
+      for (final table in [
+        'scenario_catalog',
+        'scenario_revisions',
+        'scenario_assets',
+        'scenario_revision_assets',
+      ]) {
+        expect(await db.query(table), isEmpty);
+      }
+      await db.execute('DROP TRIGGER fail_catalog_head');
+      expect(
+        (await transfers.importPackage(
+          package,
+          expectedLatestRevision: 0,
+        )).alreadyStored,
+        isFalse,
+      );
+    },
+  );
+
+  test('import preserves supplied revisions, exact retries, conflicts and explicit copy identity', () async {
+    final package = ScenarioPackage(scenario: _scenario(revision: 4));
+    expect(
+      (await transfers.importPackage(
+        package,
+        expectedLatestRevision: 0,
+      )).alreadyStored,
+      isFalse,
+    );
+    expect(
+      (await transfers.importPackage(
+        package,
+        expectedLatestRevision: 0,
+      )).alreadyStored,
+      isTrue,
+    );
+    final conflicting = ScenarioPackage(
+      scenario: _scenario(revision: 4, title: 'A conflicting title'),
+    );
+    await expectLater(
+      transfers.importPackage(conflicting, expectedLatestRevision: 4),
+      throwsA(isA<ScenarioContentConflict>()),
+    );
+    final newer = ScenarioPackage(scenario: _scenario(revision: 9));
+    await expectLater(
+      transfers.importPackage(newer, expectedLatestRevision: 3),
+      throwsA(isA<ScenarioRevisionConflict>()),
+    );
+    await transfers.importPackage(newer, expectedLatestRevision: 4);
+    await expectLater(
+      transfers.importPackage(
+        ScenarioPackage(scenario: _scenario(revision: 7)),
+        expectedLatestRevision: 9,
+      ),
+      throwsFormatException,
+    );
+    expect(
+      (await transfers.importPackage(
+        package,
+        expectedLatestRevision: 0,
+      )).alreadyStored,
+      isTrue,
+    );
+    expect(await repo.scenarios.listScenarioRevisions(package.scenario.id), [
+      4,
+      9,
+    ]);
+    final copied = await transfers.importPackage(
+      package,
+      expectedLatestRevision: 0,
+      copyToScenarioId: 'custom:copy',
+    );
+    expect(copied.definition.revision, 1);
+    expect(copied.definition.actors.first.id, package.scenario.actors.first.id);
+    expect(
+      canonicalJson(copied.definition.source),
+      canonicalJson(package.scenario.source),
+    );
+    expect(await repo.list(), isEmpty);
+  });
+
+  test('artwork identities are scoped per scenario and historical bytes cannot be overwritten', () async {
+    final first = ScenarioPackage(
+      scenario: _scenario(artwork: true),
+      assets: [_asset()],
+    );
+    final other = ScenarioPackage(
+      scenario: _scenario(id: 'custom:other', artwork: true),
+      assets: [_asset(alternate: true)],
+    );
+    await transfers.importPackage(first, expectedLatestRevision: 0);
+    await transfers.importPackage(other, expectedLatestRevision: 0);
+    final replacement = ScenarioPackage(
+      scenario: _scenario(revision: 2, artwork: true),
+      assets: [_asset(alternate: true)],
+    );
+    await expectLater(
+      transfers.importPackage(replacement, expectedLatestRevision: 1),
+      throwsStateError,
+    );
+    await reopen();
+    final firstOut = transfers.preview(
+      await transfers.export(first.scenario.id, revision: 1),
+    );
+    final otherOut = transfers.preview(
+      await transfers.export(other.scenario.id, revision: 1),
+    );
+    expect(
+      firstOut.assets.single.bytes,
+      orderedEquals(first.assets.single.bytes),
+    );
+    expect(
+      otherOut.assets.single.bytes,
+      orderedEquals(other.assets.single.bytes),
+    );
+    final copy = await transfers.importPackage(
+      first,
+      expectedLatestRevision: 0,
+      copyToScenarioId: 'custom:art-copy',
+    );
+    expect(
+      (await repo.scenarios.assetsForScenario(
+        copy.definition.id,
+        1,
+      )).single.bytes,
+      orderedEquals(first.assets.single.bytes),
+    );
+  });
+
+  test('draft attachment previews and publication both reject missing or unused artwork', () async {
+    var draft = await creator.create(
+      draftId: 'draft',
+      scenarioId: 'art-draft',
+      title: 'Artwork',
+    );
+    draft = await creator.save(
+      draft.withSourceField('cover_art', 'scenario-asset:cover'),
+      expectedVersion: 1,
+    );
+    expect((await creator.validate('draft')).isValid, isFalse);
+    await expectLater(
+      creator.publish('draft', expectedVersion: draft.version),
+      throwsFormatException,
+    );
+    draft = await creator.save(
+      draft,
+      expectedVersion: draft.version,
+      assets: [
+        _asset(),
+        _asset(id: 'unused'),
+      ],
+    );
+    expect((await creator.validate('draft')).isValid, isFalse);
+    await expectLater(
+      creator.publish('draft', expectedVersion: draft.version),
+      throwsFormatException,
+    );
+    draft = await creator.save(
+      draft,
+      expectedVersion: draft.version,
+      assets: [_asset()],
+    );
+    draft = await creator.save(
+      draft.update(title: 'Renamed'),
+      expectedVersion: draft.version,
+    );
+    expect(await repo.scenarios.assetsForDraft('draft'), hasLength(1));
+    expect((await creator.validate('draft')).isValid, isTrue);
+    await creator.publish('draft', expectedVersion: draft.version);
+    await repo.scenarios.deleteDraft('draft', expectedVersion: draft.version);
+    final db = await factory.openDatabase(databasePath);
+    expect((await db.query('scenario_assets')).single['asset_id'], 'cover');
+    expect(
+      await repo.scenarios.assetsForScenario(draft.scenarioId, 1),
+      hasLength(1),
+    );
+    var unused = await creator.create(
+      draftId: 'discard',
+      scenarioId: 'discarded',
+      title: 'Discard',
+    );
+    unused = await creator.save(
+      unused,
+      expectedVersion: 1,
+      assets: [_asset(id: 'temporary')],
+    );
+    await repo.scenarios.deleteDraft(
+      'discard',
+      expectedVersion: unused.version,
+    );
+    expect(await db.query('scenario_assets'), hasLength(1));
+  });
+
+  test('built-in namespaces stay frozen while copies preserve original source and entity IDs', () async {
+    await repo.scenarios.installBuiltIns();
+    final original = LegacyScenarioCatalog().load().first;
+    await expectLater(
+      creator.edit(draftId: 'bad', scenarioId: original.id),
+      throwsFormatException,
+    );
+    final altered = ScenarioDefinition.fromJson({
+      ...original.toJson(),
+      'title': 'Modified built-in',
+    });
+    await expectLater(
+      repo.scenarios.publishScenario(
+        definition: altered,
+        expectedLatestRevision: 1,
+      ),
+      throwsStateError,
+    );
+    final invented = _scenario(id: 'legacy:invented');
+    await expectLater(
+      repo.scenarios.publishScenario(
+        definition: invented,
+        expectedLatestRevision: 0,
+      ),
+      throwsStateError,
+    );
+    await expectLater(
+      repo.scenarios.publishScenario(
+        definition: _scenario(),
+        expectedLatestRevision: 0,
+        origin: ScenarioOrigin.builtIn,
+      ),
+      throwsStateError,
+    );
+    var draft = await creator.copy(
+      draftId: 'copy',
+      scenarioId: original.id,
+      newScenarioId: 'custom:legacy-copy',
+    );
+    draft = await creator.save(
+      draft
+          .update(title: 'My adaptation')
+          .renameActor(original.actors.first.id, 'New display name'),
+      expectedVersion: draft.version,
+    );
+    final published = (await creator.publish(
+      'copy',
+      expectedVersion: draft.version,
+    )).definition;
+    expect(published.actors.first.id, original.actors.first.id);
+    expect(published.actors.first.name, 'New display name');
+    expect(canonicalJson(published.source), canonicalJson(original.source));
+    expect(
+      canonicalJson((await repo.scenarios.getScenario(original.id)).toJson()),
+      canonicalJson(original.toJson()),
+    );
+  });
+
+  test('exports contain scenario authoring but no adventure state, narration or provider profile', () async {
+    final scenario = _scenario(experience: false);
+    await repo.scenarios.publishScenario(
+      definition: scenario,
+      expectedLatestRevision: 0,
+    );
+    await adventure('PRIVATE_ADVENTURE_ID', scenario);
+    await repo.commit(
+      TurnCommit(
+        timelineId: 'PRIVATE_ADVENTURE_ID',
+        requestId: 'PRIVATE_REQUEST_ID',
+        expectedRevision: 0,
+        action: 'PRIVATE_PLAYER_ACTION',
+        narration: 'PRIVATE_PLAY_NARRATION',
+        events: [WorldEvent.setFact('PRIVATE_PLAY_FACT', 'PRIVATE_PLAY_VALUE')],
+      ),
+    );
+    await repo.stage(
+      TurnIntent(
+        requestId: 'PENDING_PRIVATE_REQUEST',
+        sourceId: 'PRIVATE_ADVENTURE_ID',
+        expectedHead: 1,
+        action: PlayerAction.continueStory(),
+        profile: AiProfile(
+          id: 'PRIVATE_PROVIDER_PROFILE',
+          provider: AiProvider.openRouter,
+          model: 'PRIVATE_MODEL',
+          freeOnly: false,
+          supportsJson: true,
+        ),
+      ),
+    );
+    final encoded = await transfers.export(scenario.id, revision: 1);
+    for (final marker in [
+      'PRIVATE_ADVENTURE_ID',
+      'PRIVATE_REQUEST_ID',
+      'PRIVATE_PLAYER_ACTION',
+      'PRIVATE_PLAY_NARRATION',
+      'PRIVATE_PLAY_FACT',
+      'PRIVATE_PLAY_VALUE',
+      'PRIVATE_PROVIDER_PROFILE',
+      'PRIVATE_MODEL',
+      'PENDING_PRIVATE_REQUEST',
+    ]) {
+      expect(encoded.contains(marker), isFalse);
+    }
+    expect(encoded, contains('AUTHORED_NPC_SECRET'));
+    final package = transfers.preview(encoded);
+    expect(
+      canonicalJson(package.scenario.toJson()),
+      canonicalJson(scenario.toJson()),
+    );
+    expect((await repo.history('PRIVATE_ADVENTURE_ID')), hasLength(1));
+    expect(await repo.pending(), hasLength(1));
+  });
+
+  test(
+    'mature imports retain individual ages and still require adventure opt-in',
+    () async {
+      final package = ScenarioPackage(
+        scenario: _scenario(rating: AudienceRating.mature),
+      );
+      await transfers.importPackage(package, expectedLatestRevision: 0);
+      final imported = await repo.scenarios.getScenario(package.scenario.id);
+      expect(scenarioCharacters(imported).single.ageYears, 17);
+      expect(
+        (await repo.scenarios.listScenarios()).single.requiresAdultOptIn,
+        isTrue,
+      );
+      await expectLater(
+        adventure('no-opt-in', imported),
+        throwsFormatException,
+      );
+      await adventure('opted-in', imported, adultOptIn: true);
+      expect(
+        (await repo.scenarioFor('opted-in')).rating,
+        AudienceRating.mature,
+      );
+      expect(
+        scenarioCharacters(await repo.scenarioFor('opted-in')).single.ageYears,
+        17,
+      );
+    },
+  );
+
+  test('schema two upgrades preserve definitions, committed history and pending requests', () async {
+    final original = _scenario(experience: false);
+    await adventure('old', original);
+    await adventure(
+      'newer',
+      _scenario(revision: 2, experience: false, title: 'Stored revision two'),
+    );
+    await repo.commit(
+      TurnCommit(
+        timelineId: 'old',
+        requestId: 'old-turn',
+        expectedRevision: 0,
+        action: 'Wait',
+        narration: 'Existing narration.',
+        events: [WorldEvent.advanceTime(7)],
+      ),
+    );
+    await repo.stage(
+      TurnIntent(
+        requestId: 'old-pending',
+        sourceId: 'old',
+        expectedHead: 1,
+        action: PlayerAction.continueStory(),
+        profile: AiProfile(
+          id: 'local-profile',
+          provider: AiProvider.openRouter,
+          model: 'openrouter/free',
+          freeOnly: true,
+          supportsJson: true,
+        ),
+      ),
+    );
+    final before = canonicalJson((await repo.head('old')).state.toJson());
+    final db = await factory.openDatabase(databasePath);
+    for (final table in [
+      'scenario_draft_assets',
+      'scenario_revision_assets',
+      'scenario_drafts',
+      'scenario_assets',
+      'scenario_catalog',
+    ]) {
+      await db.execute('DROP TABLE $table');
+    }
+    await db.execute('PRAGMA user_version = 2');
+    await reopen();
+    expect(canonicalJson((await repo.head('old')).state.toJson()), before);
+    expect(canonicalJson((await repo.loadAt('old', 1)).toJson()), before);
+    expect((await repo.history('old')).single.narration, 'Existing narration.');
+    expect((await repo.lookup('old-pending'))?.status, TurnStatus.pending);
+    expect((await repo.scenarioFor('old')).revision, 1);
+    expect((await repo.scenarios.getScenario(original.id)).revision, 2);
+    expect(await repo.scenarios.listScenarioRevisions(original.id), [1, 2]);
+    expect(await repo.scenarios.listDrafts(), isEmpty);
+    final reopened = await factory.openDatabase(databasePath);
+    expect(
+      (await reopened.rawQuery('PRAGMA user_version')).single.values.single,
+      3,
+    );
+    expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+}

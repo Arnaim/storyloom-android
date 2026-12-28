@@ -15,15 +15,18 @@ import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
+import 'sqlite_scenario_catalog.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
 /// All writes use one transaction and a compare-and-set head revision.
 final class SqliteTimelineRepository implements TimelineRepository, TurnJournal {
-  SqliteTimelineRepository._(this._db);
+  SqliteTimelineRepository._(Database db)
+      : _db = db, scenarios = SqliteScenarioCatalog(db);
 
   static const databaseName = 'storyloom_v2.db';
-  static const databaseVersion = 2;
+  static const databaseVersion = 3;
   final Database _db;
+  final SqliteScenarioCatalog scenarios;
 
   static Future<SqliteTimelineRepository> open({
     DatabaseFactory? factory,
@@ -81,13 +84,14 @@ CREATE TABLE turns (
           await db.execute('CREATE INDEX timelines_adventure ON timelines(adventure_id)');
           await db.execute('CREATE INDEX timelines_parent ON timelines(parent_id)');
           await _createJournal(db);
+          await SqliteScenarioCatalog.createSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion == 1 && newVersion == 2) {
-            await _createJournal(db);
-          } else {
+          if (oldVersion < 1 || oldVersion >= newVersion || newVersion != 3) {
             throw StateError('No migration from $oldVersion to $newVersion');
           }
+          if (oldVersion < 2) await _createJournal(db);
+          if (oldVersion < 3) await SqliteScenarioCatalog.createSchema(db);
         },
         onDowngrade: (db, oldVersion, newVersion) async {
           throw StateError('Database downgrade is not supported');
@@ -150,6 +154,7 @@ CREATE TABLE turn_requests (
       } else if (existing.single['definition_json'] != definition) {
         throw StateError('Scenario revision already exists with different content');
       }
+      await scenarios.registerTimelineScenario(tx, scenario);
       await _insertTimeline(tx, id: timelineId, adventureId: timelineId,
         parentId: null, revision: 0, state: state);
       return _head(await _row(tx, timelineId));
