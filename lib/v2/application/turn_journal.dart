@@ -1,5 +1,6 @@
 import '../domain/json_value.dart';
 import '../domain/player_action.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_state.dart';
 import 'ai_gateway.dart';
 import 'timeline_repository.dart';
@@ -21,7 +22,9 @@ final class TurnIntent {
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
-  }) : requestId = requireText(requestId, 'request ID'),
+    int simulationRulesVersion = legacySimulationRulesVersion,
+  }) : simulationRulesVersion = requireSimulationRulesVersion(simulationRulesVersion),
+       requestId = requireText(requestId, 'request ID'),
        sourceId = requireText(sourceId, 'source timeline ID'),
        expectedHead = requireInt(expectedHead, 'expected head'),
        branchId = branchId == null ? null : requireText(branchId, 'branch ID') {
@@ -50,6 +53,7 @@ final class TurnIntent {
   final int inputTokenBudget;
   final int maxOutputTokens;
   final double temperature;
+  final int simulationRulesVersion;
   String get targetId => branchId ?? sourceId;
   int get baseRevision => branchRevision ?? expectedHead;
 
@@ -59,6 +63,8 @@ final class TurnIntent {
     'profile': profile.toJson(), 'branchId': branchId, 'branchRevision': branchRevision,
     'extractObservations': extractObservations, 'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens, 'temperature': temperature,
+    if (simulationRulesVersion != legacySimulationRulesVersion)
+      'simulationRulesVersion': simulationRulesVersion,
   };
 
   factory TurnIntent.fromJson(Object? value) {
@@ -76,6 +82,8 @@ final class TurnIntent {
       inputTokenBudget: requireInt(json['inputTokenBudget'], 'input budget', min: 1),
       maxOutputTokens: requireInt(json['maxOutputTokens'], 'output budget', min: 1),
       temperature: (json['temperature'] as num).toDouble(),
+      simulationRulesVersion: requireSimulationRulesVersion(
+        json['simulationRulesVersion'] ?? legacySimulationRulesVersion),
     );
   }
 }

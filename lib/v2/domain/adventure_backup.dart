@@ -2,6 +2,7 @@ import 'adventure_backup_validation.dart';
 import 'json_value.dart';
 import 'player_action.dart';
 import 'scenario_package.dart';
+import 'simulation_models.dart';
 import 'world_event.dart';
 import 'world_state.dart';
 
@@ -91,7 +92,7 @@ final class AdventureBackup {
       }
       for (final turn in local) {
         final object = backupObject(turn, AdventureBackupTurn.requiredFields,
-          optional: const {'playerAction'});
+          optional: AdventureBackupTurn.optionalFields);
         final count = requireList(object['events'], 'backup events').length;
         events += count;
         if (count > AdventureBackupLimits.maxEventsPerTurn ||
@@ -177,13 +178,16 @@ final class AdventureBackupTurn {
     required String narration,
     required Iterable<WorldEvent> events,
     this.playerAction,
-  }) : timelineId = backupId(timelineId),
+    int simulationRulesVersion = legacySimulationRulesVersion,
+  }) : simulationRulesVersion = requireSimulationRulesVersion(simulationRulesVersion),
+       timelineId = backupId(timelineId),
        requestId = backupId(requestId),
        expectedRevision = backupRevision(expectedRevision),
        action = requireText(action, 'backup action'),
        narration = requireText(narration, 'backup narration'),
        events = List.unmodifiable(backupBoundedList(events, AdventureBackupLimits.maxEventsPerTurn)) {
     if (action.length > 64 * 1024 || narration.length > 256 * 1024 ||
+        (simulationRulesVersion != legacySimulationRulesVersion && playerAction == null) ||
         (playerAction != null && playerAction!.text != action)) {
       throw const FormatException('Invalid adventure turn text.');
     }
@@ -193,10 +197,12 @@ final class AdventureBackupTurn {
     'schema', 'timelineId', 'requestId', 'expectedRevision',
     'action', 'narration', 'events',
   };
+  static const optionalFields = {'playerAction', 'simulationRulesVersion'};
   final String timelineId, requestId, action, narration;
   final int expectedRevision;
   final List<WorldEvent> events;
   final PlayerAction? playerAction;
+  final int simulationRulesVersion;
 
   Map<String, Object?> toJson() => {
     'schema': 1,
@@ -207,10 +213,12 @@ final class AdventureBackupTurn {
     'narration': narration,
     'events': events.map((event) => event.toJson()).toList(),
     if (playerAction != null) 'playerAction': playerAction!.toJson(),
+    if (simulationRulesVersion != legacySimulationRulesVersion)
+      'simulationRulesVersion': simulationRulesVersion,
   };
 
   factory AdventureBackupTurn.fromJson(Object? raw) {
-    final data = backupObject(raw, requiredFields, optional: const {'playerAction'});
+    final data = backupObject(raw, requiredFields, optional: optionalFields);
     if (data['schema'] is! int || data['schema'] != 1) {
       throw const FormatException('Unsupported historical turn schema.');
     }
@@ -222,6 +230,8 @@ final class AdventureBackupTurn {
       narration: requireText(data['narration'], 'backup narration'),
       events: requireList(data['events'], 'backup events').map(WorldEvent.fromJson),
       playerAction: data['playerAction'] == null ? null : PlayerAction.fromJson(data['playerAction']),
+      simulationRulesVersion: requireSimulationRulesVersion(
+        data['simulationRulesVersion'] ?? legacySimulationRulesVersion),
     );
   }
 }

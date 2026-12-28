@@ -4,6 +4,19 @@ import 'scenario_definition.dart';
 
 const _maxWorldMinute = 0x7fffffff;
 
+/// Persisted turn policy, separate from database and scenario versions.
+/// The absent wire field always means the original scheduler rules.
+const legacySimulationRulesVersion = 1;
+const currentSimulationRulesVersion = 2;
+
+int requireSimulationRulesVersion(Object? raw) {
+  if (raw is! int ||
+      (raw != legacySimulationRulesVersion && raw != currentSimulationRulesVersion)) {
+    throw const FormatException('Unsupported simulation rules version');
+  }
+  return raw;
+}
+
 String _text(Object? value, String field, [int limit = 128]) {
   final text = requireText(value, field);
   if (text.length > limit) throw FormatException('$field is too long');

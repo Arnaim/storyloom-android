@@ -102,7 +102,8 @@ final class TurnOrchestrator {
       final local = LocalTurnPlanner(characters: characters,
         relationships: relationships, simulation: simulation, director: director, rpg: rpg)
           .plan(scenario: scenario, before: before, action: intent.action,
-            revision: intent.baseRevision + 1, requestId: intent.requestId);
+            revision: intent.baseRevision + 1, requestId: intent.requestId,
+            simulationRulesVersion: intent.simulationRulesVersion);
       final events = local.events.toList();
       final planned = local.state;
       final choice = intent.action.arcChoice;
@@ -149,6 +150,7 @@ final class TurnOrchestrator {
         timelineId: intent.targetId, requestId: intent.requestId,
         expectedRevision: intent.baseRevision, action: intent.action.text,
         playerAction: intent.action, narration: narration.text, events: events,
+        simulationRulesVersion: intent.simulationRulesVersion,
       );
       final committed = await journal.finalize(entry, turn, checkCancellation: token.check);
       // A committed transaction wins over a cancellation arriving afterward.
@@ -247,6 +249,7 @@ final class TurnOrchestrator {
       expectedHead: expectedHead, branchId: branchId,
       branchRevision: replaceRevision - 1, action: action, profile: profile,
       extractObservations: extractObservations, inputTokenBudget: inputTokenBudget,
-      maxOutputTokens: maxOutputTokens, temperature: temperature);
+      maxOutputTokens: maxOutputTokens, temperature: temperature,
+      simulationRulesVersion: previous.simulationRulesVersion);
   }
 }

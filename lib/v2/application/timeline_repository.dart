@@ -1,6 +1,7 @@
 import '../domain/json_value.dart';
 import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_event.dart';
 import '../domain/world_state.dart';
 
@@ -61,13 +62,18 @@ final class TurnCommit {
     required String narration,
     required Iterable<WorldEvent> events,
     this.playerAction,
-  }) : timelineId = requireText(timelineId, 'timeline ID'),
+    int simulationRulesVersion = legacySimulationRulesVersion,
+  }) : simulationRulesVersion = requireSimulationRulesVersion(simulationRulesVersion),
+       timelineId = requireText(timelineId, 'timeline ID'),
        requestId = requireText(requestId, 'request ID'),
        expectedRevision = requireInt(expectedRevision, 'expected revision'),
        action = requireText(action, 'action'),
        narration = requireText(narration, 'narration'),
        events = List.unmodifiable(events) {
     final typedAction = playerAction;
+    if (simulationRulesVersion != legacySimulationRulesVersion && typedAction == null) {
+      throw const FormatException('Versioned planning requires a typed action');
+    }
     if (typedAction != null && typedAction.text != this.action) {
       throw const FormatException('Action metadata differs from action text');
     }
@@ -81,12 +87,15 @@ final class TurnCommit {
   final String narration;
   final List<WorldEvent> events;
   final PlayerAction? playerAction;
+  final int simulationRulesVersion;
 
   Map<String, Object?> toJson() => {
     'schema': schemaVersion, 'timelineId': timelineId, 'requestId': requestId,
     'expectedRevision': expectedRevision, 'action': action, 'narration': narration,
     'events': events.map((event) => event.toJson()).toList(),
     if (playerAction != null) 'playerAction': playerAction!.toJson(),
+    if (simulationRulesVersion != legacySimulationRulesVersion)
+      'simulationRulesVersion': simulationRulesVersion,
   };
 
   factory TurnCommit.fromJson(Object? value) {
@@ -102,6 +111,8 @@ final class TurnCommit {
       narration: requireText(json['narration'], 'narration'),
       events: requireList(json['events'], 'events').map(WorldEvent.fromJson),
       playerAction: json['playerAction'] == null ? null : PlayerAction.fromJson(json['playerAction']),
+      simulationRulesVersion: requireSimulationRulesVersion(
+        json['simulationRulesVersion'] ?? legacySimulationRulesVersion),
     );
   }
 }

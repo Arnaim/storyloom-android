@@ -12,6 +12,7 @@ import '../domain/player_action.dart';
 import '../domain/rpg_engine.dart';
 import '../domain/rpg_models.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
 import 'material_compat.dart';
@@ -640,6 +641,7 @@ final class ReaderController extends ChangeNotifier {
         expectedHead: _head!.revision,
         action: action,
         profile: settings.profile!,
+        simulationRulesVersion: currentSimulationRulesVersion,
         extractObservations: settings.extractObservations,
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,

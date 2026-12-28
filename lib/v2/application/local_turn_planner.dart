@@ -4,6 +4,7 @@ import '../domain/player_action.dart';
 import '../domain/rpg_engine.dart';
 import '../domain/rpg_models.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_event.dart';
 import '../domain/world_simulation.dart';
 import '../domain/world_state.dart';
@@ -42,7 +43,9 @@ final class LocalTurnPlanner {
     required PlayerAction action,
     required int revision,
     required String requestId,
+    int simulationRulesVersion = legacySimulationRulesVersion,
   }) {
+    requireSimulationRulesVersion(simulationRulesVersion);
     if (revision < 1) throw const FormatException('Invalid local turn revision');
     if (before.scenarioId != scenario.id || before.scenarioRevision != scenario.revision ||
         before.rpgEnabled != scenario.rpgEnabled || before.rating != scenario.rating) {
@@ -85,7 +88,8 @@ final class LocalTurnPlanner {
       apply(relationships.planCommand(scenario, current, action: action,
         revision: revision, requestId: requestId));
       apply(simulation.plan(scenario: scenario, before: before, planned: current,
-        action: action, revision: revision, requestId: requestId));
+        action: action, revision: revision, requestId: requestId,
+        simulationRulesVersion: simulationRulesVersion));
     } else {
       policy.validateAction(current, action);
     }

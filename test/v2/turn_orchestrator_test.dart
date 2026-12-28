@@ -18,6 +18,7 @@ import 'package:storyloom/v2/domain/json_value.dart';
 import 'package:storyloom/v2/domain/narrative_models.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/simulation_models.dart';
 import 'package:storyloom/v2/domain/social_models.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
 import 'package:storyloom/v2/domain/world_records.dart';
@@ -109,6 +110,47 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('versioned plans preserve old intents and round trip through journal and backups', () async {
+    final legacy = intent('legacy-open', 0, action: PlayerAction.opening());
+    expect(legacy.toJson().containsKey('simulationRulesVersion'), isFalse);
+    expect(TurnIntent.fromJson(legacy.toJson()).simulationRulesVersion,
+      legacySimulationRulesVersion);
+    gateway.scripts.add(_reply('An ordinary opening.'));
+    final first = await engine.submit(legacy);
+    expect(first.turn.toJson().containsKey('simulationRulesVersion'), isFalse);
+    final modern = TurnIntent(requestId: 'modern-wait', sourceId: 'root',
+      expectedHead: 1, action: PlayerAction.wait(15), profile: profile,
+      simulationRulesVersion: currentSimulationRulesVersion);
+    expect(TurnIntent.fromJson(modern.toJson()).simulationRulesVersion,
+      currentSimulationRulesVersion);
+    expect(() => TurnIntent.fromJson({...modern.toJson(), 'simulationRulesVersion': 999}),
+      throwsFormatException);
+    gateway.scripts.add(_reply('The hall grows quiet.'));
+    final second = await engine.submit(modern);
+    expect(second.turn.simulationRulesVersion, currentSimulationRulesVersion);
+    expect(TurnCommit.fromJson(second.turn.toJson()).simulationRulesVersion,
+      currentSimulationRulesVersion);
+    expect((await repo.lookup(modern.requestId))!.intent.simulationRulesVersion,
+      currentSimulationRulesVersion);
+    final saved = canonicalJson(second.state.toJson());
+    await reopen();
+    final history = await repo.history('root');
+    expect(history.map((turn) => turn.simulationRulesVersion),
+      [legacySimulationRulesVersion, currentSimulationRulesVersion]);
+    expect(canonicalJson((await repo.head('root')).state.toJson()), saved);
+    final exported = await repo.backups.exportAdventure('root');
+    expect(exported.timelines.single.turns.map((turn) => turn.simulationRulesVersion),
+      [legacySimulationRulesVersion, currentSimulationRulesVersion]);
+    final restored = await repo.backups.restore(exported, newAdventureId: 'version-copy');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()), saved);
+    expect((await repo.history(restored.selectedTimelineId)).last.simulationRulesVersion,
+      currentSimulationRulesVersion);
+    final rewrite = await engine.regeneration(requestId: 'version-rewrite', sourceId: 'root',
+      expectedHead: 2, replaceRevision: 1, branchId: 'version-branch', profile: profile);
+    expect(rewrite.simulationRulesVersion, legacySimulationRulesVersion);
+    expect(gateway.calls, isEmpty);
   });
 
   test('opening, speech, action, explicit wait and move commit local chronology', () async {

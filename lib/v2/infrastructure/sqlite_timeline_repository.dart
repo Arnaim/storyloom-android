@@ -540,7 +540,8 @@ CREATE TABLE turn_requests (
       return;
     }
     final expected = const LocalTurnPlanner().plan(scenario: scenario,
-      before: previous, action: action, revision: revision, requestId: turn.requestId);
+      before: previous, action: action, revision: revision, requestId: turn.requestId,
+      simulationRulesVersion: turn.simulationRulesVersion);
     final count = expected.events.length;
     if (turn.events.length < count ||
         canonicalJson(expected.events.map((event) => event.toJson()).toList()) !=
@@ -760,6 +761,7 @@ CREATE TABLE turn_requests (
     if (turn.timelineId != intent.targetId || turn.requestId != intent.requestId ||
         turn.expectedRevision != intent.baseRevision ||
         turn.action != intent.action.text ||
+        turn.simulationRulesVersion != intent.simulationRulesVersion ||
         canonicalJson(turn.playerAction?.toJson()) != canonicalJson(intent.action.toJson())) {
       throw RequestConflict(intent.requestId);
     }

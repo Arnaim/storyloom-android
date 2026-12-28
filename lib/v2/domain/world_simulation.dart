@@ -31,7 +31,10 @@ final class WorldSimulation {
     required PlayerAction action,
     required int revision,
     required String requestId,
+    int simulationRulesVersion = legacySimulationRulesVersion,
   }) {
+    final version = requireSimulationRulesVersion(simulationRulesVersion);
+    final fairEncounters = version >= 2;
     requireText(requestId, 'simulation request');
     if (requestId.length > 128 ||
         revision < 1 ||
@@ -398,7 +401,19 @@ final class WorldSimulation {
                   record.claim.length <= 600,
             )
             .toList()
-          ..sort((a, b) => a.id.compareTo(b.id));
+          ..sort((a, b) {
+            if (fairEncounters) {
+              // Prefer witnessed public developments over generic lore.
+              // Only actual held, shareable claims enter this list.
+              int priority(KnowledgeRecord record) {
+                if (!record.id.startsWith('world:')) return 2;
+                return record.source == evidence ? 0 : 1;
+              }
+              final order = priority(a).compareTo(priority(b));
+              if (order != 0) return order;
+            }
+            return a.id.compareTo(b.id);
+          });
     final heldRoots = <String, Set<String>>{};
     final heldClaims = <String, Set<String>>{};
     for (final record in sourceSnapshot.values) {
@@ -440,12 +455,18 @@ final class WorldSimulation {
     final startEncounter = nextEncounter;
     var encounters = 0;
     var considered = 0;
+    final engaged = <String>{};
     final policies = SocialPolicyResolver(scenario);
     while (considered < pairs.length && encounters < limits.encounters) {
       final index = (startEncounter + considered) % pairs.length;
       final (a, b) = pairs[index];
       considered++;
       nextEncounter = (index + 1) % pairs.length;
+      // New turns spread limited encounters across distinct participants.
+      // Legacy planning retains its exact original pair-selection behavior.
+      if (fairEncounters && (engaged.contains(a) || engaged.contains(b))) {
+        continue;
+      }
       final forward = current.relationships[canonicalJson([a, b])]?.social;
       final reverse = current.relationships[canonicalJson([b, a])]?.social;
       if (forward?.lastRevision == revision ||
@@ -521,7 +542,15 @@ final class WorldSimulation {
           heldClaims.putIfAbsent('player', () => <String>{}).add(source.claim);
         }
       }
+      if (fairEncounters) engaged.addAll([a, b]);
       encounters++;
+    }
+    // Greedy disjoint pairing can examine the whole ring without reaching
+    // the encounter cap. Rotate the next starting pair even in that case,
+    // rather than repeatedly matching the same neighbors.
+    if (fairEncounters && pairs.isNotEmpty && considered == pairs.length &&
+        encounters > 0) {
+      nextEncounter = (startEncounter + 1) % pairs.length;
     }
     emit(
       WorldEvent.setSimulation(

@@ -100,6 +100,7 @@ WorldState _initial(
   required int revision,
   PlayerAction? action,
   List<WorldEvent> preparation = const [],
+  int simulationRulesVersion = legacySimulationRulesVersion,
 }) {
   final prefix = [
     if (minutes > 0) WorldEvent.advanceTime(minutes),
@@ -117,6 +118,7 @@ WorldState _initial(
             : PlayerAction.continueStory()),
     revision: revision,
     requestId: 'request-$revision',
+    simulationRulesVersion: simulationRulesVersion,
   );
   return (state: reduceWorld(planned, simulation), events: simulation);
 }
@@ -659,6 +661,58 @@ void main() {
       );
     },
   );
+
+  test('version two spreads encounters across distinct NPCs and rotates partners', () {
+    final scenario = _fixture(actors: 6);
+    final initial = _initial(scenario);
+    final before = canonicalJson(initial.toJson());
+    final legacy = _turn(scenario, initial, minutes: 15, revision: 2);
+    final current = _turn(scenario, initial, minutes: 15, revision: 2,
+      simulationRulesVersion: currentSimulationRulesVersion);
+    List<WorldEvent> encounters(List<WorldEvent> events) => events
+        .where((event) => event.kind == WorldEventKind.socialInteraction).toList();
+    final first = encounters(current.events);
+    expect(first, hasLength(6));
+    expect(first.map((event) => event.data['from']).toSet(), hasLength(6));
+    expect(encounters(legacy.events), hasLength(8));
+    expect(encounters(legacy.events).map((event) => event.data['from']).toSet().length,
+      lessThan(8));
+    final next = _turn(scenario, current.state, minutes: 15, revision: 3,
+      simulationRulesVersion: currentSimulationRulesVersion);
+    final nextPairs = encounters(next.events)
+        .map((event) => canonicalJson([event.data['from'], event.data['to']])).toSet();
+    final firstPairs = first.map((event) =>
+      canonicalJson([event.data['from'], event.data['to']])).toSet();
+    expect(nextPairs.difference(firstPairs), isNotEmpty);
+    final replay = _turn(scenario, initial, minutes: 15, revision: 2,
+      simulationRulesVersion: currentSimulationRulesVersion);
+    expect(canonicalJson(replay.events.map((e) => e.toJson()).toList()),
+      canonicalJson(current.events.map((e) => e.toJson()).toList()));
+    expect(canonicalJson(initial.toJson()), before);
+  });
+
+  test('version two prioritizes current public news over old lore without remote leakage', () {
+    final scenario = _fixture(actors: 2, beliefs: true);
+    final initial = _initial(scenario, playerLocation: 'garden');
+    final news = WorldEvent.recordKnowledge(KnowledgeRecord(
+      id: 'world:request-2:notice:bridge:witness:0',
+      holderId: _actor(0), claim: 'The bridge has reopened.',
+      source: 'turn:request-2', confidence: 100, origin: KnowledgeOrigin.witnessed,
+    ));
+    final legacy = _turn(scenario, initial, minutes: 15, revision: 2,
+      preparation: [news]);
+    final current = _turn(scenario, initial, minutes: 15, revision: 2,
+      preparation: [news], simulationRulesVersion: currentSimulationRulesVersion);
+    final oldReport = legacy.state.knowledge.values.singleWhere((k) =>
+      k.holderId == _actor(1) && k.origin == KnowledgeOrigin.reported);
+    final newReport = current.state.knowledge.values.singleWhere((k) =>
+      k.holderId == _actor(1) && k.origin == KnowledgeOrigin.reported);
+    expect(oldReport.claim, 'The north bridge is closed.');
+    expect(newReport.claim, 'The bridge has reopened.');
+    expect(newReport.sourceKnowledgeId, 'world:request-2:notice:bridge:witness:0');
+    expect(current.state.knowledge.values.where((k) => k.holderId == 'player'), isEmpty);
+    expect(current.state.knowledge.values.where((k) => k.isSecret), hasLength(1));
+  });
 
   test('rumors use only pre-encounter sources and never transmit secrets or private remote changes', () {
     final scenario = _fixture(beliefs: true);
