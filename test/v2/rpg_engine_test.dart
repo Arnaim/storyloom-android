@@ -1,11 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:storyloom/v2/application/character_engine.dart';
+import 'package:storyloom/v2/domain/character_profile.dart';
 import 'package:storyloom/v2/domain/json_value.dart';
 import 'package:storyloom/v2/domain/rpg_engine.dart';
 import 'package:storyloom/v2/domain/rpg_models.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
+import 'package:storyloom/v2/domain/world_records.dart';
 import 'package:storyloom/v2/domain/world_state.dart';
 
 const _engine = RpgEngine();
@@ -89,13 +92,14 @@ Map<String, Object?> _rules({
 ScenarioDefinition _scenario({
   bool enabled = true,
   Map<String, Object?>? rules,
+  List<ScenarioEntity> actors = const [],
 }) => ScenarioDefinition(
   id: 'rpg-fixture',
   revision: 1,
   title: 'RPG fixture',
   rating: AudienceRating.general,
   rpgEnabled: enabled,
-  actors: const [],
+  actors: actors,
   locations: [
     for (final id in ['hall', 'road'])
       ScenarioEntity(id: id, name: id, source: {}),
@@ -188,6 +192,80 @@ void main() {
       ],
     };
   }
+
+  ScenarioDefinition partyScenario({Map<String, Object?> companion = const {}}) =>
+    _scenario(actors: [
+      ScenarioEntity(id: 'guide', name: 'Ari', source: {
+        'character': {'initialLocationId': 'hall'},
+      }),
+    ], rules: {
+      ..._rules(check: {'combat': true, 'allowSupport': true, 'dc': 12}),
+      'companions': [
+        {'actorId': 'guide', 'requiresFacts': {'permit': 'yes'},
+          'skillBonuses': {'focus': 3}, ...companion},
+      ],
+    });
+
+  test('party agreements require willingness and local availability; one chosen assistant improves a combat check', () {
+    final scenario = partyScenario();
+    final base = _initial(scenario);
+    final before = reduceWorld(base, const CharacterEngine().bootstrap(scenario, base, 1));
+    final snapshot = canonicalJson(before.toJson());
+    final recruit = RpgCommand.recruit('guide');
+    expect(() => _engine.actionMinutes(scenario,
+      reduceWorld(before, [WorldEvent.setFact('permit', 'no')]), recruit),
+      throwsFormatException);
+    final joined = _command(scenario, before, recruit, 2).state;
+    expect(joined.rpg!.party, ['guide']);
+    expect(joined.randomState, before.randomState);
+    expect(joined.rpg!.resources, before.rpg!.resources);
+    final assisted = RpgCommand.check('gate', assistantId: 'guide');
+    expect(() => _engine.actionMinutes(scenario, before, assisted), throwsFormatException);
+    final preview = _engine.previewAction(scenario, joined, assisted);
+    expect(preview.details, contains('Combat encounter'));
+    expect(preview.details, contains('Support: Ari'));
+    expect(preview.details, contains('14/20 successful roll faces'));
+    final busy = reduceWorld(joined, [
+      WorldEvent.setCharacterActivity('guide', CharacterActivity.work, 3, 'test:work'),
+    ]);
+    expect(() => _engine.actionMinutes(scenario, busy, assisted), throwsFormatException);
+    final remote = reduceWorld(joined, [WorldEvent.moveActor('player', 'road')]);
+    expect(remote.actorLocations['guide'], 'hall');
+    expect(() => _engine.actionMinutes(scenario, remote, assisted), throwsFormatException);
+    final afraid = reduceWorld(joined, [
+      WorldEvent.setRelationship(RelationshipState(from: 'guide', to: 'player',
+        dimensions: {'trust': 50, 'fear': 50})),
+    ]);
+    expect(() => _engine.actionMinutes(scenario, afraid, assisted), throwsFormatException);
+    final outcome = _command(scenario, joined, assisted, 3).state;
+    expect(outcome.rpg!.lastOutcome!.assistantId, 'guide');
+    expect(outcome.rpg!.lastOutcome!.modifier, 5);
+    expect(outcome.rpg!.lastOutcome!.success, isTrue);
+    expect(outcome.rpg!.party, ['guide']);
+    expect(canonicalJson(_engine.narratorView(scenario, outcome)), contains('"combatEncounter":true'));
+    final dismissed = _command(scenario, outcome, RpgCommand.dismiss('guide'), 4).state;
+    expect(dismissed.rpg!.party, isEmpty);
+    expect(dismissed.actorLocations['guide'], 'hall');
+    expect(canonicalJson(before.toJson()), snapshot);
+    expect(canonicalJson(WorldState.fromJson(outcome.toJson()).toJson()), canonicalJson(outcome.toJson()));
+  });
+
+  test('companion authoring and command envelopes reject ungrounded support', () {
+    for (final invalid in [
+      {'actorId': 'player'}, {'actorId': 'missing'}, {'requiresFacts': {}},
+      {'skillBonuses': {'missing': 1}}, {'skillBonuses': {'focus': 4}},
+      {'minTrust': 101},
+    ]) {
+      expect(() => RpgDefinition.fromScenario(partyScenario(companion: invalid)),
+        throwsFormatException);
+    }
+    final assisted = RpgCommand.check('gate', assistantId: 'guide');
+    expect(RpgCommand.fromJson(assisted.toJson()).assistantId, 'guide');
+    expect(() => RpgCommand.fromJson({...assisted.toJson(), 'bonus': 20}), throwsFormatException);
+    expect(() => RpgCommand.fromJson({'kind': 'recruit', 'id': 'guide', 'assistantId': 'guide'}),
+      throwsFormatException);
+    expect(() => RpgCommand.check('gate', assistantId: 'player'), throwsFormatException);
+  });
 
   test('owned gear improves checks and earned levels unlock stronger equipment', () {
     final scenario = _scenario(rules: gearRules());

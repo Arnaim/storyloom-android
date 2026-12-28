@@ -65,14 +65,24 @@ Map<String, String> _facts(Object? raw) {
   });
 }
 
-enum RpgCommandKind { check, useItem, craft, equip, unequip }
+const rpgMaxParty = 3;
+
+enum RpgCommandKind { check, useItem, craft, equip, unequip, recruit, dismiss }
 
 /// A player chooses only an authored check, item, recipe or equipment action. Roll, result,
 /// quantities, rewards and resource deltas never come from the caller.
 final class RpgCommand {
-  RpgCommand._(this.kind, String id) : id = _id(id, 'RPG command ID');
+  RpgCommand._(this.kind, String id, {String? assistantId})
+      : id = _id(id, 'RPG command ID'),
+        assistantId = assistantId == null ? null : _id(assistantId, 'assistant ID') {
+    if (this.assistantId != null &&
+        (kind != RpgCommandKind.check || this.assistantId == 'player')) {
+      throw const FormatException('Invalid companion assistance');
+    }
+  }
 
-  factory RpgCommand.check(String id) => RpgCommand._(RpgCommandKind.check, id);
+  factory RpgCommand.check(String id, {String? assistantId}) =>
+      RpgCommand._(RpgCommandKind.check, id, assistantId: assistantId);
   factory RpgCommand.useItem(String id) =>
       RpgCommand._(RpgCommandKind.useItem, id);
 
@@ -83,29 +93,48 @@ final class RpgCommand {
   factory RpgCommand.unequip(String id) =>
       RpgCommand._(RpgCommandKind.unequip, id);
 
+  factory RpgCommand.recruit(String id) => RpgCommand._(RpgCommandKind.recruit, id);
+  factory RpgCommand.dismiss(String id) => RpgCommand._(RpgCommandKind.dismiss, id);
+
   final RpgCommandKind kind;
   final String id;
+  final String? assistantId;
+  bool get changesParty => kind == RpgCommandKind.recruit || kind == RpgCommandKind.dismiss;
+  bool get usesCompanion => changesParty || assistantId != null;
 
   String get text => switch (kind) {
-    RpgCommandKind.check => 'Attempt RPG check: $id.',
+    RpgCommandKind.check => assistantId == null
+        ? 'Attempt RPG check: $id.'
+        : 'Attempt RPG check: $id with support from $assistantId.',
     RpgCommandKind.useItem => 'Use item: $id.',
     RpgCommandKind.craft => 'Complete recipe: $id.',
     RpgCommandKind.equip => 'Equip item: $id.',
     RpgCommandKind.unequip => 'Unequip item: $id.',
+    RpgCommandKind.recruit => 'Confirm party agreement with $id.',
+    RpgCommandKind.dismiss => 'Remove $id from the party roster.',
   };
 
-  Map<String, Object?> toJson() => {'kind': kind.name, 'id': id};
+  Map<String, Object?> toJson() => {
+    'kind': kind.name, 'id': id, 'assistantId': ?assistantId,
+  };
 
   factory RpgCommand.fromJson(Object? raw) {
     final data = jsonObject(raw);
-    _fields(data, {'kind', 'id'});
+    _fields(data, {'kind', 'id', 'assistantId'});
     final id = _id(data['id'], 'RPG command ID');
+    if (data.containsKey('assistantId') &&
+        (data['kind'] != 'check' || data['assistantId'] == null)) {
+      throw const FormatException('Invalid assistant field');
+    }
     return switch (data['kind']) {
-      'check' => RpgCommand.check(id),
+      'check' => RpgCommand.check(id, assistantId: data['assistantId'] == null
+          ? null : _id(data['assistantId'], 'assistant ID')),
       'useItem' => RpgCommand.useItem(id),
       'craft' => RpgCommand.craft(id),
       'equip' => RpgCommand.equip(id),
       'unequip' => RpgCommand.unequip(id),
+      'recruit' => RpgCommand.recruit(id),
+      'dismiss' => RpgCommand.dismiss(id),
       _ => throw const FormatException('Invalid RPG command kind'),
     };
   }
@@ -272,6 +301,36 @@ final class RpgEffects {
   }
 }
 
+/// An author must establish willingness through explicit world facts.
+/// Joining is a standing cooperation agreement, never ownership or movement.
+final class RpgCompanion {
+  RpgCompanion._(this.actorId, this.name, this.requiresFacts, this.minTrust, this.skillBonuses);
+  final String actorId, name;
+  final Map<String, String> requiresFacts;
+  final int minTrust;
+  final Map<String, int> skillBonuses;
+
+  factory RpgCompanion.fromJson(Object? raw, ScenarioDefinition scenario) {
+    final data = jsonObject(raw);
+    _fields(data, {'actorId', 'requiresFacts', 'minTrust', 'skillBonuses'});
+    final actorId = _id(data['actorId'], 'companion actor');
+    final actor = scenario.actors.where((actor) => actor.id == actorId).firstOrNull;
+    final facts = _facts(data['requiresFacts']);
+    final bonuses = _values(data['skillBonuses'], 'companion skill bonus',
+      limit: 8, min: 1, max: 3);
+    if (actorId == 'player' || actor == null || facts.isEmpty || bonuses.isEmpty) {
+      throw const FormatException('Companion requires an authored NPC, willingness and skills');
+    }
+    return RpgCompanion._(actorId, _text(actor.name, 'companion name', 120), facts,
+      _number(data['minTrust'] ?? 25, 'companion trust', max: 100), bonuses);
+  }
+}
+
+bool _flag(Object? raw, String field) {
+  if (raw is! bool) throw FormatException('Invalid $field flag');
+  return raw;
+}
+
 final class RpgCheck {
   RpgCheck._({
     required this.id,
@@ -284,11 +343,14 @@ final class RpgCheck {
     required this.requiresFacts,
     required this.maxAttempts,
     required this.minLevel,
+    required this.combat,
+    required this.allowSupport,
     required this.success,
     required this.failure,
   });
   final String id, label, skill;
   final int dc, minutes, maxAttempts, minLevel;
+  final bool combat, allowSupport;
   final Map<String, int> costs;
   final String? locationId;
   final Map<String, String> requiresFacts;
@@ -307,6 +369,8 @@ final class RpgCheck {
       'requiresFacts',
       'maxAttempts',
       'minLevel',
+      'combat',
+      'allowSupport',
       'success',
       'failure',
     });
@@ -328,6 +392,8 @@ final class RpgCheck {
         max: 10,
       ),
       minLevel: _number(data['minLevel'] ?? 1, 'check minimum level', min: 1, max: 51),
+      combat: _flag(data['combat'] ?? false, 'combat'),
+      allowSupport: _flag(data['allowSupport'] ?? false, 'support'),
       success: RpgEffects.fromJson(data['success']),
       failure: RpgEffects.fromJson(data['failure']),
     );
@@ -408,6 +474,7 @@ final class RpgDefinition {
     required this.items,
     required this.checks,
     required this.recipes,
+    required this.companions,
     required this.xpThresholds,
   });
   final Map<String, RpgResource> resources;
@@ -415,6 +482,7 @@ final class RpgDefinition {
   final Map<String, RpgItem> items;
   final Map<String, RpgCheck> checks;
   final Map<String, RpgRecipe> recipes;
+  final Map<String, RpgCompanion> companions;
   final List<int> xpThresholds;
 
   int levelFor(int xp) {
@@ -433,6 +501,49 @@ final class RpgDefinition {
     }
     return (skill.modifier + skill.levelBonusAt(level) +
         equipmentBonus.clamp(0, 8)).clamp(-20, 20).toInt();
+  }
+
+  int checkModifier(RpgCheck check, RpgState state, {String? assistantId, int? level}) {
+    var bonus = skillModifier(check.skill, level ?? state.level, state.equipped);
+    if (assistantId != null) {
+      final support = companions[assistantId]?.skillBonuses[check.skill];
+      if (!check.allowSupport || !state.party.contains(assistantId) || support == null) {
+        throw const FormatException('Invalid authored companion assistance');
+      }
+      bonus = (bonus + support).clamp(-20, 20).toInt();
+    }
+    return bonus;
+  }
+
+  void validateParty(RpgState state) {
+    if (state.party.any((id) => !companions.containsKey(id))) {
+      throw const FormatException('Party member is not an authored companion');
+    }
+  }
+
+  List<String> partyAfter(RpgState state, RpgCommand command) {
+    validateParty(state);
+    if (!command.changesParty || !companions.containsKey(command.id)) {
+      throw const FormatException('Unknown party agreement');
+    }
+    final result = state.party.toList();
+    if (command.kind == RpgCommandKind.recruit) {
+      if (result.length >= rpgMaxParty || result.contains(command.id)) {
+        throw const FormatException('Party is full or already includes this companion');
+      }
+      result.add(command.id);
+    } else if (!result.remove(command.id)) {
+      throw const FormatException('Companion is not in the party');
+    }
+    return List.unmodifiable(result..sort());
+  }
+
+  void validatePartyOutcome(RpgState state, RpgOutcome outcome) {
+    final companion = companions[outcome.id];
+    if (companion == null || outcome.label != companion.name ||
+        state.party.contains(outcome.id) != (outcome.kind == RpgCommandKind.recruit)) {
+      throw const FormatException('Invalid party agreement result');
+    }
   }
 
   void validateLoadout(RpgState state) {
@@ -491,7 +602,7 @@ final class RpgDefinition {
     }
     if (!declared || scenario.source['rpg'] == null) return null;
     final data = jsonObject(scenario.source['rpg']);
-    _fields(data, {'resources', 'skills', 'items', 'checks', 'recipes', 'xpThresholds'});
+    _fields(data, {'resources', 'skills', 'items', 'checks', 'recipes', 'companions', 'xpThresholds'});
     Map<String, T> indexed<T>(List<T> entries, String Function(T) id) {
       final result = <String, T>{};
       for (final entry in entries) {
@@ -529,6 +640,11 @@ final class RpgDefinition {
       _list(data['recipes'], 'recipes', 64).map(RpgRecipe.fromJson).toList(),
       (recipe) => recipe.id,
     );
+    final companions = indexed(
+      _list(data['companions'], 'companions', 32)
+        .map((raw) => RpgCompanion.fromJson(raw, scenario)).toList(),
+      (companion) => companion.actorId,
+    );
     if (resources.isEmpty &&
         skills.isEmpty &&
         items.isEmpty &&
@@ -558,8 +674,16 @@ final class RpgDefinition {
       }
     }
     if (slots.length > 8) throw const FormatException('Too many equipment slots');
+    for (final companion in companions.values) {
+      if (companion.skillBonuses.keys.any((id) => !skills.containsKey(id))) {
+        throw const FormatException('Unknown companion skill');
+      }
+    }
     final locations = scenario.locations.map((location) => location.id).toSet();
     for (final check in checks.values) {
+      if (check.combat && (check.locationId == null || check.costs.isEmpty)) {
+        throw const FormatException('Combat requires an authored location and resource cost');
+      }
       if (!skills.containsKey(check.skill) ||
           check.minLevel > thresholds.length + 1 ||
           (check.locationId != null && !locations.contains(check.locationId)) ||
@@ -593,6 +717,7 @@ final class RpgDefinition {
       items: items,
       checks: checks,
       recipes: recipes,
+      companions: companions,
       xpThresholds: List.unmodifiable(thresholds),
     );
   }
@@ -617,7 +742,9 @@ final class RpgOutcome {
     this.dc,
     this.total,
     this.success,
-  }) : id = _id(id, 'RPG outcome ID'),
+    String? assistantId,
+  }) : assistantId = assistantId == null ? null : _id(assistantId, 'assistant ID'),
+       id = _id(id, 'RPG outcome ID'),
        label = _text(label, 'RPG outcome label', 120),
        revision = _number(
          revision,
@@ -644,6 +771,10 @@ final class RpgOutcome {
        xpGained = _number(xpGained, 'applied XP') {
     if (!evidenceId.startsWith('turn:') || evidenceId.length <= 5) {
       throw const FormatException('RPG result requires turn evidence');
+    }
+    if (this.assistantId != null &&
+        (kind != RpgCommandKind.check || this.assistantId == 'player')) {
+      throw const FormatException('Invalid assistance outcome');
     }
     final message = text;
     if (message != null) _text(message, 'RPG result text', 600);
@@ -686,9 +817,10 @@ final class RpgOutcome {
            this.resourceDeltas.values.any((value) => value >= 0))) {
         throw const FormatException('Invalid recipe result');
       }
-      if ((kind == RpgCommandKind.equip || kind == RpgCommandKind.unequip) &&
+      if ((kind == RpgCommandKind.equip || kind == RpgCommandKind.unequip ||
+           kind == RpgCommandKind.recruit || kind == RpgCommandKind.dismiss) &&
           (this.itemDeltas.isNotEmpty || this.resourceDeltas.isNotEmpty)) {
-        throw const FormatException('Equipment changes cannot grant or spend inventory or resources');
+        throw const FormatException('Equipment or party changes cannot grant or spend inventory or resources');
       }
     }
   }
@@ -697,7 +829,7 @@ final class RpgOutcome {
   final String id, label, evidenceId;
   final int revision, minute, xpGained;
   final Map<String, int> resourceDeltas, itemDeltas;
-  final String? text;
+  final String? text, assistantId;
   final int? roll, modifier, dc, total;
   final bool? success;
 
@@ -712,6 +844,7 @@ final class RpgOutcome {
     'itemDeltas': itemDeltas,
     'xpGained': xpGained,
     'text': ?text,
+    'assistantId': ?assistantId,
     if (kind == RpgCommandKind.check) ...{
       'roll': roll,
       'modifier': modifier,
@@ -733,6 +866,7 @@ final class RpgOutcome {
       'resourceDeltas',
       'itemDeltas',
       'xpGained',
+      'assistantId',
       'text',
       'roll',
       'modifier',
@@ -743,6 +877,7 @@ final class RpgOutcome {
     final command = RpgCommand.fromJson({
       'kind': data['kind'],
       'id': data['id'],
+      if (data.containsKey('assistantId')) 'assistantId': data['assistantId'],
     });
     if (data['success'] != null && data['success'] is! bool) {
       throw const FormatException('Invalid RPG success flag');
@@ -780,6 +915,7 @@ final class RpgOutcome {
       dc: data['dc'] as int?,
       total: data['total'] as int?,
       success: data['success'] as bool?,
+      assistantId: command.assistantId,
     );
     if (canonicalJson(result.toJson()) != canonicalJson(data)) {
       throw const FormatException('Noncanonical RPG result');
@@ -800,6 +936,7 @@ final class RpgState {
     int level = 1,
     Map<String, int> attempts = const {},
     Map<String, String> equipped = const {},
+    List<String> party = const [],
     this.lastOutcome,
   }) : revision = _number(revision, 'RPG revision', max: rpgMaxMinute),
        minute = _number(minute, 'RPG minute', max: rpgMaxMinute),
@@ -809,6 +946,7 @@ final class RpgState {
          for (final entry in equipped.entries)
            _id(entry.key, 'equipment slot'): _id(entry.value, 'equipped item'),
        }),
+       party = List.unmodifiable(party.map((id) => _id(id, 'party actor')).toList()..sort()),
        xp = _number(xp, 'XP', max: rpgMaxXp),
        level = _number(level, 'level', min: 1, max: 51),
        attempts = _values(
@@ -822,6 +960,10 @@ final class RpgState {
         this.equipped.values.toSet().length != this.equipped.length ||
         this.equipped.values.any((id) => this.inventory[id] != 1)) {
       throw const FormatException('Invalid equipped inventory');
+    }
+    if (this.party.length > rpgMaxParty ||
+        this.party.toSet().length != this.party.length || this.party.contains('player')) {
+      throw const FormatException('Invalid party roster');
     }
     final outcome = lastOutcome;
     if (outcome != null &&
@@ -837,7 +979,7 @@ final class RpgState {
       throw const FormatException('RPG outcome does not match its projection');
     }
     if (outcome == null &&
-        (xp != 0 || level != 1 || this.attempts.isNotEmpty || this.equipped.isNotEmpty)) {
+        (xp != 0 || level != 1 || this.attempts.isNotEmpty || this.equipped.isNotEmpty || this.party.isNotEmpty)) {
       throw const FormatException('Uninitialized RPG progression');
     }
   }
@@ -846,6 +988,7 @@ final class RpgState {
   final int revision, minute, xp, level;
   final Map<String, int> resources, inventory, attempts;
   final Map<String, String> equipped;
+  final List<String> party;
   final RpgOutcome? lastOutcome;
 
   Map<String, Object?> toJson() => {
@@ -858,6 +1001,7 @@ final class RpgState {
     'level': level,
     'attempts': attempts,
     if (equipped.isNotEmpty) 'equipped': equipped,
+    if (party.isNotEmpty) 'party': party,
     if (lastOutcome != null) 'lastOutcome': lastOutcome!.toJson(),
   };
 
@@ -873,6 +1017,7 @@ final class RpgState {
       'level',
       'attempts',
       'equipped',
+      'party',
       'lastOutcome',
     });
     if (data['schema'] != schemaVersion) {
@@ -894,6 +1039,8 @@ final class RpgState {
       ),
       equipped: jsonObject(data['equipped'] ?? const {}).map(
         (slot, id) => MapEntry(slot, _id(id, 'equipped item'))),
+      party: _list(data['party'], 'party', rpgMaxParty)
+        .map((id) => _id(id, 'party actor')).toList(),
       lastOutcome: data['lastOutcome'] == null
           ? null
           : RpgOutcome.fromJson(data['lastOutcome']),

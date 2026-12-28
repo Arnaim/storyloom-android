@@ -854,7 +854,8 @@ final class _ActionSheetState extends State<_ActionSheet> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 key: ValueKey(
-                  'reader-rpg-${choice.action.rpgCommand!.kind.name}-${choice.action.rpgCommand!.id}',
+                  'reader-rpg-${choice.action.rpgCommand!.kind.name}-${choice.action.rpgCommand!.id}'
+                  '${choice.action.rpgCommand!.assistantId == null ? '' : '-with-${choice.action.rpgCommand!.assistantId}'}',
                 ),
                 title: Text(choice.label),
                 subtitle: Text(

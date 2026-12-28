@@ -1,6 +1,8 @@
+import 'character_profile.dart';
 import 'json_value.dart';
 import 'rpg_models.dart';
 import 'scenario_definition.dart';
+import 'social_rules.dart';
 import 'world_event.dart';
 import 'world_state.dart';
 
@@ -55,6 +57,7 @@ final class RpgEngine {
       );
     }
     definition.validateLoadout(projection);
+    definition.validateParty(projection);
     final outcome = projection.lastOutcome;
     if (outcome == null) {
       if (projection.resources.entries.any(
@@ -72,8 +75,9 @@ final class RpgEngine {
       if (check == null ||
           outcome.label != check.label ||
           definition.levelFor(projection.xp - outcome.xpGained) < check.minLevel ||
-          outcome.modifier != definition.skillModifier(check.skill,
-            definition.levelFor(projection.xp - outcome.xpGained), projection.equipped) ||
+          outcome.modifier != definition.checkModifier(check, projection,
+            level: definition.levelFor(projection.xp - outcome.xpGained),
+            assistantId: outcome.assistantId) ||
           outcome.dc != check.dc ||
           (projection.attempts[check.id] ?? 0) < 1) {
         throw const FormatException(
@@ -108,6 +112,8 @@ final class RpgEngine {
       recipe.validateOutcome(outcome);
     } else if (outcome.kind == RpgCommandKind.equip || outcome.kind == RpgCommandKind.unequip) {
       definition.validateEquipmentOutcome(projection, outcome);
+    } else if (outcome.kind == RpgCommandKind.recruit || outcome.kind == RpgCommandKind.dismiss) {
+      definition.validatePartyOutcome(projection, outcome);
     } else {
       final item = definition.items[outcome.id];
       if (item == null || !item.consumable ||
@@ -151,6 +157,27 @@ final class RpgEngine {
     return List.unmodifiable(events);
   }
 
+  /// No offsite help or forced following. An authored agreement is suspended
+  /// when its willingness facts change or the NPC is busy, afraid or tired.
+  bool companionAvailable(WorldState state, RpgCompanion companion) {
+    final place = state.actorLocations['player'];
+    if (state.mode == ExperienceMode.character || place == null ||
+        state.actorLocations[companion.actorId] != place) {
+      return false;
+    }
+    final character = state.characters[companion.actorId];
+    if (character == null || character.energy < 25 ||
+        (character.activity != CharacterActivity.idle &&
+         character.activity != CharacterActivity.converse)) {
+      return false;
+    }
+    final relationship = state.relationships[canonicalJson([companion.actorId, 'player'])];
+    final trust = relationship?.dimensions['trust'] ?? socialDefaults['trust']!;
+    final fear = relationship?.dimensions['fear'] ?? socialDefaults['fear']!;
+    return trust >= companion.minTrust && fear < 25 &&
+      companion.requiresFacts.entries.every((entry) => state.facts[entry.key] == entry.value);
+  }
+
   int _legalMinutes(
     RpgDefinition definition,
     WorldState state,
@@ -162,6 +189,13 @@ final class RpgEngine {
         final check = definition.checks[command.id];
         if (check == null) {
           throw const FormatException('Unknown authored RPG check');
+        }
+        final assistant = command.assistantId;
+        if (assistant != null) {
+          definition.checkModifier(check, projection, assistantId: assistant);
+          if (!companionAvailable(state, definition.companions[assistant]!)) {
+            throw const FormatException('Companion is not available for this action');
+          }
         }
         if ((projection.attempts[check.id] ?? 0) >= check.maxAttempts) {
           throw const FormatException('RPG check attempt limit reached');
@@ -225,6 +259,14 @@ final class RpgEngine {
       case RpgCommandKind.unequip:
         definition.equipmentAfter(projection, command);
         return definition.items[command.id]!.minutes;
+      case RpgCommandKind.recruit:
+      case RpgCommandKind.dismiss:
+        definition.partyAfter(projection, command);
+        if (command.kind == RpgCommandKind.recruit &&
+            !companionAvailable(state, definition.companions[command.id]!)) {
+          throw const FormatException('Party agreement is not available');
+        }
+        return 1;
     }
   }
 
@@ -260,7 +302,10 @@ final class RpgEngine {
       case RpgCommandKind.check:
         final check = definition.checks[command.id]!;
         final skill = definition.skills[check.skill]!;
-        final modifier = definition.skillModifier(check.skill, projection.level, projection.equipped);
+        final modifier = definition.checkModifier(check, projection, assistantId: command.assistantId);
+        final assistant = command.assistantId;
+        if (check.combat) details.add('Combat encounter');
+        if (assistant != null) details.add('Support: ${definition.companions[assistant]!.name}');
         final faces = (21 + modifier - check.dc).clamp(0, 20);
         details.add('${skill.label} • $faces/20 successful roll faces');
         details.add('${check.maxAttempts - (projection.attempts[check.id] ?? 0)} attempts left');
@@ -301,6 +346,11 @@ final class RpgEngine {
           final after = definition.skillModifier(skill.id, projection.level, next);
           if (before != after) details.add('${skill.label}: $before → $after');
         }
+      case RpgCommandKind.recruit:
+        details.add('Voluntary cooperation; independent activities continue');
+        details.add('${projection.party.length + 1}/$rpgMaxParty companions');
+      case RpgCommandKind.dismiss:
+        details.add('Remove from roster; does not move the character');
     }
     return (minutes: minutes, details: details.join(' • '));
   }
@@ -345,6 +395,7 @@ final class RpgEngine {
     final inventory = Map<String, int>.of(previous.inventory);
     final attempts = Map<String, int>.of(previous.attempts);
     var equipped = previous.equipped;
+    var party = previous.party;
     final events = <WorldEvent>[];
     var xp = previous.xp;
     String label;
@@ -357,7 +408,7 @@ final class RpgEngine {
         label = check.label;
         final random = _nextRandom(state.randomState);
         roll = 1 + random % 20;
-        modifier = definition.skillModifier(check.skill, previous.level, previous.equipped);
+        modifier = definition.checkModifier(check, previous, assistantId: command.assistantId);
         dc = check.dc;
         total = roll + modifier;
         success = total >= dc;
@@ -406,6 +457,10 @@ final class RpgEngine {
       case RpgCommandKind.unequip:
         label = definition.items[command.id]!.label;
         equipped = definition.equipmentAfter(previous, command);
+      case RpgCommandKind.recruit:
+      case RpgCommandKind.dismiss:
+        label = definition.companions[command.id]!.name;
+        party = definition.partyAfter(previous, command);
     }
     Map<String, int> changes(Map<String, int> from, Map<String, int> to) => {
       for (final id in from.keys)
@@ -427,6 +482,7 @@ final class RpgEngine {
       dc: dc,
       total: total,
       success: success,
+      assistantId: command.assistantId,
     );
     final next = RpgState(
       revision: revision,
@@ -437,6 +493,7 @@ final class RpgEngine {
       level: definition.levelFor(xp),
       attempts: attempts,
       equipped: equipped,
+      party: party,
       lastOutcome: outcome,
     );
     events.add(WorldEvent.setRpg(next));
@@ -495,7 +552,18 @@ final class RpgEngine {
             'modifier': definition.skillModifier(skill.id, projection.level, projection.equipped),
           },
         ],
-      if (includeOutcome && outcome != null) 'outcome': outcome.toJson(),
+      if (projection.party.isNotEmpty) 'party': [
+        for (final id in projection.party) {
+          'actorId': id,
+          'name': definition.companions[id]!.name,
+          'available': companionAvailable(state, definition.companions[id]!),
+        },
+      ],
+      if (includeOutcome && outcome != null) ...{
+        'outcome': outcome.toJson(),
+        if (outcome.kind == RpgCommandKind.check && definition.checks[outcome.id]?.combat == true)
+          'combatEncounter': true,
+      },
     });
   }
 }

@@ -103,6 +103,11 @@ the current action's recorded outcome are authoritative when present. Describe
 that outcome without rolling again, changing its result, inventing rewards,
 consuming additional items, or inferring mechanics from narrative prose.
 When RPG mechanics are disabled or unconfigured, do not invent numerical stats.
+Party membership is a standing voluntary cooperation agreement, not control,
+romance, a shared location or automatic assistance. Only a recorded assistantId
+in the current accepted outcome establishes support for that action. An NPC may
+subsequently leave or be busy. Portray combat outcomes as bounded authored
+encounters; do not invent another attack, injury, reward or automatic victory.
 Observed world developments describe events the player witnessed or reports
 they actually received this turn. Preserve reported uncertainty and the named
 source; a rumor is not proof. Other characters may have acted elsewhere, but

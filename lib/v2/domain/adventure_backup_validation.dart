@@ -4,6 +4,7 @@ import 'character_state.dart';
 import 'experience_policy.dart';
 import 'json_value.dart';
 import 'narrative_models.dart';
+import 'rpg_engine.dart';
 import 'rpg_models.dart';
 import 'scenario_definition.dart';
 import 'scenario_package.dart';
@@ -184,6 +185,7 @@ final class _ProjectionRules {
       throw const FormatException('Historical RPG values differ from the authored rulebook.');
     }
     rules.validateLoadout(projection);
+    rules.validateParty(projection);
     final outcome = projection.lastOutcome;
     if (outcome == null) {
       if (projection.resources.entries.any((entry) => entry.value != rules.resources[entry.key]!.initial) ||
@@ -196,8 +198,9 @@ final class _ProjectionRules {
       final check = rules.checks[outcome.id];
       if (check == null || outcome.label != check.label ||
           rules.levelFor(projection.xp - outcome.xpGained) < check.minLevel ||
-          outcome.modifier != rules.skillModifier(check.skill,
-            rules.levelFor(projection.xp - outcome.xpGained), projection.equipped) ||
+          outcome.modifier != rules.checkModifier(check, projection,
+            level: rules.levelFor(projection.xp - outcome.xpGained),
+            assistantId: outcome.assistantId) ||
           outcome.dc != check.dc ||
           (projection.attempts[check.id] ?? 0) < 1) {
         throw const FormatException('Historical RPG outcome refers to an unknown authored check.');
@@ -220,6 +223,8 @@ final class _ProjectionRules {
       recipe.validateOutcome(outcome);
     } else if (outcome.kind == RpgCommandKind.equip || outcome.kind == RpgCommandKind.unequip) {
       rules.validateEquipmentOutcome(projection, outcome);
+    } else if (outcome.kind == RpgCommandKind.recruit || outcome.kind == RpgCommandKind.dismiss) {
+      rules.validatePartyOutcome(projection, outcome);
     } else {
       final item = rules.items[outcome.id];
       if (item == null || !item.consumable || outcome.label != item.label ||
@@ -365,6 +370,28 @@ void _validateEvidence(ScenarioDefinition scenario,
         }
         if (outcome != null) {
           final prior = rpg;
+          final command = turn.playerAction?.rpgCommand;
+          if (outcome.assistantId != command?.assistantId) {
+            throw const FormatException('Historical assistance differs from player choice.');
+          }
+          if (command != null && command.usesCompanion) {
+            // This checks the authored gate at the accepted turn's start,
+            // not the NPC's position or willingness after simulation.
+            const RpgEngine().actionMinutes(scenario, before, command);
+          }
+          if (outcome.kind == RpgCommandKind.recruit || outcome.kind == RpgCommandKind.dismiss) {
+            final rules = RpgDefinition.fromScenario(scenario);
+            if (prior == null || rules == null || command == null ||
+                next.xp != prior.xp || next.level != prior.level ||
+                canonicalJson(next.resources) != canonicalJson(prior.resources) ||
+                canonicalJson(next.inventory) != canonicalJson(prior.inventory) ||
+                canonicalJson(next.attempts) != canonicalJson(prior.attempts) ||
+                canonicalJson(next.party) != canonicalJson(rules.partyAfter(prior, command))) {
+              throw const FormatException('Invalid historical party transition.');
+            }
+          } else if (canonicalJson(next.party) != canonicalJson(prior?.party ?? const [])) {
+            throw const FormatException('Unexpected historical party change.');
+          }
           if (outcome.kind == RpgCommandKind.equip || outcome.kind == RpgCommandKind.unequip) {
             final rules = RpgDefinition.fromScenario(scenario);
             if (prior == null || rules == null || turn.playerAction?.rpgCommand == null ||

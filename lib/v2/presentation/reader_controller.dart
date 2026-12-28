@@ -344,6 +344,12 @@ final class ReaderController extends ChangeNotifier {
 
     for (final check in definition.checks.values) {
       add(check.label, PlayerAction.check(check.id));
+      if (check.allowSupport) {
+        for (final actorId in state!.rpg!.party) {
+          add('${check.label} · with ${definition.companions[actorId]!.name}',
+            PlayerAction.check(check.id, assistantId: actorId));
+        }
+      }
     }
     for (final item in definition.items.values) {
       if (item.consumable) {
@@ -358,6 +364,13 @@ final class ReaderController extends ChangeNotifier {
     }
     for (final recipe in definition.recipes.values) {
       add(recipe.label, PlayerAction.craft(recipe.id));
+    }
+    for (final companion in definition.companions.values) {
+      if (state!.rpg!.party.contains(companion.actorId)) {
+        add('Remove ${companion.name} from party', PlayerAction.dismiss(companion.actorId));
+      } else {
+        add('Confirm party agreement with ${companion.name}', PlayerAction.recruit(companion.actorId));
+      }
     }
     return _rpgChoices = List.unmodifiable(choices);
   }

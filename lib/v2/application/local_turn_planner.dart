@@ -56,6 +56,12 @@ final class LocalTurnPlanner {
     // Validate opt-in rules even for metadata-only commands. Ordinary old
     // scenarios have no structured mechanics and keep an absent projection.
     RpgDefinition.fromScenario(scenario);
+    // Companion eligibility is evaluated at the accepted starting checkpoint,
+    // never after moving an actor or inventing an agreement during the turn.
+    final companionCommand = action.rpgCommand;
+    if (companionCommand != null && companionCommand.usesCompanion) {
+      rpg.actionMinutes(scenario, before, companionCommand);
+    }
     final events = <WorldEvent>[];
     var current = before;
     void apply(Iterable<WorldEvent> next) {

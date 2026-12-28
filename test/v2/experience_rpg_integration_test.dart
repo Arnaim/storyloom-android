@@ -64,6 +64,7 @@ ScenarioDefinition _scenario({
   Map<String, Object?>? experience,
   bool recipes = false,
   bool equipment = false,
+  bool companions = false,
 }) => ScenarioDefinition(
   id: id,
   revision: 1,
@@ -132,7 +133,7 @@ ScenarioDefinition _scenario({
             'success': {
               'resources': {'health': 2},
               'items': {'tonic': 1},
-              'facts': {'door_open': 'yes'},
+              'facts': {'door_open': 'yes', if (companions) 'guide_agreed': 'yes'},
               'xp': 120,
               'text': 'The archive lock opens.',
             },
@@ -140,6 +141,21 @@ ScenarioDefinition _scenario({
               'resources': {'health': -1},
               'text': 'The lock remains closed.',
             },
+          },
+          if (companions) {
+            'id': 'defend', 'label': 'Defend the archive', 'skill': 'craft',
+            'dc': 14, 'minutes': 5, 'locationId': 'hall', 'combat': true,
+            'allowSupport': true, 'costs': {'stamina': 2},
+            'requiresFacts': {'door_open': 'yes'},
+            'success': {'facts': {'archive_safe': 'yes'}, 'xp': 30,
+              'text': 'The threat is repelled.'},
+            'failure': {'resources': {'health': -2}, 'text': 'The defense falters.'},
+          },
+          if (companions) {
+            'id': 'secure', 'label': 'Secure the hall', 'skill': 'craft',
+            'dc': 10, 'minutes': 5, 'locationId': 'hall', 'combat': true,
+            'allowSupport': true, 'costs': {'stamina': 1},
+            'requiresFacts': {'archive_safe': 'yes'},
           },
           {
             'id': 'hidden-check',
@@ -158,6 +174,10 @@ ScenarioDefinition _scenario({
         if (recipes) 'recipes': [
           {'id': 'supply', 'label': 'Prepare tonic', 'minutes': 3,
             'locationId': 'hall', 'costs': {'stamina': 2}, 'outputs': {'tonic': 1}},
+        ],
+        if (companions) 'companions': [
+          {'actorId': 'guide', 'requiresFacts': {'guide_agreed': 'yes'},
+            'skillBonuses': {'craft': 3}},
         ],
         'xpThresholds': [50, 100, 250],
       },
@@ -254,6 +274,45 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('voluntary party and staged encounter commit, replay and restore without extra model calls', () async {
+    final authored = _scenario(id: 'party-fixture', companions: true);
+    await repo.create(timelineId: 'party', scenario: authored, mode: ExperienceMode.story,
+      playerName: 'Player', randomSeed: 1);
+    gateway.scripts.add(_reply('The archive stands ahead.'));
+    await engine.submit(intent('party-open', 0, PlayerAction.opening(), timeline: 'party'));
+    await expectLater(engine.submit(intent('too-early', 1, PlayerAction.recruit('guide'), timeline: 'party')),
+      throwsFormatException);
+    expect(gateway.calls, hasLength(1));
+    gateway.scripts.add(_reply('The archive opens, and Ari offers to cooperate.'));
+    await engine.submit(intent('party-unlock', 1, PlayerAction.check('unlock'), timeline: 'party'));
+    gateway.scripts.add(_reply('Ari confirms the agreement.'));
+    final joined = await engine.submit(intent('party-join', 2, PlayerAction.recruit('guide'), timeline: 'party'));
+    expect(joined.state.rpg!.party, ['guide']);
+    await expectLater(engine.submit(intent('skip-stage', 3, PlayerAction.check('secure'), timeline: 'party')),
+      throwsFormatException);
+    gateway.scripts.add(_reply('Ari assists as the threat is repelled.'));
+    final action = PlayerAction.check('defend', assistantId: 'guide');
+    final defended = await engine.submit(intent('party-defend', 3, action, timeline: 'party'));
+    expect(defended.state.rpg!.lastOutcome!.assistantId, 'guide');
+    expect(defended.state.rpg!.lastOutcome!.modifier, 7);
+    expect(defended.state.facts['archive_safe'], 'yes');
+    expect(defended.state.rpg!.resources['stamina'], 5);
+    expect(gateway.calls, hasLength(4));
+    final prompt = decodeObject(gateway.calls.last.messages.last.text);
+    expect((prompt['rpg'] as Map)['combatEncounter'], isTrue);
+    expect(((prompt['rpg'] as Map)['outcome'] as Map)['assistantId'], 'guide');
+    final snapshot = canonicalJson(defended.state.toJson());
+    final backup = await repo.backups.exportAdventure('party');
+    final restored = await repo.backups.restore(backup, newAdventureId: 'party-copy');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()), snapshot);
+    await repo.fork(parentId: 'party', revision: 2, newTimelineId: 'solo');
+    expect((await repo.head('solo')).state.rpg!.party, isEmpty);
+    await reopen();
+    expect(canonicalJson((await repo.loadAt('party', 4)).toJson()), snapshot);
+    expect((await repo.history('party')).last.playerAction!.rpgCommand!.assistantId, 'guide');
+    expect(gateway.calls, isEmpty);
   });
 
   test('equipment and progression survive branch-local replay and portable restore', () async {

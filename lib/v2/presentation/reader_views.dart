@@ -92,6 +92,7 @@ final class _WorldView extends StatelessWidget {
     final resources = (stats['resources'] as List?) ?? const [];
     final items = (stats['inventory'] as List?) ?? const [];
     final skills = (stats['skillModifiers'] as List?) ?? const [];
+    final party = (stats['party'] as List?) ?? const [];
     final knowledge = controller.playerKnowledge;
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -141,6 +142,17 @@ final class _WorldView extends StatelessWidget {
           ],
         ],
         const SizedBox(height: 24),
+        if (party.isNotEmpty) ...[
+          const _SectionTitle('Your party'),
+          for (final member in party.whereType<Map>())
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('${member['name']}'),
+              subtitle: Text(member['available'] == true
+                  ? 'Available nearby' : 'Not currently available'),
+            ),
+          const SizedBox(height: 24),
+        ],
         const _SectionTitle('What you know'),
         if (knowledge.isEmpty)
           const Text(
