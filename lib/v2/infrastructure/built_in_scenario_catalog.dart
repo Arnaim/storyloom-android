@@ -4,6 +4,7 @@ import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/summoned_together.dart';
 import 'built_ins/unhurried.dart';
 import 'built_ins/unhurried_road.dart';
+import 'built_ins/villainess_rebuilt.dart';
 import 'legacy_scenario_catalog.dart';
 
 /// One trusted registry for bundled installation and adventure restore.
@@ -16,6 +17,7 @@ final class BuiltInScenarioCatalog {
     unhurriedRoadScenario(),
     arcanumRebuiltScenario(),
     summonedTogetherScenario(),
+    villainessRebuiltScenario(),
   ]);
 
   static final Map<String, String> _canonical = {
@@ -33,6 +35,7 @@ final class BuiltInScenarioCatalog {
     'legacy:second-life-unhurried',
     'legacy:arcanum-academy',
     'legacy:entire-class-isekai',
+    'legacy:villainess-extra',
   };
 
   static bool isRetired(String id) => _retired.contains(id);

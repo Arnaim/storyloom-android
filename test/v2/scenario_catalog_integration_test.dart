@@ -176,6 +176,7 @@ void main() {
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
       if (const {
         'legacy:walking-path', 'legacy:arcanum-academy', 'legacy:entire-class-isekai',
+        'legacy:villainess-extra',
       }.contains(original.id)) {
         expect(summaries.any((entry) => entry.id == original.id), isFalse);
         continue;
@@ -205,6 +206,12 @@ void main() {
     expect(classCard.title, "Summoned Together: Another World's Class");
     expect(classCard.actorCount, 37);
     expect(classCard.rpgConfigured, isTrue);
+    final villainessCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:villainess-rebuilt',
+    );
+    expect(villainessCard.title, 'The Extra in the Villainess Story');
+    expect(villainessCard.actorCount, 16);
+    expect(villainessCard.rpgConfigured, isTrue);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
@@ -404,6 +411,87 @@ void main() {
         e.key != 'player' && e.value != 'loc:temple'), isNotEmpty);
     final exported = await repo.backups.exportAdventure('class');
     final restored = await repo.backups.restore(exported, newAdventureId: 'class-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  });
+
+
+  test('M14 Villainess rebuild gives an ordinary noble bounded independent work and public evidence', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:villainess-rebuilt');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 19);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(16));
+    expect(profiles.every((p) => (p.ageYears ?? 0) >= 18 &&
+        p.initialLocationId != null && p.goals.length == 2 &&
+        p.publicDescription.isNotEmpty && p.secrets.isNotEmpty), isTrue);
+    expect(scenario.locations, hasLength(11));
+    final world = WorldSimulationDefinition.fromScenario(scenario);
+    expect(world.routines, hasLength(16));
+    expect(world.tasks, hasLength(9));
+    expect(world.timedEvents, hasLength(5));
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:seraphina').romanceEligible, isTrue);
+    expect(social.forPair('player', 'npc:elena').romanceEligible, isTrue);
+    for (final protected in ['npc:beatrice', 'npc:elias', 'npc:celeste',
+      'npc:vincent', 'npc:masked', 'npc:merrick']) {
+      expect(social.forPair('player', protected).romanceEligible, isFalse);
+    }
+    await adventure('villainess', scenario, adultOptIn: true);
+    final genesis = await repo.head('villainess');
+    final opening = PlayerAction.opening();
+    final plan = const LocalTurnPlanner().plan(
+      scenario: scenario, before: genesis.state, action: opening,
+      revision: 1, requestId: 'villainess-opening',
+    );
+    expect(plan.state.actorLocations['player'], 'loc:reception');
+    expect(plan.state.actorLocations['npc:seraphina'], 'loc:reception');
+    expect(plan.state.actorLocations['npc:elena'], 'loc:reception');
+    expect(plan.state.rpg!.resources['credits'], 4);
+    final request = const TurnContextBuilder().narration(
+      intent: TurnIntent(
+        requestId: 'villainess-opening', sourceId: 'villainess',
+        expectedHead: 0, action: opening,
+        profile: AiProfile(id: 'test-profile', provider: AiProvider.gemini,
+          model: 'gemini-test'),
+      ),
+      scenario: scenario, before: genesis.state, planned: plan.state,
+      history: const [],
+    );
+    expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+    expect(request.messages.last.text, isNot(contains(
+        'He approved a replacement-sensor certificate')));
+    expect(request.messages.last.text, isNot(contains(
+        "The conservator's legal name is Iona Pell")));
+    await planned('villainess', 'villainess-start', opening);
+    await planned('villainess', 'ask-factor',
+        PlayerAction.sayTo('npc:beatrice', 'What is the allowance?'));
+    await planned('villainess', 'walk-workshop', PlayerAction.move('loc:workshop'));
+    await planned('villainess', 'wait-repair-board', PlayerAction.wait(65));
+    final board = (await repo.head('villainess')).state;
+    expect(board.facts['repair-board'], 'posted');
+    expect(board.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('paid lamp-repair commission')), isTrue);
+    await planned('villainess', 'repair-lamp', PlayerAction.check('repair-lamp'));
+    final earned = (await repo.head('villainess')).state;
+    expect(earned.rpg!.attempts['repair-lamp'], 1);
+    final success = earned.facts['lamp-repair'] == 'success';
+    expect(earned.facts['lamp-repair'], isIn(['success', 'attempted']));
+    expect(earned.rpg!.resources['credits'], success ? 6 : 3);
+    expect(earned.rpg!.resources['focus'], 7);
+    await planned('villainess', 'back-reception', PlayerAction.move('loc:reception'));
+    await planned('villainess', 'walk-archive', PlayerAction.move('loc:archive'));
+    await planned('villainess', 'wait-record-notice', PlayerAction.wait(90));
+    final record = (await repo.head('villainess')).state;
+    expect(record.facts['relay-bulletin'], 'posted');
+    expect(record.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('No culprit has been established')), isTrue);
+    await planned('villainess', 'read-record', PlayerAction.check('compare-catalog'));
+    final checkpoint = (await repo.head('villainess')).state;
+    expect(checkpoint.facts['catalog-result'], isIn(['success', 'attempted']));
+    expect(checkpoint.actorLocations['player'], 'loc:archive');
+    final exported = await repo.backups.exportAdventure('villainess');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'villainess-restored');
     expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
         canonicalJson(checkpoint.toJson()));
   });
