@@ -6,6 +6,7 @@ import '../application/turn_journal.dart';
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
+import '../domain/world_records.dart';
 import '../domain/world_state.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
@@ -316,26 +317,35 @@ CREATE TABLE turn_requests (
       _db.transaction((tx) async => _loadAt(tx, await _row(tx, timelineId), revision));
 
   @override
-  Future<List<TurnCommit>> history(String timelineId, {int? throughRevision}) =>
+  Future<List<TurnCommit>> history(String timelineId, {int? throughRevision, int? limit}) =>
       _db.transaction((tx) async {
+        if (limit != null && limit < 1) throw ArgumentError('History limit must be positive');
         var row = await _row(tx, timelineId);
         var through = throughRevision ?? (row['head_revision'] as int);
         _checkRevision(row, through);
+        var remaining = limit ?? through;
         final segments = <List<TurnCommit>>[];
         final visited = <String>{};
-        while (true) {
+        while (remaining > 0) {
           if (!visited.add(row['id'] as String)) throw StateError('Timeline ancestry cycle');
           final base = row['fork_revision'] as int;
           if (through > base) {
-            final turns = (await _localTurns(tx, row, through)).map(_decodeTurn).toList();
-            var next = base;
+            final available = through - base;
+            final count = remaining < available ? remaining : available;
+            final rows = await tx.query('turns',
+              where: 'timeline_id = ? AND revision > ? AND revision <= ?',
+              whereArgs: [row['id'], base, through],
+              orderBy: 'revision DESC', limit: count);
+            if (rows.length != count) throw StateError('Missing turn history');
+            final turns = rows.map(_decodeTurn).toList();
+            var next = through - 1;
             for (final turn in turns) {
-              if (turn.expectedRevision != next++) throw StateError('Gap in turn ledger');
+              if (turn.expectedRevision != next--) throw StateError('Gap in turn ledger');
             }
-            if (next != through) throw StateError('Missing turn history');
-            segments.add(turns);
+            segments.add(turns.reversed.toList());
+            remaining -= count;
           }
-          if (row['parent_id'] == null) break;
+          if (row['parent_id'] == null || remaining == 0) break;
           if (through > base) through = base;
           row = await _parent(tx, row);
           _checkRevision(row, through);
@@ -363,8 +373,15 @@ CREATE TABLE turn_requests (
           throw RevisionConflict(turn.expectedRevision, current);
         }
         if (current >= 0x7fffffff) throw StateError('Revision limit reached');
-        final state = reduceWorld(_snapshot(row, 'head_json'), turn.events);
         final revision = current + 1;
+        for (final event in turn.events) {
+          if (event.kind != WorldEventKind.recordMemory) continue;
+          final memory = MemoryRecord.fromJson(event.data);
+          if (memory.origin != MemoryOrigin.legacy && memory.revision != revision) {
+            throw const FormatException('Memory evidence revision does not match turn');
+          }
+        }
+        final state = reduceWorld(_snapshot(row, 'head_json'), turn.events);
 
         await tx.insert('turns', {
           'timeline_id': turn.timelineId, 'revision': revision,
