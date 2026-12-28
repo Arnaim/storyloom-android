@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/memory_engine.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
 import 'package:storyloom/v2/application/turn_orchestrator.dart';
@@ -408,6 +409,82 @@ BEGIN SELECT RAISE(ABORT, 'injected failure'); END
     expect((await repo.lookup('shutdown'))?.status, TurnStatus.cancelled);
     expect(await repo.history('root'), isEmpty);
     await expectLater(engine.submit(intent('new', 0)), throwsStateError);
+  });
+
+  test('memory capture commits once, persists on restart and follows alternate history', () async {
+    gateway.scripts.addAll([_reply('Ari accepts the promise.'), _reply('The hallway is quiet.')]);
+    final promise = intent('promise', 0, action: PlayerAction.say('I promise Ari a sapphire compass.'));
+    await engine.submit(promise);
+    await engine.submit(intent('later', 1, action: PlayerAction.act('Explore the hall')));
+    final parent = (await repo.head('root')).state;
+    expect(parent.memories['promise:promise']?.isActive, isTrue);
+    expect(parent.memories['episode:later']?.revision, 2);
+    await reopen();
+    final retry = await engine.submit(promise);
+    expect(retry.alreadyCommitted, isTrue);
+    expect(gateway.calls, isEmpty);
+    expect((await repo.head('root')).state.memories, hasLength(parent.memories.length));
+    final alternate = await repo.fork(parentId: 'root', revision: 1, newTimelineId: 'alt');
+    expect(alternate.state.memories.containsKey('promise:promise'), isTrue);
+    expect(alternate.state.memories.containsKey('episode:later'), isFalse);
+    gateway.scripts.add(_reply('A different path.'));
+    await engine.submit(intent('alt-turn', 1, timeline: 'alt'));
+    expect((await repo.head('root')).state.memories.containsKey('episode:alt-turn'), isFalse);
+    expect((await repo.head('alt')).state.memories.containsKey('episode:alt-turn'), isTrue);
+    final replay = await repo.loadAt('alt', 2);
+    expect(canonicalJson(replay.toJson()), canonicalJson((await repo.head('alt')).state.toJson()));
+    expect((await repo.history('alt', limit: 2)).map((t) => t.requestId), ['promise', 'alt-turn']);
+    expect((await repo.history('alt', limit: 1)).single.requestId, 'alt-turn');
+    expect((await repo.history('alt', throughRevision: 1, limit: 1)).single.requestId, 'promise');
+  });
+
+  test('failed or cancelled draft leaves no episode or promise in the timeline', () async {
+    gateway.scripts.add((_, _) async* {
+      yield const AiDelta('Unfinished.');
+      throw const AiFailure(AiFailureKind.network);
+    });
+    final request = intent('failed-memory', 0, action: PlayerAction.say('I promise Ari a book.'));
+    await expectLater(engine.submit(request), throwsA(_failure(AiFailureKind.network)));
+    expect((await repo.head('root')).state.memories, isEmpty);
+    gateway.scripts.add(_reply('Draft only.'));
+    await expectLater(engine.submit(intent('cancelled-memory', 0),
+      onDraft: (_) { engine.cancel('cancelled-memory'); }),
+      throwsA(_failure(AiFailureKind.cancelled)));
+    expect((await repo.head('root')).state.memories, isEmpty);
+    expect(await repo.history('root'), isEmpty);
+  });
+
+  test('curation events survive replay and explicit corrections stay branch-local', () async {
+    const curator = MemoryEngine();
+    var head = await repo.head('root');
+    final first = curator.curate(state: head.state, id: 'claim-1', ownerId: 'player',
+      text: 'The gate is north.', subject: 'gate direction', value: 'north',
+      evidenceId: 'curator:first', revision: 1, pinned: true);
+    await repo.commit(TurnCommit(timelineId: 'root', requestId: 'curation-first',
+      expectedRevision: 0, action: 'Curated memory', narration: 'Recorded.',
+      events: [first]));
+    await repo.fork(parentId: 'root', revision: 1, newTimelineId: 'correction');
+    head = await repo.head('correction');
+    final corrected = curator.curate(state: head.state, id: 'claim-2', ownerId: 'player',
+      text: 'The corrected gate is east.', subject: 'gate direction', value: 'east',
+      evidenceId: 'curator:corrected', revision: 2, correctsId: 'claim-1');
+    await repo.commit(TurnCommit(timelineId: 'correction', requestId: 'curation-corrected',
+      expectedRevision: 1, action: 'Curated correction', narration: 'Recorded.',
+      events: [corrected]));
+    await reopen();
+    final original = (await repo.head('root')).state;
+    final alternative = await repo.loadAt('correction', 2);
+    expect(original.memories['claim-1']?.status, MemoryStatus.active);
+    expect(original.memories.containsKey('claim-2'), isFalse);
+    expect(alternative.memories['claim-1']?.status, MemoryStatus.superseded);
+    expect(alternative.memories['claim-2']?.pinned, isTrue);
+    final invalid = curator.curate(state: alternative, id: 'wrong-revision', ownerId: 'player',
+      text: 'Another claim', subject: 'other', value: 'value',
+      evidenceId: 'curator:wrong', revision: 99);
+    await expectLater(repo.commit(TurnCommit(timelineId: 'correction',
+      requestId: 'wrong-revision', expectedRevision: 2, action: 'Edit', narration: 'Recorded.',
+      events: [invalid])), throwsFormatException);
+    expect((await repo.head('correction')).revision, 2);
   });
 
   test('schema 1 v2 database upgrades without changing existing committed turns', () async {
