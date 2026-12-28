@@ -87,7 +87,12 @@ final class KnowledgeRecord {
 }
 
 enum MemoryKind { episodic, semantic, promise, relationship, summary }
+enum MemoryStatus { active, archived, resolved, superseded }
+enum MemoryOrigin { legacy, playerAction, narration, observation, curated, extractiveSummary }
 
+/// Memory is evidence with an owner, not global knowledge. Metadata added in
+/// M4 is optional in the wire format so M1-M3 snapshots replay byte-for-byte.
+/// A subject/value pair is a scoped claim, never an objective world fact.
 final class MemoryRecord {
   MemoryRecord({
     required String id,
@@ -96,11 +101,43 @@ final class MemoryRecord {
     required String text,
     required int importance,
     required String evidenceId,
+    this.revision = 0,
+    this.origin = MemoryOrigin.legacy,
+    this.status = MemoryStatus.active,
+    this.pinned = false,
+    Iterable<String> entityIds = const [],
+    Iterable<String> sourceMemoryIds = const [],
+    String? subjectKey,
+    String? claimValue,
+    String? supersedesId,
   }) : id = requireText(id, 'memory ID'),
        ownerId = requireText(ownerId, 'memory owner'),
        text = requireText(text, 'memory text'),
        importance = percent(importance, 'memory importance'),
-       evidenceId = requireText(evidenceId, 'memory evidence');
+       evidenceId = requireText(evidenceId, 'memory evidence'),
+       entityIds = List.unmodifiable(entityIds.toSet().toList()..sort()),
+       sourceMemoryIds = List.unmodifiable(sourceMemoryIds.toSet().toList()..sort()),
+       subjectKey = optionalText(subjectKey, 'memory subject'),
+       claimValue = optionalText(claimValue, 'memory claim'),
+       supersedesId = optionalText(supersedesId, 'superseded memory') {
+    if (revision < 0 || (subjectKey == null) != (claimValue == null) ||
+        this.sourceMemoryIds.contains(this.id) || this.supersedesId == this.id ||
+        (this.supersedesId != null &&
+          (this.subjectKey == null || origin != MemoryOrigin.curated)) ||
+        (kind == MemoryKind.summary && origin == MemoryOrigin.extractiveSummary &&
+          this.sourceMemoryIds.isEmpty) ||
+        (this.sourceMemoryIds.isNotEmpty && kind != MemoryKind.summary) ||
+        (status == MemoryStatus.resolved && kind != MemoryKind.promise) ||
+        (status == MemoryStatus.archived && pinned)) {
+      throw const FormatException('Invalid memory metadata');
+    }
+    for (final entity in this.entityIds) {
+      requireText(entity, 'memory entity');
+    }
+    for (final source in this.sourceMemoryIds) {
+      requireText(source, 'summary source');
+    }
+  }
 
   final String id;
   final MemoryKind kind;
@@ -108,14 +145,44 @@ final class MemoryRecord {
   final String text;
   final int importance;
   final String evidenceId;
+  final int revision;
+  final MemoryOrigin origin;
+  final MemoryStatus status;
+  final bool pinned;
+  final List<String> entityIds;
+  final List<String> sourceMemoryIds;
+  final String? subjectKey;
+  final String? claimValue;
+  final String? supersedesId;
+
+  bool get isActive => status == MemoryStatus.active;
+
+  MemoryRecord withStatus(MemoryStatus next) => MemoryRecord(
+    id: id, kind: kind, ownerId: ownerId, text: text, importance: importance,
+    evidenceId: evidenceId, revision: revision, origin: origin, status: next,
+    pinned: pinned, entityIds: entityIds, sourceMemoryIds: sourceMemoryIds,
+    subjectKey: subjectKey, claimValue: claimValue, supersedesId: supersedesId,
+  );
 
   Map<String, Object?> toJson() => {
     'id': id, 'kind': kind.name, 'ownerId': ownerId, 'text': text,
     'importance': importance, 'evidenceId': evidenceId,
+    if (revision != 0) 'revision': revision,
+    if (origin != MemoryOrigin.legacy) 'origin': origin.name,
+    if (status != MemoryStatus.active) 'status': status.name,
+    if (pinned) 'pinned': true,
+    if (entityIds.isNotEmpty) 'entityIds': entityIds,
+    if (sourceMemoryIds.isNotEmpty) 'sourceMemoryIds': sourceMemoryIds,
+    if (subjectKey != null) 'subjectKey': subjectKey,
+    if (claimValue != null) 'claimValue': claimValue,
+    if (supersedesId != null) 'supersedesId': supersedesId,
   };
 
   factory MemoryRecord.fromJson(Object? value) {
     final json = jsonObject(value);
+    if (json.containsKey('pinned') && json['pinned'] is! bool) {
+      throw const FormatException('Invalid memory pin');
+    }
     return MemoryRecord(
       id: requireText(json['id'], 'memory ID'),
       kind: MemoryKind.values.byName(requireText(json['kind'], 'memory kind')),
@@ -123,6 +190,17 @@ final class MemoryRecord {
       text: requireText(json['text'], 'memory text'),
       importance: percent(json['importance'], 'memory importance'),
       evidenceId: requireText(json['evidenceId'], 'memory evidence'),
+      revision: requireInt(json['revision'] ?? 0, 'memory revision'),
+      origin: MemoryOrigin.values.byName((json['origin'] ?? 'legacy') as String),
+      status: MemoryStatus.values.byName((json['status'] ?? 'active') as String),
+      pinned: json['pinned'] as bool? ?? false,
+      entityIds: requireList(json['entityIds'] ?? const [], 'memory entities')
+          .map((e) => requireText(e, 'memory entity')),
+      sourceMemoryIds: requireList(json['sourceMemoryIds'] ?? const [], 'summary sources')
+          .map((e) => requireText(e, 'summary source')),
+      subjectKey: optionalText(json['subjectKey'], 'memory subject'),
+      claimValue: optionalText(json['claimValue'], 'memory claim'),
+      supersedesId: optionalText(json['supersedesId'], 'superseded memory'),
     );
   }
 }
