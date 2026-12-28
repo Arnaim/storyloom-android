@@ -1,8 +1,12 @@
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
+import 'built_ins/analog_heart_rebuilt.dart';
 import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/bullies_rebuilt.dart';
+import 'built_ins/ellen_rebuilt.dart';
 import 'built_ins/hollow_crown_rebuilt.dart';
+import 'built_ins/last_light_rebuilt.dart';
+import 'built_ins/ninth_hour_rebuilt.dart';
 import 'built_ins/summoned_together.dart';
 import 'built_ins/tower_rebuilt.dart';
 import 'built_ins/unhurried.dart';
@@ -24,6 +28,10 @@ final class BuiltInScenarioCatalog {
     bulliesRebuiltScenario(),
     towerRebuiltScenario(),
     hollowCrownRebuiltScenario(),
+    ninthHourRebuiltScenario(),
+    ellenRebuiltScenario(),
+    analogHeartRebuiltScenario(),
+    lastLightRebuiltScenario(),
   ]);
 
   static final Map<String, String> _canonical = {
@@ -45,6 +53,16 @@ final class BuiltInScenarioCatalog {
     'legacy:bullies-isekai',
     'legacy:tower-ascension',
     'legacy:hollow-crown',
+    'legacy:ninth-hour',
+    'legacy:low-orbit-ellen',
+    'legacy:analog-heart',
+    'legacy:last-light',
+    // Retired from the approved launch lineup, not from the trusted registry.
+    'legacy:hero-academy',
+    'legacy:fault-lines',
+    'legacy:cast-out',
+    'legacy:kicked-to-the-curb',
+    'legacy:heros-shadow',
   };
 
   static bool isRetired(String id) => _retired.contains(id);

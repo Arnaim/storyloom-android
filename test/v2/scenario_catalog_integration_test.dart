@@ -164,7 +164,7 @@ void main() {
     await repo.scenarios.installBuiltIns();
     await repo.scenarios.installBuiltIns();
     final summaries = await repo.scenarios.listScenarios();
-    expect(summaries, hasLength(16));
+    expect(summaries, hasLength(11));
     expect(
       summaries.every((entry) => entry.origin == ScenarioOrigin.builtIn),
       isTrue,
@@ -174,17 +174,9 @@ void main() {
       expect(canonicalJson(stored.toJson()), canonicalJson(original.toJson()));
       expect(await repo.scenarios.listScenarioRevisions(original.id), [1]);
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
-      if (const {
-        'legacy:walking-path', 'legacy:arcanum-academy', 'legacy:entire-class-isekai',
-        'legacy:villainess-extra', 'legacy:bullies-isekai',
-        'legacy:tower-ascension', 'legacy:hollow-crown',
-      }.contains(original.id)) {
-        expect(summaries.any((entry) => entry.id == original.id), isFalse);
-        continue;
-      }
-      final card = summaries.singleWhere((entry) => entry.id == original.id);
-      expect(card.rating, original.rating);
-      expect(card.rpgConfigured, isFalse);
+      expect(summaries.any((entry) => entry.id == original.id), isFalse);
+    }
+    for (final card in summaries) {
       expect(ScenarioArtwork.resolveBundled(card.coverArt!), isNotNull);
     }
     final newCard = summaries.singleWhere(
@@ -231,10 +223,21 @@ void main() {
     expect(crownCard.title, 'The Hollow Crown');
     expect(crownCard.actorCount, 16);
     expect(crownCard.rpgConfigured, isTrue);
+    for (final expected in const [
+      ('legacy:ninth-hour-rebuilt', 'The Ninth Hour', 13),
+      ('legacy:ellen-rebuilt', 'Low Orbit: ELLEN', 13),
+      ('legacy:analog-heart-rebuilt', 'Analog Heart', 14),
+      ('legacy:last-light-rebuilt', 'Zombie Apocalypse: Last Light', 11),
+    ]) {
+      final card = summaries.singleWhere((entry) => entry.id == expected.$1);
+      expect(card.title, expected.$2);
+      expect(card.actorCount, expected.$3);
+      expect(card.rpgConfigured, isTrue);
+    }
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
-    expect(await repo.scenarios.listScenarios(), hasLength(16));
+    expect(await repo.scenarios.listScenarios(), hasLength(11));
   });
 
 
@@ -780,6 +783,254 @@ void main() {
     final restored = await repo.backups.restore(exported, newAdventureId: 'crown-restored');
     expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
         canonicalJson(checkpoint.toJson()));
+  });
+
+
+  Future<void> advanceTo(String id, int minute) async {
+    var head = await repo.head(id);
+    while (head.state.minute < minute) {
+      final amount = (minute - head.state.minute).clamp(1, 1440).toInt();
+      await planned(id, 'advance-$minute-${head.revision}', PlayerAction.wait(amount));
+      head = await repo.head(id);
+    }
+  }
+
+  Future<void> walk(String id, List<String> places) async {
+    for (final place in places) {
+      final head = await repo.head(id);
+      await planned(id, 'walk-${head.revision}', PlayerAction.move('loc:$place'));
+    }
+  }
+
+  Future<void> recordedCheck(String id, String check) async {
+    final head = await repo.head(id);
+    await planned(id, '$check-${head.revision}', PlayerAction.check(check));
+  }
+
+  Future<void> retryUntil(String id, String check, String key, String value,
+      {int attempts = 3}) async {
+    for (var i = 0; i < attempts; i++) {
+      await recordedCheck(id, check);
+      if ((await repo.head(id)).state.facts[key] == value) return;
+    }
+    expect((await repo.head(id)).state.facts[key], value);
+  }
+
+  Future<void> verifyRoundTrip(String id) async {
+    final checkpoint = (await repo.head(id)).state;
+    final exported = await repo.backups.exportAdventure(id);
+    final restored = await repo.backups.restore(exported, newAdventureId: '$id-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  }
+
+  test('M14 final four scenarios have authored adult boundaries, placements and bounded opening context', () async {
+    await repo.scenarios.installBuiltIns();
+    for (final expected in const [
+      ('legacy:ninth-hour-rebuilt', 21, 13, 10, 8, 6, 'loc:corner'),
+      ('legacy:ellen-rebuilt', 26, 13, 10, 8, 7, 'loc:ops'),
+      ('legacy:analog-heart-rebuilt', 24, 14, 11, 10, 8, 'loc:station'),
+      ('legacy:last-light-rebuilt', 23, 11, 13, 9, 9, 'loc:entrance'),
+    ]) {
+      final scenario = await repo.scenarios.getScenario(expected.$1);
+      expect(jsonObject(scenario.source['playerSocial'])['ageYears'], expected.$2);
+      final profiles = scenarioCharacters(scenario);
+      expect(profiles, hasLength(expected.$3));
+      expect(profiles.every((p) => p.initialLocationId != null &&
+          p.goals.length == 2 && p.publicDescription.isNotEmpty &&
+          p.publicPersonality.isNotEmpty && p.secrets.isNotEmpty), isTrue);
+      expect(scenario.locations, hasLength(expected.$4));
+      final world = WorldSimulationDefinition.fromScenario(scenario);
+      expect(world.routines, hasLength(expected.$3));
+      expect(world.tasks, hasLength(expected.$5));
+      expect(world.timedEvents, hasLength(expected.$6));
+      final social = SocialPolicyResolver(scenario);
+      for (final actor in profiles.where((p) => (p.ageYears ?? 0) < 18)) {
+        expect(social.forPair('player', actor.id).romanceEligible, isFalse);
+      }
+      final id = 'profile-${expected.$2}';
+      await adventure(id, scenario, adultOptIn: true);
+      final genesis = await repo.head(id);
+      final opening = PlayerAction.opening();
+      final plan = const LocalTurnPlanner().plan(
+        scenario: scenario, before: genesis.state, action: opening,
+        revision: 1, requestId: '$id-open',
+      );
+      expect(plan.state.actorLocations['player'], expected.$7);
+      expect(plan.state.characters, hasLength(expected.$3));
+      final request = const TurnContextBuilder().narration(
+        intent: TurnIntent(
+          requestId: '$id-open', sourceId: id, expectedHead: 0,
+          action: opening, profile: AiProfile(
+            id: 'test-profile', provider: AiProvider.gemini, model: 'gemini-test',
+          ),
+        ),
+        scenario: scenario, before: genesis.state, planned: plan.state,
+        history: const [],
+      );
+      expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+      for (final actor in profiles) {
+        for (final secret in actor.secrets) {
+          expect(request.messages.last.text, isNot(contains(secret)));
+        }
+      }
+    }
+  });
+
+  test('M14 Ninth Hour records three separate nights and mutually exclusive archival requests', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:ninth-hour-rebuilt');
+    await adventure('ninth', scenario, adultOptIn: true);
+    await planned('ninth', 'open-ninth', PlayerAction.opening());
+    await advanceTo('ninth', 2);
+    final first = (await repo.head('ninth')).state;
+    expect(first.facts['night-one'], 'changed');
+    expect(first.facts['night-two'], isNull);
+    expect(first.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('first 21:00 transition')), isTrue);
+    await recordedCheck('ninth', 'record-shop');
+    await walk('ninth', ['library']);
+    await advanceTo('ninth', 1441);
+    final second = (await repo.head('ninth')).state;
+    expect(second.facts['night-two'], 'changed');
+    expect(second.facts['night-three'], isNull);
+    expect(second.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('second recorded 21:00')), isTrue);
+    await recordedCheck('ninth', 'record-second');
+    await walk('ninth', ['archive', 'station']);
+    await advanceTo('ninth', 2881);
+    expect((await repo.head('ninth')).state.facts['night-three'], 'changed');
+    await recordedCheck('ninth', 'record-third');
+    await walk('ninth', ['white-room']);
+    await advanceTo('ninth', 2910);
+    await recordedCheck('ninth', 'preserve-records');
+    final checkpoint = (await repo.head('ninth')).state;
+    expect(checkpoint.facts['request-status'], 'filed');
+    expect(checkpoint.facts['archive-choice'], 'preserve');
+    await expectLater(recordedCheck('ninth', 'review-records'), throwsFormatException);
+    expect(SocialPolicyResolver(scenario).forPair('player', 'npc:child').romanceEligible, isFalse);
+    await verifyRoundTrip('ninth');
+  });
+
+  test('M14 ELLEN verifies bounded recovery, local communication and independent authority', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:ellen-rebuilt');
+    await adventure('ellen', scenario, adultOptIn: true);
+    await planned('ellen', 'open-ellen', PlayerAction.opening());
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:ellen').romanceEligible, isTrue);
+    expect(social.forPair('player', 'npc:signal').romanceEligible, isFalse);
+    await planned('ellen', 'speak-ellen', PlayerAction.sayTo('npc:ellen', 'What is the local status?'));
+    await expectLater(planned('ellen', 'unreachable-remote',
+        PlayerAction.sayTo('npc:victor', 'Can you hear me?')), throwsFormatException);
+    await walk('ellen', ['junction', 'engineering']);
+    await advanceTo('ellen', 20);
+    await recordedCheck('ellen', 'inspect-bus');
+    await retryUntil('ellen', 'restore-bus', 'bus-status', 'stable');
+    await walk('ellen', ['life-support']);
+    await advanceTo('ellen', 45);
+    await recordedCheck('ellen', 'verify-air');
+    expect((await repo.head('ellen')).state.facts['air-status'], 'verified');
+    await walk('ellen', ['junction', 'infirmary']);
+    await advanceTo('ellen', 65);
+    await recordedCheck('ellen', 'check-crew');
+    await walk('ellen', ['junction', 'comms']);
+    await advanceTo('ellen', 90);
+    await planned('ellen', 'speak-remote', PlayerAction.sayTo('npc:victor', 'What are your public terms?'));
+    await recordedCheck('ellen', 'send-distress');
+    expect((await repo.head('ellen')).state.facts['distress'], 'sent');
+    await walk('ellen', ['junction', 'ops']);
+    await advanceTo('ellen', 135);
+    await recordedCheck('ellen', 'file-consent-review');
+    final checkpoint = (await repo.head('ellen')).state;
+    expect(checkpoint.facts['authority-choice'], 'independent-review');
+    expect(checkpoint.facts['authority-review-filed'], 'yes');
+    expect(checkpoint.rpg!.resources['air'], inInclusiveRange(0, 8));
+    expect(checkpoint.rpg!.resources['power'], inInclusiveRange(0, 10));
+    await expectLater(recordedCheck('ellen', 'file-command-review'), throwsFormatException);
+    await verifyRoundTrip('ellen');
+  });
+
+  test('M14 Analog Heart records voluntary public evidence and relief independently of relationships', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:analog-heart-rebuilt');
+    await adventure('analog', scenario, adultOptIn: true);
+    await planned('analog', 'open-analog', PlayerAction.opening());
+    await planned('analog', 'ask-mira', PlayerAction.sayTo('npc:mira', 'What information do you want?'));
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:mira').romanceEligible, isTrue);
+    expect(social.forPair('player', 'npc:architect').romanceEligible, isFalse);
+    await walk('analog', ['arcade', 'advocacy']);
+    await advanceTo('analog', 130);
+    await recordedCheck('analog', 'copy-statement');
+    await recordedCheck('analog', 'fund-community');
+    expect((await repo.head('analog')).state.rpg!.resources['credits'], 4);
+    await walk('analog', ['arcade', 'market', 'university']);
+    await advanceTo('analog', 150);
+    await recordedCheck('analog', 'copy-registry');
+    await walk('analog', ['market', 'helix']);
+    await advanceTo('analog', 155);
+    await recordedCheck('analog', 'copy-response');
+    await walk('analog', ['civic']);
+    await advanceTo('analog', 220);
+    await expectLater(recordedCheck('analog', 'file-review'), throwsFormatException);
+    await walk('analog', ['records']);
+    await retryUntil('analog', 'compare-classification', 'comparison', 'verified');
+    await walk('analog', ['civic']);
+    await recordedCheck('analog', 'file-review');
+    final checkpoint = (await repo.head('analog')).state;
+    expect(checkpoint.facts['dossier'], 'filed');
+    expect(checkpoint.facts['review-choice'], 'independent');
+    await expectLater(recordedCheck('analog', 'file-mediation'), throwsFormatException);
+    await verifyRoundTrip('analog');
+  });
+
+  test('M14 Last Light supports independent supplies, bounded danger and a verified local relay', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:last-light-rebuilt');
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:mika').romanceEligible, isFalse);
+    await adventure('last-light', scenario, adultOptIn: true);
+    await planned('last-light', 'open-last-light', PlayerAction.opening());
+    await planned('last-light', 'ask-june',
+        PlayerAction.sayTo('npc:june', 'What is the public shelter policy?'));
+    await walk('last-light', ['shelter', 'stores']);
+    await advanceTo('last-light', 25);
+    await recordedCheck('last-light', 'claim-reserve');
+    expect((await repo.head('last-light')).state.rpg!.resources['supplies'], 6);
+    await walk('last-light', ['garage']);
+    await advanceTo('last-light', 45);
+    await retryUntil('last-light', 'module-test', 'module-status', 'verified');
+    await walk('last-light', ['walkway', 'radio', 'checkpoint']);
+    await advanceTo('last-light', 90);
+    await recordedCheck('last-light', 'review-contact');
+    await walk('last-light', ['radio']);
+    await advanceTo('last-light', 115);
+    await retryUntil('last-light', 'relay-test', 'relay-status', 'verified');
+    await advanceTo('last-light', 200);
+    final relay = (await repo.head('last-light')).state;
+    if (relay.rpg!.resources['power']! < 1) {
+      await planned('last-light', 'spare-cell', PlayerAction.useItem('cell'));
+    }
+    await recordedCheck('last-light', 'send-status');
+    expect((await repo.head('last-light')).state.facts['status-packet'], 'sent');
+    await walk('last-light', ['walkway', 'garage', 'courtyard']);
+    final before = (await repo.head('last-light')).state.rpg!;
+    if (before.resources['effort']! < 2) {
+      await planned('last-light', 'rest-before-yard', PlayerAction.useItem('ration'));
+    }
+    final starting = (await repo.head('last-light')).state.rpg!;
+    await recordedCheck('last-light', 'courtyard-encounter');
+    final checkpoint = (await repo.head('last-light')).state;
+    expect(checkpoint.facts['yard-encounter'], 'resolved');
+    final recovered = checkpoint.facts['yard-result'] == 'recovered';
+    expect(checkpoint.facts['yard-result'], isIn(['recovered', 'withdrawn']));
+    expect(checkpoint.rpg!.resources['effort'],
+        (starting.resources['effort']! - (recovered ? 2 : 3)).clamp(0, 8));
+    expect(checkpoint.rpg!.resources['supplies'],
+        (starting.resources['supplies']! + (recovered ? 2 : 0)).clamp(0, 10));
+    await expectLater(recordedCheck('last-light', 'courtyard-encounter'), throwsFormatException);
+    await verifyRoundTrip('last-light');
   });
 
   test(
