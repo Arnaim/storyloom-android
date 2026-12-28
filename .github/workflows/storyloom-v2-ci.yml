@@ -58,8 +58,29 @@ jobs:
           flutter analyze --fatal-infos integration_test
       - name: Unit and widget tests
         run: flutter test
-      - name: Android debug build
-        run: flutter build apk --debug
+      - name: Android release-mode beta build
+        env:
+          STORYLOOM_KEYSTORE_BASE64: ${{ secrets.STORYLOOM_KEYSTORE_BASE64 }}
+          STORYLOOM_STORE_PASSWORD: ${{ secrets.STORYLOOM_STORE_PASSWORD }}
+          STORYLOOM_KEY_ALIAS: ${{ secrets.STORYLOOM_KEY_ALIAS }}
+          STORYLOOM_KEY_PASSWORD: ${{ secrets.STORYLOOM_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          signing_mode=debug
+          if [[ -n "${STORYLOOM_KEYSTORE_BASE64}" || -n "${STORYLOOM_STORE_PASSWORD}" || -n "${STORYLOOM_KEY_ALIAS}" || -n "${STORYLOOM_KEY_PASSWORD}" ]]; then
+            if [[ -z "${STORYLOOM_KEYSTORE_BASE64}" || -z "${STORYLOOM_STORE_PASSWORD}" || -z "${STORYLOOM_KEY_ALIAS}" || -z "${STORYLOOM_KEY_PASSWORD}" ]]; then
+              echo "Incomplete distribution signing secrets; refusing to build with an unintended key." >&2
+              exit 1
+            fi
+            umask 077
+            export STORYLOOM_KEYSTORE_PATH="$RUNNER_TEMP/storyloom-distribution.keystore"
+            trap 'rm -f -- "$STORYLOOM_KEYSTORE_PATH"' EXIT
+            printf '%s' "$STORYLOOM_KEYSTORE_BASE64" | base64 --decode > "$STORYLOOM_KEYSTORE_PATH"
+            signing_mode=distribution
+          fi
+          unset STORYLOOM_KEYSTORE_BASE64
+          flutter build apk --release
+          printf 'STORYLOOM_BETA_SIGNING_MODE=%s\n' "$signing_mode" >> "$GITHUB_ENV"
       - name: Verify v2 identity and Android privacy policy
         id: verify-android
         run: |
@@ -75,12 +96,12 @@ jobs:
               raise SystemExit('Android package inspection tool is missing')
           output = subprocess.check_output([
               str(tools[-1]), 'dump', 'badging',
-              'build/app/outputs/flutter-apk/app-debug.apk',
+              'build/app/outputs/flutter-apk/app-release.apk',
           ], text=True)
           assert "package: name='io.storyloom.storyloom.v2'" in output
           assert "application-label:'Storyloom v2'" in output
           print('Verified separate v2 application ID and label.')
-          apk = 'build/app/outputs/flutter-apk/app-debug.apk'
+          apk = 'build/app/outputs/flutter-apk/app-release.apk'
           manifest = subprocess.check_output([
               str(tools[-1]), 'dump', 'xmltree', apk, 'AndroidManifest.xml',
           ], text=True)
@@ -110,23 +131,23 @@ jobs:
               assert 'E: ' in compiled
           print('Verified compiled Android backup exclusions and loopback-only cleartext policy.')
           PY
-      - name: Prepare identifiable M13 beta APK
-        run: python3 tool/prepare_beta_apk.py --apk build/app/outputs/flutter-apk/app-debug.apk --destination build/m13-beta --commit "$GITHUB_SHA"
+      - name: Prepare identifiable M14 beta APK
+        run: python3 tool/prepare_beta_apk.py --apk build/app/outputs/flutter-apk/app-release.apk --destination build/m14-beta --commit "$GITHUB_SHA" --signing-mode "$STORYLOOM_BETA_SIGNING_MODE"
       - name: Save beta APK and build receipt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: storyloom-v2-m13-beta-${{ github.sha }}
-          path: build/m13-beta/
+          name: storyloom-v2-m14-beta-${{ github.sha }}
+          path: build/m14-beta/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
       - name: Retain failed build diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: storyloom-v2-m13-build-diagnostics-${{ github.sha }}
+          name: storyloom-v2-m14-build-diagnostics-${{ github.sha }}
           path: |
-            build/app/outputs/flutter-apk/app-debug.apk
-            build/m13-beta/Storyloom_v2_M13_apksigner.txt
+            build/app/outputs/flutter-apk/app-release.apk
+            build/m14-beta/Storyloom_v2_M14_apksigner.txt
           if-no-files-found: warn
           retention-days: 14
 

@@ -56,6 +56,11 @@ class ReaderSceneArtwork extends StatelessWidget {
           actorLocations: actorLocations,
           available: available,
         );
+        // A partially installed pack can have valid artwork for a different
+        // location or actor. Avoid a large empty frame at this checkpoint.
+        if (background == null && portrait == null) {
+          return const SizedBox.shrink();
+        }
         final colors = Theme.of(context).colorScheme;
         return Padding(
           padding: const EdgeInsets.only(top: 12),

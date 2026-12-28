@@ -11,11 +11,14 @@ The `storyloom-v2` branch now opens the functional **Storyloom v2** interface by
 default: scenario browsing, adventure entry, streaming reading, scenario authoring,
 portable import/export and provider settings. M12 adds bounded checkpoint paging,
 optional daily AI limits, persistent usage estimates, defensive input limits and
-adventure backups. M13 prepares a downloadable **2.0.0-beta.13** Android build,
-native integration tests and a device acceptance checklist. Physical-device and
-live-provider acceptance remains explicit; merging stable `main` and a signed
-release are reserved for M14. M15 then
-recreates and redoes all 16 built-in stories. See the
+adventure backups. M14 prepares the **2.0.0-beta.14** Android build with fourteen rewritten
+launch stories and second-edition gameplay rules, independent NPCs,
+improved narration and recall, optional crafting, equipment and companions,
+and a configurable reader. Artwork is optional; unfinished packs will be
+added in a later update. The [M14 release gate](docs/storyloom-v2/M14H.md)
+describes the APK artifact, signing requirements and remaining acceptance.
+Physical-device and live-provider acceptance remains explicit; stable
+`main` is not automatically merged. See the
 [M12 implementation report](docs/storyloom-v2/MILESTONE-12.md),
 [M13 beta testing report](docs/storyloom-v2/MILESTONE-13.md),
 [M11 interface report](docs/storyloom-v2/MILESTONE-11.md) and
@@ -23,9 +26,10 @@ recreates and redoes all 16 built-in stories. See the
 
 ## What you can do
 
-- **Discover 16 preserved built-in scenarios.** Search public titles,
-  descriptions, genres and tags; filter by audience and available mode. Existing
-  covers, branding, fonts and light/dark themes are retained.
+- **Discover 14 launch stories.** Search public titles, descriptions, genres
+  and tags; filter by audience and available mode. Existing historical editions
+  remain available to their pinned adventures. Bundled artwork is optional;
+  existing covers, branding, fonts and light/dark themes are retained.
 - **Choose an experience.** Character focuses on conversation, Story supports
   scene momentum with limited background activity, and Living World gives NPCs
   more autonomous activity as committed actions advance time. Scenarios control
@@ -35,7 +39,8 @@ recreates and redoes all 16 built-in stories. See the
   original revision, even after an author changes the scenario. Opening a screen
   does not generate a scene or advance time.
 - **Direct the next turn.** Use Say or Do, choose an available conversation
-  partner, Continue, Wait, travel, or use authored RPG checks and items. Generate
+  partner, Continue, Wait, travel, or use authored RPG checks, items, recipes,
+  equipment and available companion agreements. Generate
   the opening only when you press **Begin story**.
 - **Read streamed narration with clear save boundaries.** Streaming text is a
   provisional draft. Only a successful, validated commit becomes a saved scene.

@@ -101,6 +101,7 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--signing-mode", choices=("debug", "distribution"), required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         raise SystemExit("An exact Git commit is required.")
@@ -119,15 +120,15 @@ def main():
         raise SystemExit("Cannot identify the beta package.")
     application_id, version_code, version_name = package.groups()
     if (application_id, version_code, version_name) != (
-        "io.storyloom.storyloom.v2", "13", "2.0.0-beta.13-v2"
+        "io.storyloom.storyloom.v2", "14", "2.0.0-beta.14-v2"
     ):
-        raise SystemExit("The beta identity/version does not match M13.")
+        raise SystemExit("The beta identity/version does not match M14.")
     if minimum.group(1) != "24" or "application-label:'Storyloom v2'" not in badging:
         raise SystemExit("The beta label or minimum Android version changed.")
     try:
         certificate = verified_signer_certificate_sha256(
             aapt.with_name("apksigner"), args.apk,
-            public_output_path=args.destination / "Storyloom_v2_M13_apksigner.txt",
+            public_output_path=args.destination / "Storyloom_v2_M14_apksigner.txt",
         )
     except ValueError as error:
         raise SystemExit(str(error)) from None
@@ -141,7 +142,7 @@ def main():
     with args.apk.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     args.destination.mkdir(parents=True, exist_ok=True)
-    apk_name = "Storyloom_v2_M13_beta.apk"
+    apk_name = "Storyloom_v2_M14_beta.apk"
     delivered = args.destination / apk_name
     shutil.copyfile(args.apk, delivered)
     receipt = {
@@ -151,24 +152,25 @@ def main():
         "version_name": version_name,
         "version_code": int(version_code),
         "minimum_android_api": int(minimum.group(1)),
-        "build_type": "debug beta",
+        "build_type": "release-mode beta",
+        "signing_mode": args.signing_mode,
         "apk": apk_name,
         "bytes": delivered.stat().st_size,
         "sha256": digest,
         "native_abis": abis,
         "signer_certificate_sha256": certificate,
         "acceptance": "Check the native jobs for this exact commit; packaging alone is not device acceptance.",
-        "upgrade_note": "A later beta or production release may use a different certificate. Back up adventures before changing builds; do not clear data to bypass an installation error.",
+        "upgrade_note": "Android requires the same application ID and signing certificate for an in-place upgrade. Debug-signed CI betas may differ. Back up adventures before changing builds; do not clear data to bypass an installation error.",
     }
-    (args.destination / "Storyloom_v2_M13_build.json").write_text(
+    (args.destination / "Storyloom_v2_M14_build.json").write_text(
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8"
     )
-    (args.destination / "Storyloom_v2_M13_SHA256.txt").write_text(
+    (args.destination / "Storyloom_v2_M14_SHA256.txt").write_text(
         f"{digest}  {apk_name}\n", encoding="utf-8"
     )
     shutil.copyfile(
-        "docs/storyloom-v2/M13-DEVICE-CHECKLIST.md",
-        args.destination / "Storyloom_v2_M13_device_checklist.md",
+        "docs/storyloom-v2/M14-DEVICE-CHECKLIST.md",
+        args.destination / "Storyloom_v2_M14_device_checklist.md",
     )
     print(json.dumps(receipt, indent=2))
 

@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyloom/v2/presentation/built_in_story_art.dart';
+import 'package:storyloom/v2/presentation/material_compat.dart';
+import 'package:storyloom/v2/presentation/reader_scene_artwork.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,6 +106,21 @@ void main() {
         codec.dispose();
       }
     }
+  });
+
+  testWidgets('unmapped current scene never displays an empty artwork frame', (tester) async {
+    final available = (await tester.runAsync(() => StoryArtBundle.available))!;
+    expect(BuiltInStoryArt.hasSceneArt(id, available), isTrue);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: ReaderSceneArtwork(
+        scenarioId: id, locationName: 'Unmapped location',
+        actorLocations: {'player': 'loc:unmapped'},
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.byType(AspectRatio), findsNothing);
+    expect(find.byType(Image), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   test('absent actors, unknown actors, and missing locations use fallback', () {
