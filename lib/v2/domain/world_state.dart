@@ -68,7 +68,8 @@ final class WorldState {
     }
     for (final entry in this.relationships.entries) {
       final edge = entry.value;
-      if (entry.key != edge.key || !hasActor(edge.from) || !hasActor(edge.to)) {
+      if (entry.key != edge.key || !hasActor(edge.from) || !hasActor(edge.to) ||
+          (edge.social?.lastMinute ?? 0) > minute) {
         throw const FormatException('Invalid relationship reference');
       }
     }
