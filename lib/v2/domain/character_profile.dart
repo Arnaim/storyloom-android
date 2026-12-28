@@ -65,7 +65,7 @@ final class CharacterProfile {
     required this.values, required this.fears, required this.knowledge,
     required this.secrets, required this.initialLocationId,
     required this.publicDescription, required this.publicPersonality,
-    required this.publicSpeechStyle,
+    required this.publicSpeechStyle, required this.publicProfession,
   });
 
   final String id;
@@ -85,6 +85,7 @@ final class CharacterProfile {
   final String publicDescription;
   final String publicPersonality;
   final String publicSpeechStyle;
+  final String publicProfession;
 
   CharacterAgeBand get ageBand => ageYears == null ? CharacterAgeBand.unknown
       : ageYears! < 18 ? CharacterAgeBand.minor : CharacterAgeBand.adult;
@@ -129,6 +130,7 @@ final class CharacterProfile {
       publicDescription: _string(public['description']),
       publicPersonality: _string(public['personality']),
       publicSpeechStyle: _string(public['speech_style']),
+      publicProfession: _string(public['profession_class']),
     );
   }
 
