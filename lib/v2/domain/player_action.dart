@@ -1,0 +1,65 @@
+import 'json_value.dart';
+
+enum PlayerActionKind { opening, say, act, continueStory, wait, move }
+
+/// Explicit player intent. Free-form prose remains prose: the model cannot
+/// silently turn dialogue into a different player command.
+final class PlayerAction {
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId);
+
+  final PlayerActionKind kind;
+  final String text;
+  final int? minutes;
+  final String? destinationId;
+
+  factory PlayerAction.opening() =>
+      PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
+  factory PlayerAction.say(String text) =>
+      PlayerAction._(PlayerActionKind.say, _text(text), null, null);
+  factory PlayerAction.act(String text) =>
+      PlayerAction._(PlayerActionKind.act, _text(text), null, null);
+  factory PlayerAction.continueStory() =>
+      PlayerAction._(PlayerActionKind.continueStory, 'Continue story', null, null);
+
+  factory PlayerAction.wait(int minutes) {
+    if (minutes < 1 || minutes > 1440) {
+      throw const FormatException('Wait must be between 1 and 1440 minutes');
+    }
+    return PlayerAction._(PlayerActionKind.wait, 'Wait $minutes minutes', minutes, null);
+  }
+
+  factory PlayerAction.move(String destinationId) {
+    final id = requireText(destinationId, 'destination ID');
+    if (id.length > 512) throw const FormatException('Destination ID too long');
+    return PlayerAction._(PlayerActionKind.move, 'Travel to $id', null, id);
+  }
+
+  static String _text(String text) {
+    final value = requireText(text.trim(), 'player action');
+    if (value.length > 8000) throw const FormatException('Player action too long');
+    return value;
+  }
+
+  Map<String, Object?> toJson() => {
+    'kind': kind.name, 'text': text,
+    if (minutes != null) 'minutes': minutes,
+    if (destinationId != null) 'destinationId': destinationId,
+  };
+
+  factory PlayerAction.fromJson(Object? value) {
+    final data = jsonObject(value);
+    final kind = PlayerActionKind.values.byName(requireText(data['kind'], 'action kind'));
+    final action = switch (kind) {
+      PlayerActionKind.opening => PlayerAction.opening(),
+      PlayerActionKind.say => PlayerAction.say(requireText(data['text'], 'speech')),
+      PlayerActionKind.act => PlayerAction.act(requireText(data['text'], 'action')),
+      PlayerActionKind.continueStory => PlayerAction.continueStory(),
+      PlayerActionKind.wait => PlayerAction.wait(requireInt(data['minutes'], 'minutes', min: 1)),
+      PlayerActionKind.move => PlayerAction.move(requireText(data['destinationId'], 'destination')),
+    };
+    if (canonicalJson(action.toJson()) != canonicalJson(data)) {
+      throw const FormatException('Invalid action envelope');
+    }
+    return action;
+  }
+}
