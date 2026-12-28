@@ -1,6 +1,7 @@
 import 'character_profile.dart';
 import 'character_state.dart';
 import 'json_value.dart';
+import 'scenario_definition.dart';
 import 'world_records.dart';
 import 'world_state.dart';
 
@@ -219,7 +220,7 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
         // Character mode permits a single explicit conversational pair before
         // a physical location is assigned. Unknown locations in world/story
         // mode never imply co-presence.
-        final abstractConversation = previous.mode.name == 'character' &&
+        final abstractConversation = previous.mode == ExperienceMode.character &&
             actors.length == 2 && actors.containsKey(speaker) &&
             actors.containsKey(recipient) && place == null && actors[recipient] == null;
         if (source == null || source.holderId != speaker || speaker == recipient ||
