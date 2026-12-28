@@ -39,7 +39,8 @@ final class TurnCommit {
        action = requireText(action, 'action'),
        narration = requireText(narration, 'narration'),
        events = List.unmodifiable(events) {
-    if (playerAction != null && playerAction!.text != this.action) {
+    final typedAction = this.playerAction;
+    if (typedAction != null && typedAction.text != this.action) {
       throw const FormatException('Action metadata differs from action text');
     }
   }
