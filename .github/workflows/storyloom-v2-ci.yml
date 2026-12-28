@@ -1,0 +1,47 @@
+name: Storyloom v2 verification
+
+on:
+  push:
+    branches: [storyloom-v2]
+  pull_request:
+    branches: [storyloom-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storyloom-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Preserve existing scenario content and visual assets
+        run: |
+          git diff --exit-code 157a7e899e88e97a0d7e00441cafb315eeecbd26 HEAD -- lib/data/seed_scenarios.dart lib/ui/theme.dart assets/covers assets/branding assets/fonts
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Record toolchain
+        run: |
+          flutter --version
+          dart --version
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Static analysis
+        run: flutter analyze
+      - name: Unit and widget tests
+        run: flutter test
+      - name: Android debug build
+        run: flutter build apk --debug
