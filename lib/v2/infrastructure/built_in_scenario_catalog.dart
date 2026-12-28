@@ -1,6 +1,7 @@
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
 import 'built_ins/arcanum_rebuilt.dart';
+import 'built_ins/summoned_together.dart';
 import 'built_ins/unhurried.dart';
 import 'built_ins/unhurried_road.dart';
 import 'legacy_scenario_catalog.dart';
@@ -14,6 +15,7 @@ final class BuiltInScenarioCatalog {
     unhurriedScenario(),
     unhurriedRoadScenario(),
     arcanumRebuiltScenario(),
+    summonedTogetherScenario(),
   ]);
 
   static final Map<String, String> _canonical = {
@@ -30,6 +32,7 @@ final class BuiltInScenarioCatalog {
     'legacy:walking-path',
     'legacy:second-life-unhurried',
     'legacy:arcanum-academy',
+    'legacy:entire-class-isekai',
   };
 
   static bool isRetired(String id) => _retired.contains(id);

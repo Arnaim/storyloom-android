@@ -182,6 +182,11 @@ ${rules is String ? rules : ''}
     // Current intent and a small recent scene window supply retrieval terms.
     final query = [
       action.text,
+      // On the first turn, the authored opening is the available scene
+      // reference. Prefer its named participants over arbitrary cast order.
+      if (action.kind == PlayerActionKind.opening &&
+          scenario.source['opening_scene'] is String)
+        _bounded(scenario.source['opening_scene'] as String, 2400),
       for (final turn in sceneHistory.reversed.take(2))
         memoryExcerpt(turn.narration, 600),
     ].join(' ');

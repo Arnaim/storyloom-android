@@ -10,6 +10,7 @@ import 'package:storyloom/v2/application/scenario_authoring_service.dart';
 import 'package:storyloom/v2/application/scenario_catalog.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
+import 'package:storyloom/v2/application/turn_context.dart';
 import 'package:storyloom/v2/domain/character_profile.dart';
 import 'package:storyloom/v2/domain/json_value.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
@@ -173,7 +174,9 @@ void main() {
       expect(canonicalJson(stored.toJson()), canonicalJson(original.toJson()));
       expect(await repo.scenarios.listScenarioRevisions(original.id), [1]);
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
-      if (const {'legacy:walking-path', 'legacy:arcanum-academy'}.contains(original.id)) {
+      if (const {
+        'legacy:walking-path', 'legacy:arcanum-academy', 'legacy:entire-class-isekai',
+      }.contains(original.id)) {
         expect(summaries.any((entry) => entry.id == original.id), isFalse);
         continue;
       }
@@ -196,6 +199,12 @@ void main() {
     expect(academyCard.title, 'Arcanum Academy');
     expect(academyCard.actorCount, 13);
     expect(academyCard.rpgConfigured, isTrue);
+    final classCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:summoned-together',
+    );
+    expect(classCard.title, "Summoned Together: Another World's Class");
+    expect(classCard.actorCount, 37);
+    expect(classCard.rpgConfigured, isTrue);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
@@ -321,6 +330,80 @@ void main() {
         k.claim.contains('orientation bulletin')), isTrue);
     final exported = await repo.backups.exportAdventure('academy');
     final restored = await repo.backups.restore(exported, newAdventureId: 'academy-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  });
+
+
+  test('M14 Summoned Together boots all 32 students with bounded opening context and independent choices', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:summoned-together');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 18);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(37));
+    final classmates = profiles.where((p) => p.profession.startsWith('Classmate /')).toList();
+    expect(classmates, hasLength(31));
+    expect(classmates.every((p) => (p.ageYears == 18 || p.ageYears == 19) &&
+        p.initialLocationId == 'loc:temple' &&
+        p.goals.length == 2 && p.publicDescription.isNotEmpty &&
+        p.publicPersonality.isNotEmpty && p.secrets.isNotEmpty), isTrue);
+    expect(classmates.map((p) => p.name).toSet(), hasLength(31));
+    final world = WorldSimulationDefinition.fromScenario(scenario);
+    expect(world.routines, hasLength(32));
+    expect(world.tasks, hasLength(12));
+    expect(world.timedEvents, hasLength(5));
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:arakawa').romanceEligible, isFalse);
+    expect(social.forPair('player', 'npc:airi').romanceEligible, isTrue);
+    await adventure('class', scenario, adultOptIn: true);
+    final genesis = await repo.head('class');
+    final opening = PlayerAction.opening();
+    final plan = const LocalTurnPlanner().plan(
+      scenario: scenario, before: genesis.state, action: opening,
+      revision: 1, requestId: 'class-opening',
+    );
+    expect(plan.state.characters, hasLength(37));
+    expect(plan.state.actorLocations['player'], 'loc:temple');
+    for (final student in classmates) {
+      expect(plan.state.actorLocations[student.id], 'loc:temple');
+    }
+    final intent = TurnIntent(
+      requestId: 'class-opening', sourceId: 'class', expectedHead: 0,
+      action: opening, profile: AiProfile(
+        id: 'test-profile', provider: AiProvider.gemini, model: 'gemini-test',
+      ),
+    );
+    final request = const TurnContextBuilder().narration(
+      intent: intent, scenario: scenario, before: genesis.state,
+      planned: plan.state, history: const [],
+    );
+    expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+    final prompt = jsonDecode(request.messages.last.text) as Map<String, dynamic>;
+    final views = prompt['narratorCharacterProfiles'] as List;
+    expect(views.map((v) => (v as Map)['id']).toSet(),
+        {'npc:airi', 'npc:arakawa', 'npc:aurelia', 'npc:haruto'});
+    expect(request.messages.last.text, isNot(contains(
+        'He doubts that he wants to be a leader at all')));
+    await planned('class', 'class-start', opening);
+    await planned('class', 'ask-haruto', PlayerAction.sayTo('npc:haruto', 'What do we know?'));
+    await planned('class', 'walk-guest', PlayerAction.move('loc:guest-hall'));
+    await planned('class', 'wait-civil-offer', PlayerAction.wait(50));
+    final civil = (await repo.head('class')).state;
+    expect(civil.facts['civil-offer'], 'posted');
+    expect(civil.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('temporary lodging')), isTrue);
+    await planned('class', 'compare-terms', PlayerAction.check('compare-contracts'));
+    await planned('class', 'walk-capital', PlayerAction.move('loc:capital'));
+    await planned('class', 'walk-guild', PlayerAction.move('loc:guild'));
+    await planned('class', 'wait-guild-offer', PlayerAction.wait(80));
+    final checkpoint = (await repo.head('class')).state;
+    expect(checkpoint.facts['guild-offer'], 'posted');
+    expect(checkpoint.actorLocations['player'], 'loc:guild');
+    expect(checkpoint.rpg!.attempts['compare-contracts'], 1);
+    expect(checkpoint.actorLocations.entries.where((e) =>
+        e.key != 'player' && e.value != 'loc:temple'), isNotEmpty);
+    final exported = await repo.backups.exportAdventure('class');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'class-restored');
     expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
         canonicalJson(checkpoint.toJson()));
   });
