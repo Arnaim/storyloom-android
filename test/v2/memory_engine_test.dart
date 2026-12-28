@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/character_engine.dart';
 import 'package:storyloom/v2/application/memory_engine.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_context.dart';
@@ -56,6 +57,61 @@ void main() {
     expect(built.estimatedInputTokens, lessThanOrEqualTo(request.inputTokenBudget));
     return jsonDecode(built.messages.last.text) as Map<String, dynamic>;
   }
+
+  test('continuity excerpts preserve the ending and bound Unicode runes', () {
+    final text = 'Opening beat. ${List.filled(400, '🧭').join()} Final question?';
+    final excerpt = continuityExcerpt(text, 90);
+    expect(excerpt.runes, hasLength(90));
+    expect(excerpt, startsWith('Opening beat.'));
+    expect(excerpt, endsWith('Final question?'));
+    expect(excerpt, contains('[...]'));
+    expect(continuityExcerpt('short', 10), 'short');
+    expect(continuityExcerpt('abc🧭', 1), '🧭');
+  });
+
+  test('long narration ends survive capture, prompt and history omission', () {
+    final action = PlayerAction.act('Inspect the hall.');
+    final narration = 'The door opens. ${List.filled(1500, 'x').join()} Final question: where is the compass?';
+    final state = accept(initial(), intent('first', 0, action), narration);
+    expect(state.memories['episode:first']!.text, contains('Final question'));
+    final request = intent('next', 1, PlayerAction.continueStory());
+    // Even when history is unavailable, the current episode must not vanish.
+    expect(canonicalJson(prompt(state, request)['longTermMemory']), contains('Final question'));
+    final turn = TurnCommit(timelineId: 'root', requestId: 'first',
+      expectedRevision: 0, action: action.text, playerAction: action,
+      narration: narration, events: []);
+    final data = prompt(state, request, history: [turn]);
+    expect(canonicalJson(data['recentTurns']), contains('Final question'));
+    expect(canonicalJson(data['longTermMemory']), isNot(contains('episode:first')));
+  });
+
+  test('structured actor and destination links survive even without a name', () {
+    final before = initial();
+    final spoken = accept(before, intent('directed', 0,
+      PlayerAction.sayTo('npc:ari', 'I promise to return tomorrow.')), 'A nod.');
+    expect(spoken.memories['episode:directed']!.entityIds, contains('npc:ari'));
+    expect(spoken.memories['promise:directed']!.entityIds, contains('npc:ari'));
+    final moved = accept(before, intent('travel', 0,
+      PlayerAction.move('location:hall')), 'A quiet doorway.');
+    expect(moved.memories['episode:travel']!.entityIds, contains('location:hall'));
+  });
+
+  test('directed dialogue retrieves old actor-linked memories without a name', () {
+    final before = initial();
+    final state = reduceWorld(before, [
+      ...const CharacterEngine().bootstrap(scenario, before, 1),
+      WorldEvent.moveActor('player', 'location:hall'),
+      WorldEvent.moveActor('npc:ari', 'location:hall'),
+      WorldEvent.recordMemory(MemoryRecord(id: 'old-actor-link', kind: MemoryKind.episodic,
+        ownerId: 'player', text: 'Cobalt compass.', importance: 45, evidenceId: 'old',
+        revision: 1, origin: MemoryOrigin.narration, entityIds: ['npc:ari'])),
+    ]);
+    final request = intent('direct-recall', 40,
+      PlayerAction.sayTo('npc:ari', 'What now?'));
+    final data = prompt(state, request);
+    expect(data['dialogueTargetId'], 'npc:ari');
+    expect(canonicalJson(data['longTermMemory']), contains('old-actor-link'));
+  });
 
   test('legacy memory JSON remains byte-compatible for prior timeline replay', () {
     final old = {

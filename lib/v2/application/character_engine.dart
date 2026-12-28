@@ -238,12 +238,16 @@ final class CharacterEngine {
       {required String query, String? targetActorId, String? focusActorId, int limit = 4}) {
     if (limit < 1 || limit > 16) throw const FormatException('Invalid narrator actor limit');
     final mentioned = mentionedMemoryEntities(scenario, query).toSet();
+    final terms = memoryTerms(query);
     final playerLocation = state.actorLocations['player'];
     final profiles = scenarioCharacters(scenario).toList()
       ..sort((a, b) {
-        int rank(CharacterProfile p) => p.id == targetActorId || p.id == focusActorId ? 0
-            : mentioned.contains(p.id) ? 1
-            : playerLocation != null && state.actorLocations[p.id] == playerLocation ? 2 : 3;
+        int rank(CharacterProfile p) {
+          if (p.id == targetActorId || p.id == focusActorId) return 0;
+          final local = playerLocation != null && state.actorLocations[p.id] == playerLocation;
+          if (local) return mentioned.contains(p.id) ? 1 : 2;
+          return mentioned.contains(p.id) ? 3 : 4;
+        }
         final cmp = rank(a).compareTo(rank(b));
         return cmp != 0 ? cmp : a.id.compareTo(b.id);
       });
@@ -264,8 +268,10 @@ final class CharacterEngine {
       final beliefs = state.knowledge.values.where((k) => k.holderId == profile.id &&
           roots.contains(knowledgeRoot(k, state.knowledge))).toList()
         ..sort((a, b) {
-          final confidence = b.confidence.compareTo(a.confidence);
-          return confidence != 0 ? confidence : a.id.compareTo(b.id);
+          int score(KnowledgeRecord record) =>
+              memoryTerms(record.claim).intersection(terms).length * 100 + record.confidence;
+          final relevance = score(b).compareTo(score(a));
+          return relevance != 0 ? relevance : a.id.compareTo(b.id);
         });
       views.add({
         'id': profile.id, 'name': profile.name, 'ageBand': profile.ageBand.name,

@@ -70,6 +70,16 @@ void main() {
     requestId: id, sourceId: 'root', expectedHead: rev, action: action, profile: profile,
   );
 
+  test('local cast takes priority over an absent mentioned actor', () {
+    final scenario = fixture();
+    final state = reduceWorld(initialized(scenario), [
+      WorldEvent.moveActor('player', 'location:hall'),
+    ]);
+    final views = engine.narratorViews(scenario, state, query: 'Bo', limit: 1);
+    expect(views.single['id'], 'npc:a');
+    expect(views.single['presence'], 'confirmedCoLocated');
+  });
+
   test('all 16 legacy scenarios adapt without rewriting source; ages remain separate from rating', () {
     final scenarios = LegacyScenarioCatalog().load();
     expect(scenarios, hasLength(16));

@@ -10,6 +10,24 @@ import 'turn_journal.dart';
 String memoryExcerpt(String text, int maxRunes) =>
     String.fromCharCodes(text.runes.take(maxRunes));
 
+/// Bounded extractive continuity reference. Keep the opening and the ending
+/// (where a question, offer, or unresolved decision often appears). The gap
+/// is explicit and no new story text is invented.
+String continuityExcerpt(String text, int maxRunes) {
+  if (maxRunes < 1) throw RangeError.value(maxRunes, 'maxRunes');
+  final points = text.runes.toList(growable: false);
+  if (points.length <= maxRunes) return text;
+  const gap = '\n[...]\n';
+  if (maxRunes <= gap.length + 1) {
+    return String.fromCharCodes(points.skip(points.length - maxRunes));
+  }
+  final remaining = maxRunes - gap.length;
+  final head = remaining ~/ 3;
+  final tail = remaining - head;
+  return String.fromCharCodes(points.take(head)) + gap +
+      String.fromCharCodes(points.skip(points.length - tail));
+}
+
 /// Match complete names rather than arbitrary substrings. Entity links aid
 /// retrieval only; they do not prove presence, knowledge or participation.
 List<String> mentionedMemoryEntities(ScenarioDefinition scenario, String text) {
@@ -44,12 +62,20 @@ final class MemoryEngine {
     final evidence = 'turn:${intent.requestId}';
     final records = <MemoryRecord>[];
     final action = intent.action;
-    final speech = memoryExcerpt(action.text, 360);
-    final scene = memoryExcerpt(narration, 700);
+    final speech = continuityExcerpt(action.text, 360);
+    final scene = continuityExcerpt(narration, 700);
     final text = 'Action: $speech\nNarration excerpt: $scene';
     final entities = mentionedMemoryEntities(scenario, text);
     final location = before.actorLocations['player'];
-    final entityIds = <String>{...entities, ?location};
+    // Structured commands link their actual selected target/destination
+    // even if neither name occurs in the bounded narration excerpt.
+    final commandLinks = <String>{
+      if (action.targetActorId != null && before.hasActor(action.targetActorId!))
+        action.targetActorId!,
+      if (action.destinationId != null && before.locationIds.contains(action.destinationId))
+        action.destinationId!,
+    };
+    final entityIds = <String>{...entities, ...commandLinks, ?location};
     records.add(MemoryRecord(
       id: 'episode:${intent.requestId}', kind: MemoryKind.episodic,
       ownerId: 'player', text: text, importance: action.kind == PlayerActionKind.opening ? 75 : 45,
@@ -70,7 +96,7 @@ final class MemoryEngine {
           id: 'promise:${intent.requestId}', kind: MemoryKind.promise,
           ownerId: 'player', text: promise, importance: 95, evidenceId: evidence,
           revision: revision, origin: MemoryOrigin.playerAction,
-          entityIds: mentionedMemoryEntities(scenario, promise),
+          entityIds: {...mentionedMemoryEntities(scenario, promise), ...commandLinks},
         ));
       }
     }
@@ -118,7 +144,7 @@ final class MemoryEngine {
         records.add(MemoryRecord(
           id: 'summary:${intent.requestId}', kind: MemoryKind.summary,
           ownerId: 'player', text: selected.map((m) =>
-            '[Turn ${m.revision}] ${memoryExcerpt(m.text, 240)}').join('\n'),
+            '[Turn ${m.revision}] ${continuityExcerpt(m.text, 240)}').join('\n'),
           importance: 55, evidenceId: evidence, revision: revision,
           origin: MemoryOrigin.extractiveSummary,
           entityIds: selected.expand((m) => m.entityIds),
