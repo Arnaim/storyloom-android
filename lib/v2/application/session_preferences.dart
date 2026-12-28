@@ -11,6 +11,8 @@ final class SessionPreferences {
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
+    this.dailyCallLimit = 0,
+    this.dailyTokenLimit = 0,
   }) {
     if (inputTokenBudget < 512 ||
         inputTokenBudget > 1000000 ||
@@ -18,7 +20,11 @@ final class SessionPreferences {
         maxOutputTokens > 32768 ||
         !temperature.isFinite ||
         temperature < 0 ||
-        temperature > 2) {
+        temperature > 2 ||
+        dailyCallLimit < 0 ||
+        dailyCallLimit > 100000 ||
+        dailyTokenLimit < 0 ||
+        dailyTokenLimit > 1000000000) {
       throw const FormatException('Invalid reading or generation preferences');
     }
   }
@@ -30,6 +36,11 @@ final class SessionPreferences {
   final int maxOutputTokens;
   final double temperature;
 
+  /// Optional local caps; zero leaves that cap disabled. Provider quotas are
+  /// independent and may be lower. Usage days are measured in UTC.
+  final int dailyCallLimit;
+  final int dailyTokenLimit;
+
   SessionPreferences copyWith({
     AiProfile? profile,
     bool clearProfile = false,
@@ -38,6 +49,8 @@ final class SessionPreferences {
     int? inputTokenBudget,
     int? maxOutputTokens,
     double? temperature,
+    int? dailyCallLimit,
+    int? dailyTokenLimit,
   }) => SessionPreferences(
     profile: clearProfile ? null : profile ?? this.profile,
     darkMode: darkMode ?? this.darkMode,
@@ -45,6 +58,8 @@ final class SessionPreferences {
     inputTokenBudget: inputTokenBudget ?? this.inputTokenBudget,
     maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
     temperature: temperature ?? this.temperature,
+    dailyCallLimit: dailyCallLimit ?? this.dailyCallLimit,
+    dailyTokenLimit: dailyTokenLimit ?? this.dailyTokenLimit,
   );
 
   Map<String, Object?> toJson() => {
@@ -55,6 +70,8 @@ final class SessionPreferences {
     'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens,
     'temperature': temperature,
+    'dailyCallLimit': dailyCallLimit,
+    'dailyTokenLimit': dailyTokenLimit,
   };
 
   factory SessionPreferences.fromJson(Object? value) {
@@ -67,6 +84,8 @@ final class SessionPreferences {
       'inputTokenBudget',
       'maxOutputTokens',
       'temperature',
+      'dailyCallLimit',
+      'dailyTokenLimit',
     };
     if (data.keys.any((key) => !keys.contains(key)) ||
         data['schema'] != 1 ||
@@ -84,6 +103,14 @@ final class SessionPreferences {
       inputTokenBudget: requireInt(data['inputTokenBudget'], 'input budget'),
       maxOutputTokens: requireInt(data['maxOutputTokens'], 'output limit'),
       temperature: (data['temperature'] as num).toDouble(),
+      dailyCallLimit: requireInt(
+        data['dailyCallLimit'] ?? 0,
+        'daily call limit',
+      ),
+      dailyTokenLimit: requireInt(
+        data['dailyTokenLimit'] ?? 0,
+        'daily token limit',
+      ),
     );
   }
 }

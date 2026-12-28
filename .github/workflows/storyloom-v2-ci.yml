@@ -52,12 +52,14 @@ jobs:
         run: flutter test
       - name: Android debug build
         run: flutter build apk --debug
-      - name: Verify side-by-side v2 identity
+      - name: Verify v2 identity and Android privacy policy
         run: |
           python3 - <<'PY'
           import os
           import pathlib
+          import re
           import subprocess
+          import xml.etree.ElementTree as ET
           sdk = pathlib.Path(os.environ['ANDROID_HOME'])
           tools = sorted(sdk.glob('build-tools/*/aapt'))
           if not tools:
@@ -69,4 +71,33 @@ jobs:
           assert "package: name='io.storyloom.storyloom.v2'" in output
           assert "application-label:'Storyloom v2'" in output
           print('Verified separate v2 application ID and label.')
+          apk = 'build/app/outputs/flutter-apk/app-debug.apk'
+          manifest = subprocess.check_output([
+              str(tools[-1]), 'dump', 'xmltree', apk, 'AndroidManifest.xml',
+          ], text=True)
+          assert re.search(r'android:allowBackup[^\n]*\(type 0x12\)0x0\b', manifest)
+          for attribute in ('fullBackupContent', 'dataExtractionRules', 'networkSecurityConfig'):
+              assert 'android:' + attribute in manifest
+          resources = pathlib.Path('android/app/src/main/res/xml')
+          domains = {'root', 'file', 'database', 'sharedpref', 'external',
+                     'device_root', 'device_file', 'device_database', 'device_sharedpref'}
+          legacy = ET.parse(resources / 'backup_rules.xml').getroot()
+          modern = ET.parse(resources / 'data_extraction_rules.xml').getroot()
+          for section in (legacy, modern.find('cloud-backup'), modern.find('device-transfer')):
+              assert section is not None
+              assert {e.attrib['domain'] for e in section.findall('exclude')
+                      if e.attrib.get('path') == '.'} == domains
+              assert not section.findall('include')
+          network = ET.parse(resources / 'network_security_config.xml').getroot()
+          assert network.find('base-config').attrib['cleartextTrafficPermitted'] == 'false'
+          exceptions = network.findall('domain-config')
+          assert len(exceptions) == 1 and exceptions[0].attrib['cleartextTrafficPermitted'] == 'true'
+          assert {d.text for d in exceptions[0].findall('domain')} == {'localhost', '127.0.0.1', '::1', '[::1]'}
+          assert all(d.attrib.get('includeSubdomains') == 'false' for d in exceptions[0].findall('domain'))
+          for name in ('backup_rules.xml', 'data_extraction_rules.xml', 'network_security_config.xml'):
+              compiled = subprocess.check_output([
+                  str(tools[-1]), 'dump', 'xmltree', apk, 'res/xml/' + name,
+              ], text=True)
+              assert 'E: ' in compiled
+          print('Verified compiled Android backup exclusions and loopback-only cleartext policy.')
           PY

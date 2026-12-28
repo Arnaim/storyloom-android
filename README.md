@@ -9,11 +9,13 @@ timelines in a local SQLite database.
 
 The `storyloom-v2` branch now opens the functional **Storyloom v2** interface by
 default: scenario browsing, adventure entry, streaming reading, scenario authoring,
-portable import/export and provider settings. This remains a development build.
-Next is M12 performance, quota, security and backups; native device acceptance is
-M13; merging stable `main` and a signed release are reserved for M14. M15 then
+portable import/export and provider settings. M12 adds bounded checkpoint paging,
+optional daily AI limits, persistent usage estimates, defensive input limits and
+adventure backups. This remains a development build. Next is M13 native device
+acceptance; merging stable `main` and a signed release are reserved for M14. M15 then
 recreates and redoes all 16 built-in stories. See the
-[M11 implementation report](docs/storyloom-v2/MILESTONE-11.md) and
+[M12 implementation report](docs/storyloom-v2/MILESTONE-12.md),
+[M11 interface report](docs/storyloom-v2/MILESTONE-11.md) and
 [architecture charter](docs/storyloom-v2/ARCHITECTURE.md).
 
 ## What you can do
@@ -37,7 +39,8 @@ recreates and redoes all 16 built-in stories. See the
   Cancel an unfinished request or explicitly retry an eligible failed, cancelled
   or interrupted request with its original action and model settings.
 - **Explore alternate timelines.** Inspect earlier checkpoints, fork locally,
-  or regenerate into a new branch. The original scene remains available.
+  or regenerate into a new branch. Checkpoints load in pages of 40; paging leaves
+  the scene you are reading in place. The original scene remains available.
 - **Inspect what your player knows.** World, cast and memory views show scoped
   information and distinguish reports from observations. Complete internal state
   requires an explicit spoiler-diagnostics action.
@@ -49,6 +52,13 @@ recreates and redoes all 16 built-in stories. See the
   confirming import; conflicting identities can become separate copies. Export
   the exact reviewed revision with its attached artwork. Packages contain
   authored story material and may include spoilers.
+- **Back up an adventure with every branch.** Choose **Adventure backups** in
+  the library, save a file, or review a selected backup before confirming restore
+  as a separate adventure. Scenario content, attached artwork and accepted
+  history are included. Conflicting immutable content stops the whole restore.
+- **Set optional daily AI limits.** Settings distinguish conservative reserved
+  attempts/tokens from usage reported by the provider. Reading, restoring and
+  local simulation make no AI request.
 
 The v2 reader uses the engine's independent character knowledge, directional
 relationships, local memory retrieval, deterministic world simulation and optional
@@ -88,6 +98,14 @@ capabilities and optional observation extraction. Extraction is off by default;
 enabling it permits one additional batched AI call after narration. Local token
 estimates may differ from provider accounting.
 
+Daily limits default to off (`0`) and reset by UTC day. Every generation reserves
+its maximum permitted attempts and estimated input plus maximum output before
+sending. Model discovery reserves up to ten page attempts. Failed, cancelled or
+interrupted work retains its reservation; actual provider charges may differ.
+Provider-reported counts remain separate, and missing counts are shown as
+unknown. Provider cooldowns persist across app restarts and model changes on the
+same endpoint. These local limits do not change a provider's own quota or billing.
+
 ## Privacy, audience and preservation
 
 **Story data is stored on the device; relevant context is sent to your chosen AI
@@ -100,6 +118,12 @@ endpoint. They are separate from ordinary preferences and excluded from scenario
 packages, prompts and product error messages. Custom endpoints require explicit
 trust. Authenticated remote requests require HTTPS; an unauthenticated loopback
 endpoint is the transport exception.
+
+Android configuration excludes app data from automatic cloud backup and device
+transfer, including the v2 database and credentials. Explicit adventure backups
+are unencrypted files and can contain private story text and spoilers; choose a
+private destination. They exclude API keys, provider settings, usage history,
+unfinished requests and creator drafts. Native platform behavior is part of M13.
 
 Public scenario and cast views do not render raw NPC secrets or hidden rulebooks.
 Authors control the prose they mark public. Scenario editing, exports and revealed
@@ -117,7 +141,7 @@ app sandbox is separate from v1. The default v2 path neither opens nor migrates
 v1 adventures or credentials. Stable `main` remains the legacy line; the legacy
 source entry point is retained as `lib/main_legacy.dart` for development.
 A standalone legacy **scenario JSON** import creates a custom v2 scenario; it is
-not adventure migration. Adventure backup/restore is planned in M12.
+not adventure migration. Adventure backup/restore supports v2 adventures only.
 
 ## Build and verification
 
@@ -139,7 +163,8 @@ still uses debug signing and is not a signed distribution release.
 
 The [v2 workflow](.github/workflows/storyloom-v2-ci.yml) checks preservation of
 seed stories and visual assets, runs analysis and tests, builds the Android debug
-APK, and inspects its separate app identity. Actual results are commit-specific;
+APK, and inspects its separate app identity and compiled Android privacy-policy
+resources. Actual results are commit-specific;
 the commands below do not imply that a particular build has passed.
 
 ```bash
@@ -166,8 +191,8 @@ flutter build apk --debug
 
 The [module README](lib/v2/README.md) describes dependency boundaries. Historical
 reports live in [docs/storyloom-v2](docs/storyloom-v2/), and
-[PROGRESS.md](PROGRESS.md) retains the legacy development history. After M11, the accepted
-sequence is **M12 performance, quota, security and backups → M13 beta device
-testing → M14 acceptance, main merge and signed release → M15 recreate all 16
+[PROGRESS.md](PROGRESS.md) retains the legacy development history. After M12, the
+remaining sequence is **M13 beta device testing → M14 acceptance, main merge and
+signed release → M15 recreate all 16
 built-in stories**. The current story-preservation gate applies through M14;
 the dedicated story rebuild follows in M15.

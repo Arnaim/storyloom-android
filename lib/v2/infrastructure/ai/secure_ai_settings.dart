@@ -4,16 +4,17 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../application/ai_gateway.dart';
+import 'ai_bounds.dart';
 
 /// Separate v2 namespace; no legacy credential reads or silent migration.
 final class SecureAiSecretStore implements AiSecretStore {
   SecureAiSecretStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage(
-          aOptions: AndroidOptions(),
-        );
+    : _storage =
+          storage ?? const FlutterSecureStorage(aOptions: AndroidOptions());
 
   final FlutterSecureStorage _storage;
-  String _key(AiProfile profile) => 'storyloom.v2.ai.secret.${profile.credentialScope}';
+  String _key(AiProfile profile) =>
+      'storyloom.v2.ai.secret.${profile.credentialScope}';
 
   @override
   Future<String?> read(AiProfile profile) async {
@@ -26,11 +27,7 @@ final class SecureAiSecretStore implements AiSecretStore {
 
   @override
   Future<void> write(AiProfile profile, String key) async {
-    final value = key.trim();
-    if (value.isEmpty || !profile.permitsCredential ||
-        value.contains(RegExp(r'[\r\n]'))) {
-      throw const AiFailure(AiFailureKind.invalidRequest);
-    }
+    final value = normalizeAiCredential(profile, key);
     try {
       await _storage.write(key: _key(profile), value: value);
     } catch (_) {
@@ -58,7 +55,15 @@ final class AiProfileStore {
   List<AiProfile> load() {
     final raw = _preferences.getString(_key);
     if (raw == null) return const [];
-    final values = jsonDecode(raw) as List;
+    final values = decodeBoundedAiJson(
+      raw,
+      maxBytes: 64 * 1024,
+      maxDepth: 4,
+      maxNodes: 512,
+    );
+    if (values is! List || values.length > 16) {
+      throw const FormatException('Invalid profile metadata');
+    }
     final result = values.map(AiProfile.fromJson).toList();
     if (result.map((p) => p.id).toSet().length != result.length) {
       throw const FormatException('Duplicate profile IDs');
@@ -67,13 +72,16 @@ final class AiProfileStore {
   }
 
   Future<void> save(Iterable<AiProfile> profiles) async {
-    final values = profiles.toList();
-    if (values.map((p) => p.id).toSet().length != values.length) {
+    final values = profiles.take(17).toList();
+    if (values.length > 16 ||
+        values.map((p) => p.id).toSet().length != values.length) {
       throw const FormatException('Duplicate profile IDs');
     }
-    final saved = await _preferences.setString(
-      _key, jsonEncode(values.map((p) => p.toJson()).toList()),
-    );
+    final encoded = jsonEncode(values.map((p) => p.toJson()).toList());
+    if (aiUtf8Length(encoded) > 64 * 1024) {
+      throw const FormatException('Profile metadata exceeds its limit');
+    }
+    final saved = await _preferences.setString(_key, encoded);
     if (!saved) throw const AiFailure(AiFailureKind.credentialStore);
   }
 }

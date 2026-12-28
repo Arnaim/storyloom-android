@@ -291,8 +291,16 @@ final class _TimelineView extends StatelessWidget {
     final enabled =
         !controller.isWorking &&
         !controller.isLoading &&
+        !controller.isHistoryLoading &&
+        !controller.hasStaleHead &&
         !controller.hasExternalPending;
+    final canPage =
+        !controller.isWorking &&
+        !controller.isLoading &&
+        !controller.isHistoryLoading &&
+        !controller.hasStaleHead;
     return ListView(
+      key: const ValueKey('reader-timeline-scroll'),
       padding: const EdgeInsets.all(20),
       children: [
         const _SectionTitle('Keep every version'),
@@ -347,13 +355,66 @@ final class _TimelineView extends StatelessWidget {
           ),
         const SizedBox(height: 16),
         const _SectionTitle('Accepted checkpoints'),
+        if (controller.history.isNotEmpty)
+          Text(
+            'Checkpoints ${controller.historyFirstRevision}–${controller.historyLastRevision} of ${controller.head!.revision}',
+            key: const ValueKey('reader-history-window'),
+          ),
+        if (controller.isHistoryLoading)
+          const LinearProgressIndicator(semanticsLabel: 'Loading checkpoints'),
+        if (controller.historyProblem != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              controller.historyProblem!,
+              key: const ValueKey('reader-history-problem'),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: controller.isWorking || controller.isLoading
+                  ? null
+                  : controller.load,
+              child: const Text('Reload saved scene'),
+            ),
+          ),
+        ],
+        if (controller.hasOlderHistory || controller.hasNewerHistory) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (controller.hasOlderHistory)
+                OutlinedButton(
+                  key: const ValueKey('reader-history-older'),
+                  onPressed: canPage ? controller.loadOlderHistory : null,
+                  child: const Text('Older checkpoints'),
+                ),
+              if (controller.hasNewerHistory) ...[
+                OutlinedButton(
+                  key: const ValueKey('reader-history-newer'),
+                  onPressed: canPage ? controller.loadNewerHistory : null,
+                  child: const Text('Newer checkpoints'),
+                ),
+                TextButton(
+                  key: const ValueKey('reader-history-latest'),
+                  onPressed: canPage ? controller.loadLatestHistory : null,
+                  child: const Text('Latest checkpoints'),
+                ),
+              ],
+            ],
+          ),
+        ],
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Before the story'),
           subtitle: const Text('Checkpoint 0'),
           onTap: enabled ? () => onCheckpoint(0) : null,
         ),
-        for (final turn in controller.history.reversed.take(100))
+        for (final turn in controller.history.reversed)
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('Checkpoint ${turn.expectedRevision + 1}'),
@@ -371,8 +432,6 @@ final class _TimelineView extends StatelessWidget {
                 ? () => onCheckpoint(turn.expectedRevision + 1)
                 : null,
           ),
-        if (controller.history.length > 100)
-          const Text('Showing the 100 most recent accepted checkpoints.'),
         const SizedBox(height: 20),
       ],
     );

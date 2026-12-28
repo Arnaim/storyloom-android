@@ -6,6 +6,7 @@ import '../domain/scenario_assets.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/scenario_draft.dart';
 import 'artwork_image.dart';
+import 'adventure_backup_page.dart';
 import 'material_compat.dart';
 import 'reader_page.dart';
 import 'scenario_detail_page.dart';
@@ -719,6 +720,14 @@ class _V2HomePageState extends State<V2HomePage> {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            if (widget.session.backups != null)
+              IconButton(
+                key: const Key('library-backups'),
+                tooltip: 'Adventure backups',
+                onPressed: () =>
+                    _open(V2AdventureBackupPage(session: widget.session)),
+                icon: const Icon(Icons.backup_outlined),
+              ),
             IconButton(
               tooltip: 'Refresh library',
               onPressed: widget.session.loading ? null : _refresh,

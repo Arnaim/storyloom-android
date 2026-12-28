@@ -8,22 +8,29 @@ const _stopWords = {
   'her', 'our', 'then', 'said', 'action', 'narration', 'excerpt',
 };
 
+final _wordPattern = RegExp(r'[\p{L}\p{N}\p{M}]+', unicode: true);
+final _cjkPattern = RegExp(r'[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]', unicode: true);
+
 /// Unicode word retrieval, with small CJK bigrams for unspaced scripts.
 /// This is lexical search, not an embedding model or semantic guarantee.
 Set<String> memoryTerms(String text) {
   final result = <String>{};
-  final words = RegExp(r'[\p{L}\p{N}\p{M}]+', unicode: true);
-  final cjk = RegExp(r'[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]', unicode: true);
-  for (final match in words.allMatches(text.toLowerCase())) {
+  for (final match in _wordPattern.allMatches(text.toLowerCase())) {
     final word = match.group(0)!;
-    if (!_stopWords.contains(word) && word.runes.length <= 96) result.add(word);
-    if (cjk.hasMatch(word)) {
-      final runes = word.runes.toList();
-      for (var i = 0; i + 1 < runes.length; i++) {
-        result.add(String.fromCharCodes(runes.sublist(i, i + 2)));
+    if (!_stopWords.contains(word) && word.runes.take(97).length <= 96) {
+      result.add(word);
+      if (result.length >= 256) return result;
+    }
+    if (_cjkPattern.hasMatch(word)) {
+      int? previous;
+      for (final rune in word.runes) {
+        if (previous != null) {
+          result.add(String.fromCharCodes([previous, rune]));
+          if (result.length >= 256) return result;
+        }
+        previous = rune;
       }
     }
-    if (result.length >= 256) break;
   }
   return result;
 }

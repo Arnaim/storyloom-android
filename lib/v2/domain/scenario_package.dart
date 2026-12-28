@@ -164,8 +164,44 @@ Object? _parseScenarioJson(
   if (maxBytes < 1 || maxBytes > ScenarioPackageCodec.maxBytes) {
     throw ArgumentError.value(maxBytes, 'maxBytes', 'Invalid JSON byte limit.');
   }
+  return parseBoundedJson(
+    text,
+    maxBytes: maxBytes,
+    maxDepth: maxDepth,
+    maxNodes: maxNodes,
+  );
+}
+
+/// Shared strict parser for portable scenario and adventure documents. The
+/// caller selects a smaller budget and validates its own envelope afterwards.
+/// These limits are checked before model construction or recursive freezing.
+Object? parseBoundedJson(
+  String text, {
+  required int maxBytes,
+  required int maxDepth,
+  required int maxNodes,
+}) {
+  _checkBounds(maxBytes, maxDepth, maxNodes);
   _utf8Length(text, maxBytes);
-  return _BoundedJsonParser(text, maxDepth, maxNodes).parse();
+  return _BoundedJsonParser(text, maxBytes, maxDepth, maxNodes).parse();
+}
+
+/// Applies the same structural/encoded-size budget to programmatic JSON.
+void checkBoundedJson(
+  Object? value, {
+  required int maxBytes,
+  required int maxDepth,
+  required int maxNodes,
+}) {
+  _checkBounds(maxBytes, maxDepth, maxNodes);
+  _PackageJsonBudget(maxBytes, maxDepth, maxNodes).check(value);
+}
+
+void _checkBounds(int bytes, int depth, int nodes) {
+  if (bytes < 1 || bytes > 32 * 1024 * 1024 ||
+      depth < 1 || depth > 40 || nodes < 1 || nodes > 1000000) {
+    throw ArgumentError('Invalid portable JSON budget.');
+  }
 }
 
 int _utf8Length(String value, int limit) {
@@ -201,9 +237,10 @@ int _utf8Length(String value, int limit) {
 }
 
 final class _BoundedJsonParser {
-  _BoundedJsonParser(this.text, this.maxDepth, this.maxNodes);
+  _BoundedJsonParser(this.text, this.maxBytes, this.maxDepth, this.maxNodes);
 
   final String text;
+  final int maxBytes;
   final int maxDepth;
   final int maxNodes;
   int offset = 0;
@@ -329,7 +366,7 @@ final class _BoundedJsonParser {
         } on FormatException {
           _invalid();
         }
-        _utf8Length(decoded, ScenarioPackageCodec.maxBytes);
+        _utf8Length(decoded, maxBytes);
         return decoded;
       }
       if (unit < 0x20) {
@@ -403,25 +440,32 @@ final class _BoundedJsonParser {
 /// Programmatic fromJson callers receive the same depth/node/size protections
 /// before any recursive freeze. Text callers additionally reject duplicate keys.
 final class _PackageJsonBudget {
+  _PackageJsonBudget([
+    this.maxBytes = ScenarioPackageCodec.maxBytes,
+    this.maxDepth = ScenarioPackageCodec.maxDepth,
+    this.maxNodes = ScenarioPackageCodec.maxNodes,
+  ]);
+
+  final int maxBytes, maxDepth, maxNodes;
   int nodes = 0;
   int bytes = 0;
 
   void _node() {
-    if (++nodes > ScenarioPackageCodec.maxNodes) {
+    if (++nodes > maxNodes) {
       throw const FormatException('Scenario JSON has too many values.');
     }
   }
 
   void _add(int count) {
     bytes += count;
-    if (bytes > ScenarioPackageCodec.maxBytes) {
+    if (bytes > maxBytes) {
       throw const FormatException('Scenario package exceeds the 16 MiB limit.');
     }
   }
 
   void _string(String value) {
     // UTF-8 validation happens before counting the extra JSON escaping bytes.
-    _add(_utf8Length(value, ScenarioPackageCodec.maxBytes) + 2);
+    _add(_utf8Length(value, maxBytes) + 2);
     for (final unit in value.codeUnits) {
       if (unit == 0x22 || unit == 0x5c) {
         _add(1);
@@ -435,7 +479,7 @@ final class _PackageJsonBudget {
   }
 
   void check(Object? value, [int depth = 0]) {
-    if (depth > ScenarioPackageCodec.maxDepth) {
+    if (depth > maxDepth) {
       throw const FormatException('Scenario JSON exceeds its nesting limit.');
     }
     _node();

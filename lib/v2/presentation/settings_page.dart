@@ -1,4 +1,5 @@
 import '../application/ai_gateway.dart';
+import '../application/ai_usage.dart';
 import 'material_compat.dart';
 import 'storyloom_session.dart';
 
@@ -10,13 +11,16 @@ class V2SettingsPage extends StatefulWidget {
   State<V2SettingsPage> createState() => _V2SettingsPageState();
 }
 
-class _V2SettingsPageState extends State<V2SettingsPage> {
+class _V2SettingsPageState extends State<V2SettingsPage>
+    with WidgetsBindingObserver {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _model;
   late final TextEditingController _endpoint;
   late final TextEditingController _key;
   late final TextEditingController _input;
   late final TextEditingController _output;
+  late final TextEditingController _dailyCalls;
+  late final TextEditingController _dailyTokens;
   late AiProvider _provider;
   late bool _dark, _extract, _json, _usage, _freeOnly;
   late double _temperature;
@@ -26,10 +30,15 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
   List<AiModel> _models = const [];
   AiCancellation? _operation;
   int _credentialEpoch = 0;
+  int _usageEpoch = 0;
+  AiUsageSnapshot? _usageSnapshot;
+  String? _usageError;
+  bool _usageLoading = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final preferences = widget.session.preferences;
     final profile = preferences.profile;
     _provider = profile?.provider ?? AiProvider.openRouter;
@@ -42,6 +51,10 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
     _key = TextEditingController();
     _input = TextEditingController(text: '${preferences.inputTokenBudget}');
     _output = TextEditingController(text: '${preferences.maxOutputTokens}');
+    _dailyCalls = TextEditingController(text: '${preferences.dailyCallLimit}');
+    _dailyTokens = TextEditingController(
+      text: '${preferences.dailyTokenLimit}',
+    );
     _dark = preferences.darkMode;
     _extract = preferences.extractObservations;
     _temperature = preferences.temperature;
@@ -50,6 +63,7 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
     _freeOnly = profile?.freeOnly ?? true;
     _trustedEndpoint = profile?.provider == AiProvider.custom;
     _credentialStatus();
+    _refreshUsage();
   }
 
   AiProfile _profile({bool forDiscovery = false}) {
@@ -90,6 +104,73 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
     if (mounted && epoch == _credentialEpoch) setState(() => _hasKey = value);
   }
 
+  Future<void> _refreshUsage() async {
+    if (!mounted || widget.session.usage == null) return;
+    final epoch = ++_usageEpoch;
+    setState(() => _usageLoading = true);
+    AiProfile? profile;
+    try {
+      profile = _profile(forDiscovery: true);
+    } catch (_) {
+      // An unfinished endpoint field does not hide the whole-app daily totals.
+    }
+    try {
+      final snapshot = await widget.session.usage!.snapshot(profile: profile);
+      if (!mounted || epoch != _usageEpoch) return;
+      setState(() {
+        _usageSnapshot = snapshot;
+        _usageError = null;
+      });
+    } catch (failure) {
+      if (!mounted || epoch != _usageEpoch) return;
+      setState(() {
+        _usageSnapshot = null;
+        _usageError = safeUiError(failure);
+      });
+    } finally {
+      if (mounted && epoch == _usageEpoch) {
+        setState(() => _usageLoading = false);
+      }
+    }
+  }
+
+  Future<void> _repairUsage() async {
+    final recovery = widget.session.usage;
+    if (recovery is! AiUsageRecovery || _busy) return;
+    final repair = recovery as AiUsageRecovery;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Repair local usage history?'),
+        content: const Text(
+          'This clears unreadable local usage estimates and cooldowns. Provider charges and limits still apply. Your adventures, preferences and API keys are preserved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirmUsageRepair'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Repair history'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _run(() async {
+      await repair.resetLedger();
+      if (mounted) {
+        setState(
+          () => _notice =
+              'Local usage history repaired. Provider usage was not reset.',
+        );
+      }
+    });
+  }
+
   void _providerChanged(AiProvider? provider) {
     if (provider == null) return;
     setState(() {
@@ -104,6 +185,7 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
       _error = null;
     });
     _credentialStatus();
+    _refreshUsage();
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -120,6 +202,7 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
     } finally {
       _operation?.cancel();
       _operation = null;
+      await _refreshUsage();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -142,6 +225,8 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
         inputTokenBudget: int.parse(_input.text),
         maxOutputTokens: int.parse(_output.text),
         temperature: _temperature,
+        dailyCallLimit: int.parse(_dailyCalls.text),
+        dailyTokenLimit: int.parse(_dailyTokens.text),
       );
       final key = _key.text.trim();
       if (key.isNotEmpty) {
@@ -289,9 +374,26 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _operation?.cancel();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _operation?.cancel();
-    for (final controller in [_model, _endpoint, _key, _input, _output]) {
+    for (final controller in [
+      _model,
+      _endpoint,
+      _key,
+      _input,
+      _output,
+      _dailyCalls,
+      _dailyTokens,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -310,6 +412,81 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
     return number == null || number < min || number > max
         ? 'Enter a number from $min to $max.'
         : null;
+  }
+
+  Widget _usageCard() {
+    final usage = _usageSnapshot;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Usage on this device',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (_usageLoading) const LinearProgressIndicator(),
+            if (_usageError != null)
+              Text(_usageError!, key: const Key('usageError')),
+            if (usage != null) ...[
+              const SizedBox(height: 8),
+              Text('${aiUsageDay(usage.dayUtc)} · UTC day'),
+              Text(
+                'Reserved attempts: ${usage.reservedCalls}',
+                key: const Key('reservedCalls'),
+              ),
+              Text(
+                'Reserved tokens: ${usage.reservedTokens}',
+                key: const Key('reservedTokens'),
+              ),
+              Text('Completed operations: ${usage.completedCalls}'),
+              Text(
+                'Failed or interrupted reserved attempts: ${usage.failedCalls}',
+              ),
+              Text('Active reserved attempts: ${usage.activeCalls}'),
+              const SizedBox(height: 8),
+              Text(
+                'Provider-reported tokens: ${usage.reportedUsage.totalTokens ?? 'unknown'}',
+                key: const Key('reportedTokens'),
+              ),
+              Text(
+                'Input: ${usage.reportedUsage.inputTokens ?? 'unknown'} · Output: ${usage.reportedUsage.outputTokens ?? 'unknown'}',
+              ),
+              Text(
+                'Reports received for ${usage.reportedUsageCalls} completed generations. Reserved attempts with unknown or incomplete usage: ${usage.unknownUsageCalls}. Actual usage may be higher.',
+              ),
+              if (usage.cooldownUntilUtc != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Selected endpoint cooldown until ${usage.cooldownUntilUtc!.toIso8601String()} (UTC).',
+                  key: const Key('usageCooldown'),
+                ),
+              ],
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TextButton.icon(
+                  key: const Key('refreshUsage'),
+                  onPressed: _busy || _usageLoading ? null : _refreshUsage,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Refresh usage'),
+                ),
+                if (_usageError != null &&
+                    widget.session.usage is AiUsageRecovery)
+                  TextButton(
+                    key: const Key('repairUsage'),
+                    onPressed: _busy ? null : _repairUsage,
+                    child: const Text('Repair usage history'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -379,6 +556,7 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
                       onChanged: (_) {
                         _trustedEndpoint = false;
                         _credentialStatus();
+                        _refreshUsage();
                       },
                     ),
                     CheckboxListTile(
@@ -514,6 +692,49 @@ class _V2SettingsPageState extends State<V2SettingsPage> {
                       const Text(
                         'No models match the free-model filter. Manual IDs remain available.',
                       ),
+                  ],
+                  const Divider(height: 40),
+                  Text(
+                    'Daily AI limits',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Optional limits for this app reset at midnight UTC. Enter 0 for no app limit. Your provider may have separate, lower limits.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const Key('dailyCallLimit'),
+                    controller: _dailyCalls,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Maximum daily reserved AI attempts',
+                      helperText: 'Includes narration, optional extraction, connection tests and model discovery. Discovery reserves up to 10 attempts for its pages.',
+                      helperMaxLines: 6,
+                    ),
+                    validator: (value) => _integer(value, 0, 100000),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const Key('dailyTokenLimit'),
+                    controller: _dailyTokens,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Maximum daily reserved tokens',
+                      helperText: 'Each call reserves its estimated context plus maximum response. This is a conservative app estimate, not a provider bill.',
+                      helperMaxLines: 6,
+                    ),
+                    validator: (value) => _integer(value, 0, 1000000000),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Limits are checked before each AI call. Failed, cancelled or interrupted calls can still consume provider quota, so their reservations are retained.',
+                  ),
+                  if (widget.session.usage != null) ...[
+                    const SizedBox(height: 12),
+                    _usageCard(),
                   ],
                   const Divider(height: 40),
                   Text(

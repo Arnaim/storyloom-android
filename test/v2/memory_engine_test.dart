@@ -239,4 +239,56 @@ void main() {
     expect(() => engine.capture(intent: next, scenario: scenario, before: state,
       narration: 'Silence.', observations: [repeated]), throwsFormatException);
   });
+
+  test('unspaced CJK retrieval enforces its term cap within a single word', () {
+    final runes = List.generate(6000, (index) => 0x4e00 + index);
+    final text = String.fromCharCodes(runes);
+    final terms = memoryTerms(text);
+    expect(terms, hasLength(256));
+    expect(terms.first, String.fromCharCodes(runes.take(2)));
+    expect(terms.last, String.fromCharCodes(runes.skip(255).take(2)));
+    expect(memoryTerms(text).toList(), terms.toList());
+    final words = List.generate(255, (index) => 'word$index').join(' ');
+    final combined = memoryTerms('$words $text');
+    expect(combined, hasLength(256));
+    expect(combined.last, String.fromCharCodes(runes.take(2)));
+    expect(combined, isNot(contains(String.fromCharCodes(runes.skip(1).take(2)))));
+    expect(memoryTerms('${List.filled(10000, 'x').join()} sentinel'), {'sentinel'});
+  });
+
+  test('large observation ranking preserves score order, ties, pins and owner privacy', () {
+    final records = [
+      for (var index = 0; index < 1000; index++) KnowledgeRecord(
+        id: 'observation:${index.toString().padLeft(4, '0')}',
+        holderId: 'player',
+        claim: 'Account $index mentions ${index.isEven ? 'the cobalt key' : 'a garden'} near the hall.',
+        source: 'past:$index', confidence: index % 101,
+      ),
+    ];
+    final private = KnowledgeRecord(id: 'private', holderId: 'npc:ari',
+      claim: 'PRIVATE_COBALT_SECRET', source: 'npc-note', confidence: 100, isSecret: true);
+    final pin = MemoryRecord(id: 'pin', kind: MemoryKind.semantic,
+      ownerId: 'player', text: 'The sapphire compass belongs to the reader.',
+      importance: 100, evidenceId: 'curator', revision: 1,
+      origin: MemoryOrigin.curated, pinned: true,
+      subjectKey: 'compass owner', claimValue: 'reader');
+    WorldState snapshot(Iterable<KnowledgeRecord> visible) => WorldState.fromJson({
+      ...initial().toJson(),
+      'knowledge': {for (final record in [...visible, private]) record.id: record.toJson()},
+      'memories': {pin.id: pin.toJson()},
+    });
+    final request = intent('rank-many', 1001, PlayerAction.say('Where is the cobalt key?'));
+    final query = memoryTerms(request.action.text);
+    final expected = records.toList()..sort((a, b) {
+      int score(KnowledgeRecord record) =>
+          memoryTerms(record.claim).intersection(query).length * 100 + record.confidence;
+      final comparison = score(b).compareTo(score(a));
+      return comparison != 0 ? comparison : a.id.compareTo(b.id);
+    });
+    final data = prompt(snapshot(records), request);
+    expect(data['playerObservations'], expected.take(8).map((record) => record.claim).toList());
+    expect(canonicalJson(data['longTermMemory']), contains('"id":"pin"'));
+    expect(canonicalJson(data), isNot(contains('PRIVATE_COBALT_SECRET')));
+    expect(canonicalJson(prompt(snapshot(records.reversed), request)), canonicalJson(data));
+  });
 }

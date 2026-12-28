@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyloom/ui/theme.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/ai_usage.dart';
+import 'package:storyloom/v2/domain/scenario_definition.dart';
 import 'package:storyloom/v2/presentation/material_compat.dart';
 import 'package:storyloom/v2/presentation/settings_page.dart';
 import 'package:storyloom/v2/presentation/storyloom_session.dart';
@@ -14,9 +16,10 @@ Future<PresentationHarness> _mount(
   WidgetTester tester, {
   SessionPreferences? preferences,
   Future<void> Function(PresentationHarness)? beforeMount,
+  AiUsageMonitor? usage,
 }) async {
   final harness = (await tester.runAsync(
-    () => createPresentationHarness(preferences: preferences),
+    () => createPresentationHarness(preferences: preferences, usage: usage),
   ))!;
   addTearDown(harness.close);
   await beforeMount?.call(harness);
@@ -30,20 +33,201 @@ Future<PresentationHarness> _mount(
   return harness;
 }
 
-Future<void> _tap(WidgetTester tester, String key) async {
+final class _UsageFixture implements AiUsageMonitor, AiUsageRecovery {
+  bool corrupted = false;
+  int repairs = 0, reads = 0;
+
+  @override
+  Future<AiUsageSnapshot> snapshot({AiProfile? profile}) async {
+    reads++;
+    if (corrupted) throw const AiFailure(AiFailureKind.usageStore);
+    return AiUsageSnapshot(
+      dayUtc: DateTime.utc(2026, 12, 28),
+      reservedCalls: repairs == 0 ? 4 : 0,
+      reservedTokens: repairs == 0 ? 12000 : 0,
+      completedCalls: 2,
+      failedCalls: 1,
+      activeCalls: 0,
+      unknownUsageCalls: 1,
+      reportedUsage: const AiUsage(inputTokens: 150, outputTokens: 50),
+      reportedUsageCalls: 1,
+    );
+  }
+
+  @override
+  Future<void> resetLedger() async {
+    repairs++;
+    corrupted = false;
+  }
+}
+
+Future<void> _reveal(WidgetTester tester, String key) async {
   final target = find.byKey(Key(key));
-  await tester.scrollUntilVisible(
-    target,
-    350,
-    scrollable: find.byType(Scrollable).first,
-  );
+  final scrollable = find.byType(Scrollable).first;
+  tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+  await tester.pump();
+  await tester.scrollUntilVisible(target, 350, scrollable: scrollable);
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  final target = find.byKey(Key(key));
+  await _reveal(tester, key);
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
+void _resume(WidgetTester tester) {
+  if (tester.binding.lifecycleState == AppLifecycleState.paused) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+  }
+  if (tester.binding.lifecycleState == AppLifecycleState.hidden) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  }
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+}
+
 void main() {
+  for (final operation in ['discoverModels', 'testConnection']) {
+    testWidgets(
+      'backgrounding settings cancels $operation without automatic resume',
+      (tester) async {
+        _resume(tester);
+        addTearDown(() => _resume(tester));
+        final profile = AiProfile(
+          id: 'primary-openRouter',
+          provider: AiProvider.openRouter,
+          model: 'openrouter/free',
+          freeOnly: true,
+        );
+        final harness = await _mount(
+          tester,
+          preferences: SessionPreferences(profile: profile),
+        );
+        AiCancellation? active;
+        final stopped = Completer<void>();
+        if (operation == 'discoverModels') {
+          harness.gateway.onDiscover = (_, token) async {
+            active = token;
+            token.onCancel(stopped.complete);
+            await stopped.future;
+            token.check();
+            return const [];
+          };
+        } else {
+          harness.gateway.onGenerate = (_, token) async* {
+            active = token;
+            token.onCancel(stopped.complete);
+            await stopped.future;
+            token.check();
+          };
+        }
+        await _reveal(tester, operation);
+        await tester.tap(find.byKey(Key(operation)));
+        await tester.pump();
+        expect(active, isNotNull);
+        expect(active!.isCancelled, isFalse);
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        expect(active!.isCancelled, isTrue);
+        _resume(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(
+          harness.gateway.calls.length + harness.gateway.discoveries.length,
+          1,
+        );
+        expect(harness.session.adventures, isEmpty);
+        expect(harness.preferencesStore.saves, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'daily caps and usage separate reservations from unknown provider totals',
+    (tester) async {
+      final usage = _UsageFixture();
+      final harness = await _mount(tester, usage: usage);
+      final calls = find.byKey(const Key('dailyCallLimit'));
+      await tester.scrollUntilVisible(
+        calls,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(calls, '25');
+      await tester.enterText(find.byKey(const Key('dailyTokenLimit')), '80000');
+      await _tap(tester, 'saveSettings');
+      expect(harness.session.preferences.dailyCallLimit, 25);
+      expect(harness.session.preferences.dailyTokenLimit, 80000);
+      await _reveal(tester, 'reservedCalls');
+      expect(find.text('Reserved attempts: 4'), findsOneWidget);
+      expect(find.text('Reserved tokens: 12000'), findsOneWidget);
+      expect(find.text('Provider-reported tokens: unknown'), findsOneWidget);
+      expect(harness.gateway.calls, isEmpty);
+      expect(harness.gateway.discoveries, isEmpty);
+      expect(usage.repairs, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'usage storage repair is explicit and preserves keys and adventures',
+    (tester) async {
+      final usage = _UsageFixture()..corrupted = true;
+      final profile = AiProfile(
+        id: 'profile',
+        provider: AiProvider.openRouter,
+        model: 'openrouter/free',
+      );
+      final harness = await _mount(
+        tester,
+        usage: usage,
+        preferences: SessionPreferences(profile: profile),
+        beforeMount: (harness) =>
+            harness.secrets.write(profile, 'KEEP_SAVED_KEY'),
+      );
+      final adventure = (await tester.runAsync(
+        () => harness.session.createAdventure(
+          presentationScenario(),
+          mode: ExperienceMode.story,
+          playerName: 'Reader',
+        ),
+      ))!;
+      final original = harness.session.preferences;
+      final before = harness.session.catalogEntries.length;
+      await _tap(tester, 'repairUsage');
+      expect(usage.repairs, 0);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(usage.repairs, 0);
+      await _tap(tester, 'repairUsage');
+      await tester.tap(find.byKey(const Key('confirmUsageRepair')));
+      await tester.pumpAndSettle();
+      expect(usage.repairs, 1);
+      expect(find.byKey(const Key('usageError')), findsNothing);
+      expect(harness.session.preferences, same(original));
+      expect(harness.session.catalogEntries.length, before);
+      expect(harness.preferencesStore.saves, isEmpty);
+      expect(await harness.secrets.read(profile), 'KEEP_SAVED_KEY');
+      expect(harness.secrets.writes, hasLength(1));
+      final head = (await tester.runAsync(
+        () => harness.repo.head(adventure.id),
+      ))!;
+      expect(head.revision, 0);
+      expect(head.state.minute, 0);
+      expect(harness.gateway.calls, isEmpty);
+      expect(harness.gateway.discoveries, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final changeProvider in [false, true]) {
     testWidgets(
       'key removal targets the displayed ${changeProvider ? 'provider' : 'custom endpoint'}',

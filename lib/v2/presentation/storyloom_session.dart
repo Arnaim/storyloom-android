@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../application/ai_gateway.dart';
+import '../application/ai_usage.dart';
+import '../application/adventure_backup_store.dart';
 import '../application/scenario_authoring_service.dart';
 import '../application/scenario_catalog.dart';
 import '../application/session_preferences.dart';
@@ -32,6 +34,8 @@ final class StoryloomSession extends ChangeNotifier {
     TurnOrchestrator? engine,
     this.interruptedRequests = 0,
     this.settingsNotice,
+    this.usage,
+    this.backups,
     this._onClose,
   }) : engine =
            engine ??
@@ -56,6 +60,8 @@ final class StoryloomSession extends ChangeNotifier {
   final SessionPreferencesStore preferencesStore;
   final int interruptedRequests;
   final String? settingsNotice;
+  final AiUsageMonitor? usage;
+  final AdventureBackupStore? backups;
   final Future<void> Function()? _onClose;
   final Random _ids = Random.secure();
   SessionPreferences _preferences;
@@ -173,6 +179,13 @@ final class StoryloomSession extends ChangeNotifier {
 /// No raw provider responses, file contents, secret-store values or stack
 /// traces enter product error messages.
 String safeUiError(Object failure) {
+  if (failure is AdventureBackupConflict) {
+    return switch (failure.kind) {
+      AdventureBackupConflictKind.namespace => 'That restore destination already exists. Choose the backup again to make a fresh copy. Existing adventures were preserved.',
+      AdventureBackupConflictKind.scenario => 'A scenario with this identity and revision has different local content. Restore stopped without overwriting it.',
+      AdventureBackupConflictKind.asset => 'An artwork identity has different local content. Restore stopped without overwriting it.',
+    };
+  }
   if (failure is AiFailure) {
     return switch (failure.kind) {
       AiFailureKind.cancelled => 'Generation cancelled. An unfinished draft was not saved. Provider usage already incurred may still count.',
@@ -180,7 +193,12 @@ String safeUiError(Object failure) {
         'The provider rejected the API key. Check your provider settings.',
       AiFailureKind.permission =>
         'The selected provider or model is not available to this key.',
-      AiFailureKind.rateLimited => 'The provider has reached a rate or quota limit. Retry later when capacity is available.',
+      AiFailureKind.rateLimited =>
+        failure.retryAfter == null
+            ? 'The provider has reached a rate or quota limit. Retry later when capacity is available.'
+            : 'The provider has reached a rate or quota limit. Wait about ${failure.retryAfter!.inSeconds + 1} seconds before retrying.',
+      AiFailureKind.quota => 'Your daily app limit has been reached. Wait for the next UTC day or review your limits in Settings. Provider limits are separate.',
+      AiFailureKind.usageStore => 'Local usage history could not be accessed safely. Restart the app to try reading it again, or explicitly repair usage history in Settings before another AI request.',
       AiFailureKind.policy => 'The provider declined this request under its content rules. No replacement story text was committed.',
       AiFailureKind.budget => 'This scene exceeds the selected context budget. Adjust the budget in Settings.',
       AiFailureKind.credentialStore => 'Secure settings could not be accessed. Check device security and try again.',

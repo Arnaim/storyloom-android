@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../application/local_turn_planner.dart';
+import '../application/adventure_backup_store.dart';
 import '../application/timeline_repository.dart';
 import '../application/turn_journal.dart';
 import '../domain/character_profile.dart';
@@ -16,6 +17,7 @@ import '../domain/world_event.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
 import 'sqlite_scenario_catalog.dart';
+import 'sqlite_adventure_backup_store.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
 /// All writes use one transaction and a compare-and-set head revision.
@@ -25,8 +27,14 @@ final class SqliteTimelineRepository implements TimelineRepository, TurnJournal 
 
   static const databaseName = 'storyloom_v2.db';
   static const databaseVersion = 3;
+  static const _metadataColumns = [
+    'id', 'adventure_id', 'parent_id', 'scenario_id', 'scenario_revision',
+    'fork_revision', 'head_revision',
+  ];
+  static const _headColumns = [..._metadataColumns, 'head_json'];
   final Database _db;
   final SqliteScenarioCatalog scenarios;
+  AdventureBackupStore get backups => SqliteAdventureBackupStore(_db);
 
   static Future<SqliteTimelineRepository> open({
     DatabaseFactory? factory,
@@ -99,6 +107,7 @@ CREATE TABLE turns (
         onOpen: (db) async {
           // Additive query acceleration for existing schema-three databases.
           await db.execute('CREATE INDEX IF NOT EXISTS turn_requests_source_history ON turn_requests(source_id)');
+          await db.execute('CREATE INDEX IF NOT EXISTS timelines_adventure_identity ON timelines(adventure_id, id)');
         },
       ),
     );
@@ -182,8 +191,10 @@ CREATE TABLE turn_requests (
     });
   }
 
-  Future<Map<String, Object?>> _row(DatabaseExecutor db, String id) async {
-    final rows = await db.query('timelines', where: 'id = ?', whereArgs: [id]);
+  Future<Map<String, Object?>> _row(DatabaseExecutor db, String id,
+      {List<String>? columns}) async {
+    final rows = await db.query('timelines', columns: columns,
+      where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) throw StateError('Timeline not found: $id');
     return rows.single;
   }
@@ -206,19 +217,38 @@ CREATE TABLE turn_requests (
     state: _snapshot(row, 'head_json'),
   );
 
+  TimelineReference _reference(Map<String, Object?> row) => TimelineReference(
+    id: row['id'] as String,
+    adventureId: row['adventure_id'] as String,
+    parentId: row['parent_id'] as String?,
+    scenarioId: row['scenario_id'] as String,
+    scenarioRevision: row['scenario_revision'] as int,
+    forkRevision: row['fork_revision'] as int,
+    revision: row['head_revision'] as int,
+  );
+
   @override
   Future<TimelineHead> head(String timelineId) async =>
-      _head(await _row(_db, timelineId));
+      _head(await _row(_db, timelineId, columns: _headColumns));
 
   @override
   Future<List<TimelineHead>> list() async => List.unmodifiable(
-    (await _db.query('timelines', orderBy: 'adventure_id, id')).map(_head),
+    (await _db.query('timelines', columns: _headColumns,
+      orderBy: 'adventure_id, id')).map(_head),
   );
+
+  @override
+  Future<List<TimelineReference>> related(String adventureId) async {
+    requireText(adventureId, 'adventure ID');
+    return List.unmodifiable((await _db.query('timelines',
+      columns: _metadataColumns, where: 'adventure_id = ?',
+      whereArgs: [adventureId], orderBy: 'id')).map(_reference));
+  }
 
   @override
   Future<ScenarioDefinition> scenarioFor(String timelineId) =>
       _db.transaction((tx) async {
-        final timeline = await _row(tx, timelineId);
+        final timeline = await _row(tx, timelineId, columns: _metadataColumns);
         final rows = await tx.query('scenario_revisions',
           where: 'scenario_id = ? AND revision = ?',
           whereArgs: [timeline['scenario_id'], timeline['scenario_revision']],
@@ -270,11 +300,12 @@ CREATE TABLE turn_requests (
   }
 
   Future<Map<String, Object?>> _parent(
-    DatabaseExecutor db, Map<String, Object?> row,
+    DatabaseExecutor db, Map<String, Object?> row, {bool metadataOnly = false}
   ) async {
     final parentId = row['parent_id'] as String?;
     if (parentId == null) throw StateError('Missing timeline ancestor');
-    final parent = await _row(db, parentId);
+    final parent = await _row(db, parentId,
+      columns: metadataOnly ? _metadataColumns : null);
     if (parent['adventure_id'] != row['adventure_id'] ||
         parent['scenario_id'] != row['scenario_id'] ||
         parent['scenario_revision'] != row['scenario_revision']) {
@@ -338,7 +369,7 @@ CREATE TABLE turn_requests (
   Future<List<TurnCommit>> history(String timelineId, {int? throughRevision, int? limit}) =>
       _db.transaction((tx) async {
         if (limit != null && limit < 1) throw ArgumentError('History limit must be positive');
-        var row = await _row(tx, timelineId);
+        var row = await _row(tx, timelineId, columns: _metadataColumns);
         var through = throughRevision ?? (row['head_revision'] as int);
         _checkRevision(row, through);
         var remaining = limit ?? through;
@@ -365,7 +396,7 @@ CREATE TABLE turn_requests (
           }
           if (row['parent_id'] == null || remaining == 0) break;
           if (through > base) through = base;
-          row = await _parent(tx, row);
+          row = await _parent(tx, row, metadataOnly: true);
           _checkRevision(row, through);
         }
         return List.unmodifiable(segments.reversed.expand((turns) => turns));

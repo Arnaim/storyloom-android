@@ -3,19 +3,95 @@ import 'dart:convert';
 import '../domain/json_value.dart';
 
 enum AiProvider { gemini, openRouter, groq, deepSeek, custom }
+
 enum AiRole { system, user, assistant }
+
 enum AiTask { narration, extraction, summary, character, connectionTest }
+
 enum AiOutput { text, jsonObject }
+
+/// Hard local ceilings, independent of provider-specific tokenization.
+abstract final class AiLimits {
+  static const maxEndpointChars = 2048;
+  static const maxCredentialChars = 4096;
+  static const maxMessages = 128;
+  static const maxMessageBytes = 2 * 1024 * 1024;
+  static const maxRequestBytes = 4 * 1024 * 1024;
+  static const maxResponseBytes = 8 * 1024 * 1024;
+  static const maxFrameBytes = 1024 * 1024;
+  static const maxOutputChars = 1024 * 1024;
+  static const maxDiscoveryPages = 10;
+  static const maxModels = 4096;
+  static const maxPageTokenChars = 4096;
+  static const maxReportedTokens = 1000000000;
+}
+
+/// Validates Unicode while counting UTF-8 without allocating another copy.
+int aiUtf8Length(String value) {
+  var bytes = 0;
+  for (var i = 0; i < value.length; i++) {
+    final unit = value.codeUnitAt(i);
+    if (unit < 0x80) {
+      bytes++;
+    } else if (unit < 0x800) {
+      bytes += 2;
+    } else if (unit >= 0xd800 && unit <= 0xdbff) {
+      if (++i >= value.length ||
+          value.codeUnitAt(i) < 0xdc00 ||
+          value.codeUnitAt(i) > 0xdfff) {
+        throw const FormatException('Invalid Unicode in AI data');
+      }
+      bytes += 4;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      throw const FormatException('Invalid Unicode in AI data');
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+String normalizeAiCredential(AiProfile profile, String input) {
+  if (!profile.permitsCredential ||
+      input.length > AiLimits.maxCredentialChars) {
+    throw const AiFailure(AiFailureKind.invalidRequest);
+  }
+  final key = input.trim();
+  if (key.isEmpty || key.codeUnits.any((unit) => unit < 0x21 || unit > 0x7e)) {
+    throw const AiFailure(AiFailureKind.invalidRequest);
+  }
+  return key;
+}
+
 enum AiFailureKind {
-  cancelled, timeout, network, authentication, permission, rateLimited,
-  unavailable, invalidRequest, unsupported, policy, truncated, protocol,
-  empty, budget, credentialStore,
+  cancelled,
+  timeout,
+  network,
+  authentication,
+  permission,
+  rateLimited,
+  unavailable,
+  invalidRequest,
+  unsupported,
+  policy,
+  truncated,
+  protocol,
+  empty,
+  budget,
+  credentialStore,
+  quota,
+  usageStore,
 }
 
 /// Deliberately excludes raw response bodies, URLs containing query strings,
 /// prompts and credentials. Safe for UI diagnostics.
 final class AiFailure implements Exception {
-  const AiFailure(this.kind, {this.status, this.retryAfter, this.retryable = false});
+  const AiFailure(
+    this.kind, {
+    this.status,
+    this.retryAfter,
+    this.retryable = false,
+  });
   final AiFailureKind kind;
   final int? status;
   final Duration? retryAfter;
@@ -38,7 +114,9 @@ final class AiCancellation {
       return () {};
     }
     _listeners.add(listener);
-    return () { _listeners.remove(listener); };
+    return () {
+      _listeners.remove(listener);
+    };
   }
 
   void cancel() {
@@ -70,11 +148,14 @@ final class AiProfile {
   }) : id = requireText(id, 'profile ID'),
        model = _model(provider, model),
        base = _base(provider, customBaseUrl) {
-    if (!RegExp(r'^[A-Za-z0-9_.-]{1,80}$').hasMatch(id)) {
+    final match = RegExp(r'^[A-Za-z0-9_.-]{1,80}$').firstMatch(id);
+    if (match == null || match.end != id.length) {
       throw const FormatException('Invalid profile ID');
     }
     if (freeOnly && (provider != AiProvider.openRouter || !isKnownFreeModel)) {
-      throw const FormatException('Free-only requires an OpenRouter free model');
+      throw const FormatException(
+        'Free-only requires an OpenRouter free model',
+      );
     }
   }
 
@@ -86,25 +167,28 @@ final class AiProfile {
   final bool includeStreamUsage;
   final bool freeOnly;
 
-  bool get isKnownFreeModel => provider == AiProvider.openRouter &&
+  bool get isKnownFreeModel =>
+      provider == AiProvider.openRouter &&
       (model == 'openrouter/free' || model.endsWith(':free'));
 
   bool get permitsCredential => base.scheme == 'https';
 
   /// Endpoint-bound secret namespace. Changing provider or host/path cannot
   /// accidentally send a previously saved credential to the new endpoint.
-  String get credentialScope => base64Url.encode(utf8.encode(
-    canonicalJson([id, provider.name, base.toString()]),
-  ));
+  String get credentialScope => base64Url.encode(
+    utf8.encode(canonicalJson([id, provider.name, base.toString()])),
+  );
 
   static String _model(AiProvider provider, String input) {
     var value = requireText(input.trim(), 'model');
     if (provider == AiProvider.gemini && value.startsWith('models/')) {
       value = value.substring(7);
     }
-    if (value.length > 250 || !RegExp(r'^[A-Za-z0-9._:/-]+$').hasMatch(value) ||
+    if (value.length > 250 ||
+        !RegExp(r'^[A-Za-z0-9._:/-]+$').hasMatch(value) ||
         value.contains('..') ||
-        (provider == AiProvider.gemini && !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(value))) {
+        (provider == AiProvider.gemini &&
+            !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(value))) {
       throw const FormatException('Invalid model ID');
     }
     return value;
@@ -112,7 +196,9 @@ final class AiProfile {
 
   static Uri _base(AiProvider provider, String? custom) {
     if (provider != AiProvider.custom && custom != null) {
-      throw const FormatException('Built-in provider endpoint cannot be overridden');
+      throw const FormatException(
+        'Built-in provider endpoint cannot be overridden',
+      );
     }
     final raw = switch (provider) {
       AiProvider.gemini => 'https://generativelanguage.googleapis.com/v1beta',
@@ -121,35 +207,73 @@ final class AiProfile {
       AiProvider.deepSeek => 'https://api.deepseek.com/v1',
       AiProvider.custom => requireText(custom, 'custom endpoint'),
     };
+    if (raw.length > AiLimits.maxEndpointChars ||
+        raw.trim().contains(RegExp(r'[\x00-\x20\x7f]'))) {
+      throw const FormatException('Invalid API endpoint');
+    }
     final uri = Uri.tryParse(raw.trim());
-    if (uri == null || !uri.hasAuthority || uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
       throw const FormatException('Invalid API endpoint');
     }
     final loopback = const ['localhost', '127.0.0.1', '::1'].contains(uri.host);
     if (uri.scheme != 'https' &&
         !(provider == AiProvider.custom && uri.scheme == 'http' && loopback)) {
-      throw const FormatException('HTTPS required (local unauthenticated loopback excepted)');
+      throw const FormatException(
+        'HTTPS required (local unauthenticated loopback excepted)',
+      );
     }
     var path = uri.path.replaceFirst(RegExp(r'/+$'), '');
     if (path.endsWith('/chat/completions')) {
       path = path.substring(0, path.length - '/chat/completions'.length);
     }
-    return uri.replace(path: path);
+    final normalized = uri.replace(path: path);
+    if (normalized.toString().length > AiLimits.maxEndpointChars) {
+      throw const FormatException('Invalid API endpoint');
+    }
+    return normalized;
   }
 
   Map<String, Object?> toJson() => {
-    'id': id, 'provider': provider.name, 'model': model,
+    'id': id,
+    'provider': provider.name,
+    'model': model,
     if (provider == AiProvider.custom) 'customBaseUrl': base.toString(),
-    'supportsJson': supportsJson, 'includeStreamUsage': includeStreamUsage,
+    'supportsJson': supportsJson,
+    'includeStreamUsage': includeStreamUsage,
     'freeOnly': freeOnly,
   };
 
   factory AiProfile.fromJson(Object? value) {
-    final data = jsonObject(value);
+    const keys = {
+      'id',
+      'provider',
+      'model',
+      'customBaseUrl',
+      'supportsJson',
+      'includeStreamUsage',
+      'freeOnly',
+    };
+    if (value is! Map ||
+        value.keys.any((key) => !keys.contains(key)) ||
+        [
+          'supportsJson',
+          'includeStreamUsage',
+          'freeOnly',
+        ].any((key) => value[key] != null && value[key] is! bool) ||
+        value['customBaseUrl'] != null && value['customBaseUrl'] is! String) {
+      throw const FormatException('Invalid AI profile metadata');
+    }
+    final data = value;
     return AiProfile(
       id: requireText(data['id'], 'profile ID'),
-      provider: AiProvider.values.byName(requireText(data['provider'], 'provider')),
+      provider: AiProvider.values.byName(
+        requireText(data['provider'], 'provider'),
+      ),
       model: requireText(data['model'], 'model'),
       customBaseUrl: data['customBaseUrl'] as String?,
       supportsJson: data['supportsJson'] as bool? ?? false,
@@ -160,9 +284,23 @@ final class AiProfile {
 }
 
 final class AiMessage {
-  AiMessage(this.role, String text) : text = requireText(text, 'message');
+  AiMessage(this.role, String text)
+    : text = requireText(text, 'message'),
+      utf8Bytes = _size(text);
+  static int _size(String value) {
+    if (value.length > AiLimits.maxMessageBytes) {
+      throw const FormatException('AI message exceeds its limit');
+    }
+    final bytes = aiUtf8Length(value);
+    if (bytes > AiLimits.maxMessageBytes) {
+      throw const FormatException('AI message exceeds its limit');
+    }
+    return bytes;
+  }
+
   final AiRole role;
   final String text;
+  final int utf8Bytes;
 }
 
 final class AiRequest {
@@ -178,13 +316,25 @@ final class AiRequest {
     this.timeout = const Duration(seconds: 90),
     this.maxAttempts = 1,
   }) : id = requireText(id, 'request ID'),
-       messages = List.unmodifiable(messages) {
-    if (this.messages.isEmpty || this.messages.last.role != AiRole.user ||
-        maxOutputTokens < 1 || maxOutputTokens > 32768 ||
-        inputTokenBudget < 1 || inputTokenBudget > 1000000 ||
-        !temperature.isFinite || temperature < 0 || temperature > 2 ||
-        timeout <= Duration.zero || timeout > const Duration(minutes: 5) ||
-        maxAttempts < 1 || maxAttempts > 3) {
+       messages = List.unmodifiable(messages.take(AiLimits.maxMessages + 1)) {
+    if (this.id.length > 128 ||
+        this.id.contains(RegExp(r'[\x00-\x1f\x7f]')) ||
+        this.messages.isEmpty ||
+        this.messages.length > AiLimits.maxMessages ||
+        this.messages.last.role != AiRole.user ||
+        this.messages.fold<int>(0, (sum, message) => sum + message.utf8Bytes) >
+            AiLimits.maxRequestBytes ||
+        maxOutputTokens < 1 ||
+        maxOutputTokens > 32768 ||
+        inputTokenBudget < 1 ||
+        inputTokenBudget > 1000000 ||
+        !temperature.isFinite ||
+        temperature < 0 ||
+        temperature > 2 ||
+        timeout <= Duration.zero ||
+        timeout > const Duration(minutes: 5) ||
+        maxAttempts < 1 ||
+        maxAttempts > 3) {
       throw const FormatException('Invalid AI request limits or messages');
     }
     var seenDialogue = false;
@@ -208,8 +358,10 @@ final class AiRequest {
   final int maxAttempts;
 
   /// Heuristic, not provider tokenization. No additional token-count API call.
-  int get estimatedInputTokens => messages.fold(0, (sum, message) =>
-    sum + (utf8.encode(message.text).length + 2) ~/ 3 + 8);
+  int get estimatedInputTokens => messages.fold(
+    0,
+    (sum, message) => sum + (message.utf8Bytes + 2) ~/ 3 + 8,
+  );
 }
 
 final class AiUsage {
@@ -230,7 +382,9 @@ final class AiDelta extends AiStreamEvent {
 
 final class AiCompleted extends AiStreamEvent {
   const AiCompleted({
-    required this.text, required this.usage, required this.attempts,
+    required this.text,
+    required this.usage,
+    required this.attempts,
     required this.estimatedInputTokens,
   });
   final String text;
@@ -240,8 +394,13 @@ final class AiCompleted extends AiStreamEvent {
 }
 
 final class AiModel {
-  const AiModel({required this.id, this.contextTokens, this.outputTokens,
-    this.knownFree = false, this.supportsJson = false});
+  const AiModel({
+    required this.id,
+    this.contextTokens,
+    this.outputTokens,
+    this.knownFree = false,
+    this.supportsJson = false,
+  });
   final String id;
   final int? contextTokens;
   final int? outputTokens;
@@ -252,8 +411,14 @@ final class AiModel {
 abstract interface class AiGateway {
   /// Exactly one completion on success. Failure is a typed stream error;
   /// deltas are provisional and must never be persisted as accepted turns.
-  Stream<AiStreamEvent> generate(AiRequest request, AiCancellation cancellation);
-  Future<List<AiModel>> discover(AiProfile profile, AiCancellation cancellation);
+  Stream<AiStreamEvent> generate(
+    AiRequest request,
+    AiCancellation cancellation,
+  );
+  Future<List<AiModel>> discover(
+    AiProfile profile,
+    AiCancellation cancellation,
+  );
 }
 
 abstract interface class AiSecretStore {

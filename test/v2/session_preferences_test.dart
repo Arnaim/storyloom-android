@@ -11,6 +11,31 @@ import 'package:storyloom/v2/presentation/storyloom_session.dart';
 import 'presentation_test_support.dart';
 
 void main() {
+  test('daily app limits preserve M11 preferences and reject invalid caps', () {
+    final before = SessionPreferences().toJson()
+      ..remove('dailyCallLimit')
+      ..remove('dailyTokenLimit');
+    final restored = SessionPreferences.fromJson(before);
+    expect(restored.dailyCallLimit, 0);
+    expect(restored.dailyTokenLimit, 0);
+    final limits = restored.copyWith(
+      dailyCallLimit: 30,
+      dailyTokenLimit: 90000,
+    );
+    final decoded = SessionPreferences.fromJson(limits.toJson());
+    expect(decoded.dailyCallLimit, 30);
+    expect(decoded.dailyTokenLimit, 90000);
+    expect(() => restored.copyWith(dailyCallLimit: -1), throwsFormatException);
+    expect(
+      () => restored.copyWith(dailyTokenLimit: 1000000001),
+      throwsFormatException,
+    );
+    expect(
+      () => SessionPreferences.fromJson({...before, 'dailyCallLimit': '30'}),
+      throwsFormatException,
+    );
+  });
+
   test('v2 preferences round trip metadata and never read or overwrite legacy settings', () async {
     SharedPreferences.setMockInitialValues({'settings': 'LEGACY_SENTINEL'});
     final shared = await SharedPreferences.getInstance();

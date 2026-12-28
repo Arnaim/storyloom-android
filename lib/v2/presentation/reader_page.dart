@@ -476,6 +476,13 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                                   'Retry this request',
                                                 ),
                                               ),
+                                            if (_reader.hasStaleHead)
+                                              TextButton(
+                                                onPressed: _reader.load,
+                                                child: const Text(
+                                                  'Reload saved scene',
+                                                ),
+                                              ),
                                             TextButton(
                                               onPressed: _reader.dismissProblem,
                                               child: const Text('Dismiss'),

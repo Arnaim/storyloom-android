@@ -77,11 +77,15 @@ final class ReaderController extends ChangeNotifier {
   final String Function(Object failure) errorMessage;
   final Future<void> Function()? onCommitted;
 
+  static const historyPageSize = 40;
+
   String _timelineId;
   TimelineHead? _head;
   ScenarioDefinition? _scenario;
   List<TurnCommit> _history = const [];
-  List<TimelineHead> _branches = const [];
+  List<TimelineReference> _branches = const [];
+  TurnCommit? _headTurn;
+  TurnCommit? _inspectedTurn;
   WorldState? _inspectedState;
   int? _inspectedRevision;
   ReaderPhase _phase = ReaderPhase.loading;
@@ -94,6 +98,10 @@ final class ReaderController extends ChangeNotifier {
   bool _spoilers = false;
   bool _disposed = false;
   int _readEpoch = 0;
+  int _historyEpoch = 0;
+  bool _historyLoading = false;
+  bool _staleHead = false;
+  String? _historyProblem;
   List<ReaderRpgChoice>? _rpgChoices;
 
   String get timelineId => _timelineId;
@@ -102,8 +110,19 @@ final class ReaderController extends ChangeNotifier {
   String? get problem => _problem;
   String get draftText => _draft.toString();
   String? get activeRequestId => _activeRequestId;
+
+  /// A single bounded window, independent of the scene currently being read.
   List<TurnCommit> get history => _history;
-  List<TimelineHead> get branches => _branches;
+  List<TimelineReference> get branches => _branches;
+  bool get isHistoryLoading => _historyLoading;
+  String? get historyProblem => _historyProblem;
+  bool get hasStaleHead => _staleHead;
+  int get historyFirstRevision =>
+      _history.isEmpty ? 0 : _history.first.expectedRevision + 1;
+  int get historyLastRevision =>
+      _history.isEmpty ? 0 : _history.last.expectedRevision + 1;
+  bool get hasOlderHistory => historyFirstRevision > 1;
+  bool get hasNewerHistory => historyLastRevision < (_head?.revision ?? 0);
   bool get isWorking =>
       _phase == ReaderPhase.drafting || _phase == ReaderPhase.cancelling;
   bool get isLoading => _phase == ReaderPhase.loading;
@@ -115,6 +134,8 @@ final class ReaderController extends ChangeNotifier {
       _head != null &&
       !isLoading &&
       !isWorking &&
+      !isHistoryLoading &&
+      !hasStaleHead &&
       !isHistorical &&
       !_externalPending;
   bool get canBegin => canAct && _head!.revision == 0;
@@ -154,9 +175,7 @@ final class ReaderController extends ChangeNotifier {
     null => 'Story',
   };
 
-  TurnCommit? get visibleTurn => _history
-      .where((turn) => turn.expectedRevision + 1 == visibleRevision)
-      .firstOrNull;
+  TurnCommit? get visibleTurn => isHistorical ? _inspectedTurn : _headTurn;
   String get acceptedNarration => visibleTurn?.narration ?? '';
   String get locationName {
     final id = visibleState?.actorLocations['player'];
@@ -360,6 +379,7 @@ final class ReaderController extends ChangeNotifier {
   void _resetInspection() {
     _inspectedRevision = null;
     _inspectedState = null;
+    _inspectedTurn = null;
     _rpgChoices = null;
     _spoilers = false;
   }
@@ -369,6 +389,9 @@ final class ReaderController extends ChangeNotifier {
     if (_disposed || isWorking) return false;
     final selected = timelineId ?? _timelineId;
     final epoch = ++_readEpoch;
+    _historyEpoch++;
+    _historyLoading = false;
+    _historyProblem = null;
     _phase = ReaderPhase.loading;
     _problem = null;
     _retryIntent = null;
@@ -377,29 +400,34 @@ final class ReaderController extends ChangeNotifier {
       final head = await timelines.head(selected);
       final loaded = await Future.wait<Object>([
         timelines.scenarioFor(selected),
-        timelines.history(selected, throughRevision: head.revision),
-        timelines.list(),
+        timelines.history(
+          selected,
+          throughRevision: head.revision,
+          limit: historyPageSize,
+        ),
         journal.pending(),
         journal.recentRequests(selected),
       ]);
+      final references = await timelines.related(head.adventureId);
       if (_disposed || epoch != _readEpoch) return false;
+      _checkReferences(head, references);
+      final history = loaded[1] as List<TurnCommit>;
+      _checkHistory(history, head.revision, historyPageSize);
       _timelineId = selected;
       _head = head;
       _scenario = loaded[0] as ScenarioDefinition;
-      _history = List.unmodifiable(loaded[1] as List<TurnCommit>);
-      _branches = List.unmodifiable(
-        (loaded[2] as List<TimelineHead>).where(
-          (branch) => branch.adventureId == head.adventureId,
-        ),
-      );
-      _externalPending = (loaded[3] as List<JournalEntry>).any(
+      _history = List.unmodifiable(history);
+      _headTurn = history.lastOrNull;
+      _branches = List.unmodifiable(references);
+      _staleHead = false;
+      _externalPending = (loaded[2] as List<JournalEntry>).any(
         (entry) =>
             entry.intent.sourceId == selected ||
             entry.intent.targetId == selected,
       );
       _resetInspection();
       _draft = StringBuffer();
-      final interrupted = (loaded[4] as List<JournalEntry>)
+      final interrupted = (loaded[3] as List<JournalEntry>)
           .where(
             (entry) =>
                 entry.intent.sourceId == selected &&
@@ -430,6 +458,7 @@ final class ReaderController extends ChangeNotifier {
       return true;
     } catch (failure) {
       if (!_disposed && epoch == _readEpoch) {
+        if (failure is RevisionConflict) _staleHead = true;
         _problem = errorMessage(failure);
         _phase = ReaderPhase.failed;
         _changed();
@@ -440,12 +469,115 @@ final class ReaderController extends ChangeNotifier {
 
   Future<bool> openTimeline(String id) => load(timelineId: id);
 
+  void _checkReferences(TimelineHead head, List<TimelineReference> references) {
+    if (references.any(
+      (entry) =>
+          entry.adventureId != head.adventureId ||
+          entry.scenarioId != head.state.scenarioId ||
+          entry.scenarioRevision != head.state.scenarioRevision,
+    )) {
+      throw StateError('Related timeline metadata differs from its adventure');
+    }
+    final current = references
+        .where((entry) => entry.id == head.id)
+        .firstOrNull;
+    if (current == null) throw StateError('Selected timeline was not found');
+    if (current.revision != head.revision) {
+      throw RevisionConflict(head.revision, current.revision);
+    }
+    if (current.parentId != head.parentId ||
+        current.forkRevision != head.forkRevision) {
+      throw StateError('Selected timeline ancestry changed');
+    }
+  }
+
+  void _checkHistory(List<TurnCommit> turns, int through, int limit) {
+    if (turns.length != (through < limit ? through : limit)) {
+      throw StateError('Incomplete checkpoint page');
+    }
+    var expected = through - turns.length;
+    for (final turn in turns) {
+      if (turn.expectedRevision != expected++) {
+        throw StateError('Checkpoint page contains a revision gap');
+      }
+    }
+  }
+
+  Future<bool> loadOlderHistory() => hasOlderHistory
+      ? _loadHistoryWindow(historyFirstRevision - 1)
+      : Future.value(false);
+
+  Future<bool> loadNewerHistory() {
+    if (!hasNewerHistory) return Future.value(false);
+    final through = historyLastRevision + historyPageSize;
+    return _loadHistoryWindow(
+      through < _head!.revision ? through : _head!.revision,
+    );
+  }
+
+  Future<bool> loadLatestHistory() => _loadHistoryWindow(_head?.revision ?? 0);
+
+  Future<bool> _loadHistoryWindow(int through) async {
+    final head = _head;
+    if (_disposed ||
+        head == null ||
+        isLoading ||
+        isWorking ||
+        isHistoryLoading ||
+        hasStaleHead ||
+        through < 1 ||
+        through > head.revision) {
+      return false;
+    }
+    final epoch = ++_historyEpoch;
+    final readEpoch = _readEpoch;
+    _historyLoading = true;
+    _historyProblem = null;
+    _changed();
+    try {
+      final turns = await timelines.history(
+        head.id,
+        throughRevision: through,
+        limit: historyPageSize,
+      );
+      // Check metadata after the page read so another accepted turn cannot
+      // silently mix a newer head into this checkpoint window.
+      final references = await timelines.related(head.adventureId);
+      if (_disposed || epoch != _historyEpoch || readEpoch != _readEpoch) {
+        return false;
+      }
+      _checkReferences(head, references);
+      _checkHistory(turns, through, historyPageSize);
+      _history = List.unmodifiable(turns);
+      _branches = List.unmodifiable(references);
+      return true;
+    } catch (failure) {
+      if (!_disposed && epoch == _historyEpoch && readEpoch == _readEpoch) {
+        _historyProblem = errorMessage(failure);
+        if (failure is RevisionConflict) {
+          _staleHead = true;
+          _retryIntent = null;
+          _problem = _historyProblem;
+          _phase = ReaderPhase.failed;
+        }
+      }
+      return false;
+    } finally {
+      if (!_disposed && epoch == _historyEpoch && readEpoch == _readEpoch) {
+        _historyLoading = false;
+        _changed();
+      }
+    }
+  }
+
   Future<bool> inspectCheckpoint(int revision) async {
     final head = _head;
     if (_disposed ||
         head == null ||
         isWorking ||
         isLoading ||
+        isHistoryLoading ||
+        hasStaleHead ||
         revision < 0 ||
         revision > head.revision) {
       return false;
@@ -457,17 +589,25 @@ final class ReaderController extends ChangeNotifier {
     }
     final epoch = ++_readEpoch;
     try {
-      final state = await timelines.loadAt(_timelineId, revision);
+      final loaded = await Future.wait<Object>([
+        timelines.loadAt(_timelineId, revision),
+        timelines.history(_timelineId, throughRevision: revision, limit: 1),
+      ]);
       if (_disposed || epoch != _readEpoch || isWorking) return false;
-      _inspectedState = state;
+      final turns = loaded[1] as List<TurnCommit>;
+      _checkHistory(turns, revision, 1);
+      _inspectedState = loaded[0] as WorldState;
+      _inspectedTurn = turns.lastOrNull;
       _inspectedRevision = revision;
       _rpgChoices = null;
       _spoilers = false;
       _changed();
       return true;
     } catch (failure) {
-      _problem = errorMessage(failure);
-      _changed();
+      if (!_disposed && epoch == _readEpoch) {
+        _problem = errorMessage(failure);
+        _changed();
+      }
       return false;
     }
   }
@@ -564,6 +704,8 @@ final class ReaderController extends ChangeNotifier {
         head == null ||
         isWorking ||
         isLoading ||
+        isHistoryLoading ||
+        hasStaleHead ||
         _externalPending ||
         replace < 1 ||
         replace > head.revision) {
@@ -614,6 +756,8 @@ final class ReaderController extends ChangeNotifier {
         head == null ||
         isWorking ||
         isLoading ||
+        isHistoryLoading ||
+        hasStaleHead ||
         _externalPending ||
         revision < 0 ||
         revision > head.revision) {
@@ -647,6 +791,9 @@ final class ReaderController extends ChangeNotifier {
     _cancelRequested = false;
     _activeRequestId = intent.requestId;
     _readEpoch++;
+    _historyEpoch++;
+    _historyLoading = false;
+    _historyProblem = null;
     _changed();
     try {
       final outcome = await engine.submit(
@@ -670,22 +817,40 @@ final class ReaderController extends ChangeNotifier {
         state: outcome.state,
       );
       _timelineId = outcome.timelineId;
-      _history = List.unmodifiable([
-        ..._history.where(
-          (turn) => turn.expectedRevision < intent.baseRevision,
-        ),
-        outcome.turn,
-      ]);
-      _branches = List.unmodifiable([
+      _headTurn = outcome.turn;
+      final inherited = _history
+          .where((turn) => turn.expectedRevision < intent.baseRevision)
+          .toList();
+      if (inherited.isNotEmpty &&
+          inherited.last.expectedRevision + 1 != intent.baseRevision) {
+        inherited.clear();
+      }
+      _history = List.unmodifiable(
+        [
+          ...inherited,
+          outcome.turn,
+        ].reversed.take(historyPageSize).toList().reversed,
+      );
+      final references = [
         ..._branches.where((branch) => branch.id != outcome.timelineId),
-        _head!,
-      ]);
+        TimelineReference.fromHead(_head!),
+      ]..sort((a, b) => a.id.compareTo(b.id));
+      _branches = List.unmodifiable(references);
       _resetInspection();
       _draft = StringBuffer();
       _phase = ReaderPhase.ready;
       _externalPending = false;
+      _staleHead = false;
       _activeRequestId = null;
       _changed();
+      final expectedPageLength = outcome.revision < historyPageSize
+          ? outcome.revision
+          : historyPageSize;
+      if (_history.length < expectedPageLength) {
+        // Install accepted narration first. A paging read failure cannot turn
+        // a successful commit into a failed generation or erase its scene.
+        await _loadHistoryWindow(outcome.revision);
+      }
       await _refreshSession();
       return true;
     } catch (failure) {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/ai_usage.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
 import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
 import 'package:storyloom/v2/presentation/storyloom_session.dart';
@@ -184,6 +185,7 @@ Future<PresentationHarness> createPresentationHarness({
   Iterable<ScenarioDefinition>? scenarios,
   AiGateway? gateway,
   SessionPreferences? preferences,
+  AiUsageMonitor? usage,
 }) async {
   sqfliteFfiInit();
   final directory = await Directory.systemTemp.createTemp('storyloom-ui-');
@@ -209,6 +211,8 @@ Future<PresentationHarness> createPresentationHarness({
     secrets: secrets,
     preferencesStore: store,
     preferences: store.value,
+    usage: usage,
+    backups: repo.backups,
   );
   await session.refresh();
   return PresentationHarness(

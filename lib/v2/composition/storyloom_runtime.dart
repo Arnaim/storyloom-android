@@ -8,7 +8,7 @@ import '../infrastructure/legacy_scenario_importer.dart';
 import '../infrastructure/sqlite_timeline_repository.dart';
 
 /// Production composition root for a single Android main-isolate owner.
-/// Not yet wired into the legacy UI. Startup recovery is performed exactly
+/// The default v2 UI shares this runtime. Startup recovery is performed exactly
 /// once, before work is exposed. Never instantiate another runtime against
 /// this database while one is active (including from another isolate).
 final class StoryloomRuntime {

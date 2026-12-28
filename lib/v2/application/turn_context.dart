@@ -288,15 +288,17 @@ ${rules is String ? rules : ''}
     final terms = memoryTerms(query);
     final observations = before.knowledge.values
         .where((k) => k.holderId == 'player' &&
-            !observationTexts.contains(normalizedClaim(k.claim))).toList()
+            !observationTexts.contains(normalizedClaim(k.claim)))
+        .map((record) => (record: record,
+          score: memoryTerms(record.claim).intersection(terms).length * 100 + record.confidence))
+        .toList()
       ..sort((a, b) {
-        int score(KnowledgeRecord k) =>
-            memoryTerms(k.claim).intersection(terms).length * 100 + k.confidence;
-        final cmp = score(b).compareTo(score(a));
-        return cmp != 0 ? cmp : a.id.compareTo(b.id);
+        final cmp = b.score.compareTo(a.score);
+        return cmp != 0 ? cmp : a.record.id.compareTo(b.record.id);
       });
     final known = <String>[];
-    for (final record in observations.take(8)) {
+    for (final candidate in observations.take(8)) {
+      final record = candidate.record;
       known.add(memoryExcerpt(record.claim, 360));
       data['playerObservations'] = known;
       if (!fits()) {

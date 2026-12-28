@@ -22,6 +22,34 @@ final class TimelineHead {
   final WorldState state;
 }
 
+/// Cheap branch navigation metadata. Loading a list of references never needs
+/// to decode another timeline's world, memories or private knowledge.
+final class TimelineReference {
+  const TimelineReference({
+    required this.id,
+    required this.adventureId,
+    required this.parentId,
+    required this.scenarioId,
+    required this.scenarioRevision,
+    required this.forkRevision,
+    required this.revision,
+  });
+
+  factory TimelineReference.fromHead(TimelineHead head) => TimelineReference(
+    id: head.id,
+    adventureId: head.adventureId,
+    parentId: head.parentId,
+    scenarioId: head.state.scenarioId,
+    scenarioRevision: head.state.scenarioRevision,
+    forkRevision: head.forkRevision,
+    revision: head.revision,
+  );
+
+  final String id, adventureId, scenarioId;
+  final String? parentId;
+  final int scenarioRevision, forkRevision, revision;
+}
+
 /// Caller-supplied stable request ID and expected revision make retries safe.
 /// Only validated/accepted narration and events enter the repository.
 final class TurnCommit {
@@ -123,6 +151,10 @@ abstract interface class TimelineRepository {
 
   Future<List<TimelineHead>> list();
 
+  /// Primary timeline and branches for one adventure, ordered by timeline ID.
+  /// Returns metadata only; callers load state only for the selected timeline.
+  Future<List<TimelineReference>> related(String adventureId);
+
   Future<TimelineHead> fork({
     required String parentId,
     required int revision,
@@ -134,6 +166,8 @@ abstract interface class TimelineRepository {
 
   /// Inherited prefix followed by branch-local commits, ordered by revision.
   /// With limit, returns only the newest requested turns, still ascending.
+  /// Page backward using the first returned turn's expectedRevision as the
+  /// next throughRevision. This does not replay or decode world snapshots.
   Future<List<TurnCommit>> history(String timelineId, {int? throughRevision, int? limit});
 
   Future<CommitReceipt> commit(TurnCommit turn);
