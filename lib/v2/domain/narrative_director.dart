@@ -84,10 +84,17 @@ final class NarrativeDirector {
         status: ArcStatus.dormant, step: 0, changedRevision: revision);
       if (old.step >= arc.steps.length) throw const FormatException('Unknown persisted arc step');
       var next = old;
-      if (old.status == ArcStatus.dormant && _all(arc.activateWhen, planned)) {
+      if (action.arcChoice != null) {
+        // Preference changes are zero-time meta actions, not world events.
+        if (selected == arc.id) {
+          next = ArcProgress(status: old.status, step: old.step, changedRevision: revision,
+            deferred: action.arcChoice == ArcChoice.defer,
+            lastOfferedRevision: old.lastOfferedRevision);
+        }
+      } else if (old.status == ArcStatus.dormant && _all(arc.activateWhen, planned)) {
         next = ArcProgress(status: ArcStatus.active, step: 0, changedRevision: revision);
         changed = true;
-        conflict |= arc.kind == ArcKind.conflict;
+        conflict = conflict || arc.kind == ArcKind.conflict;
       } else if (old.status == ArcStatus.active) {
         // One transition per arc per accepted turn. Failure wins if competing
         // predicates are simultaneously true; deferred arcs still progress.
@@ -100,15 +107,10 @@ final class NarrativeDirector {
           next = ArcProgress(status: last ? ArcStatus.resolved : ArcStatus.active,
             step: last ? old.step : old.step + 1, changedRevision: revision,
             deferred: !last && old.deferred, lastOfferedRevision: old.lastOfferedRevision);
-          ended |= last;
+          ended = ended || last;
         }
-        if (next.status == ArcStatus.active && selected == arc.id) {
-          next = ArcProgress(status: next.status, step: next.step, changedRevision: revision,
-            deferred: action.arcChoice == ArcChoice.defer,
-            lastOfferedRevision: next.lastOfferedRevision);
-        }
-        changed |= next.status != old.status || next.step != old.step;
-        conflict |= arc.kind == ArcKind.conflict &&
+        changed = changed || next.status != old.status || next.step != old.step;
+        conflict = conflict || arc.kind == ArcKind.conflict &&
             (next.status != old.status || next.step != old.step);
       }
       progress[arc.id] = next;
@@ -118,7 +120,8 @@ final class NarrativeDirector {
       r.social?.lastRevision == revision && const {
         SocialSignal.betrayal, SocialSignal.threat, SocialSignal.insult,
       }.contains(r.social?.lastSignal));
-    final pace = action.kind == PlayerActionKind.opening ? NarrativePace.opening
+    final pace = action.arcChoice != null ? NarrativePace.quiet
+        : action.kind == PlayerActionKind.opening ? NarrativePace.opening
         : conflict || socialTension ? NarrativePace.tension
         : ended || prior?.pace == NarrativePace.tension ? NarrativePace.aftermath
         : action.kind == PlayerActionKind.wait || action.arcChoice != null ? NarrativePace.quiet
