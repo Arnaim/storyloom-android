@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../domain/narrative_director.dart';
+import '../domain/narrative_models.dart';
 import '../domain/player_action.dart';
 import '../domain/world_event.dart';
 import 'ai_gateway.dart';
@@ -21,6 +23,7 @@ final class TurnOrchestrator {
     this.memory = const MemoryEngine(),
     this.characters = const CharacterEngine(),
     this.relationships = const RelationshipEngine(),
+    this.director = const NarrativeDirector(),
   });
 
   final TimelineRepository timelines;
@@ -30,6 +33,7 @@ final class TurnOrchestrator {
   final MemoryEngine memory;
   final CharacterEngine characters;
   final RelationshipEngine relationships;
+  final NarrativeDirector director;
   final Map<String, AiCancellation> _active = {};
   final Map<String, Completer<void>> _settled = {};
   bool _closing = false;
@@ -93,18 +97,32 @@ final class TurnOrchestrator {
       final playerEvents = planAction(initialized, intent.action, intent.baseRevision);
       events.addAll(playerEvents);
       final afterAction = reduceWorld(initialized, playerEvents);
-      final characterEvents = characters.planTurn(scenario, afterAction, intent);
+      final characterEvents = intent.action.arcChoice == null
+          ? characters.planTurn(scenario, afterAction, intent) : <WorldEvent>[];
       events.addAll(characterEvents);
       final characterPlanned = reduceWorld(afterAction, characterEvents);
       final socialEvents = relationships.planTurn(scenario, characterPlanned, intent);
       events.addAll(socialEvents);
-      final planned = reduceWorld(characterPlanned, socialEvents);
-      final request = context.narration(intent: intent, scenario: scenario,
-        before: before, planned: planned, history: history);
-      final narration = await _generate(request, token, onDraft: onDraft);
+      final simulated = reduceWorld(characterPlanned, socialEvents);
+      // M7's local simulation events will be applied before this boundary.
+      // The director consumes canonical state, never LLM-invented arc progress.
+      final direction = director.advance(scenario: scenario, before: before,
+        planned: simulated, action: intent.action, revision: intent.baseRevision + 1,
+        evidenceId: 'turn:${intent.requestId}');
+      final directionEvent = WorldEvent.setNarrative(direction);
+      events.add(directionEvent);
+      final planned = reduceWorld(simulated, [directionEvent]);
+      final choice = intent.action.arcChoice;
+      final narration = choice == null
+          ? await _generate(context.narration(intent: intent, scenario: scenario,
+              before: before, planned: planned, history: history), token, onDraft: onDraft)
+          : AiCompleted(text: choice == ArcChoice.defer
+              ? 'Storyline set aside. World consequences may still unfold.'
+              : 'Storyline available again when appropriate.',
+              usage: const AiUsage(), attempts: 0, estimatedInputTokens: 0);
       AiCompleted? extraction;
       final observationEvents = <WorldEvent>[];
-      if (intent.extractObservations) {
+      if (intent.extractObservations && choice == null) {
         // Optional second call only. No implicit escalation or retry.
         final analysisRequest = context.extraction(intent, narration.text,
           socialActors: relationships.observableActors(scenario, planned));
@@ -118,9 +136,11 @@ final class TurnOrchestrator {
       }
       // Capture only completed, accepted draft evidence. No additional AI
       // request; memory and narration share the same atomic finalization.
-      final memoryEvents = memory.capture(intent: intent, scenario: scenario,
-        before: before, narration: narration.text, observations: observationEvents);
-      events.addAll(memoryEvents);
+      if (choice == null) {
+        final memoryEvents = memory.capture(intent: intent, scenario: scenario,
+          before: before, narration: narration.text, observations: observationEvents);
+        events.addAll(memoryEvents);
+      }
       reduceWorld(before, events);
       token.check();
       final turn = TurnCommit(
