@@ -12,6 +12,7 @@ import 'world_state.dart';
 List<NarrativeArc> narrativeArcs(ScenarioDefinition scenario) {
   final raw = requireList(scenario.source['narrativeArcs'] ?? const [], 'narrative arcs');
   if (raw.length > 32) throw const FormatException('Too many narrative arcs');
+  if (raw.isEmpty) return const [];
   final arcs = raw.map(NarrativeArc.fromJson).toList()..sort((a, b) => a.id.compareTo(b.id));
   if (arcs.map((a) => a.id).toSet().length != arcs.length) {
     throw const FormatException('Duplicate narrative arc');
@@ -124,7 +125,7 @@ final class NarrativeDirector {
         : action.kind == PlayerActionKind.opening ? NarrativePace.opening
         : conflict || socialTension ? NarrativePace.tension
         : ended || prior?.pace == NarrativePace.tension ? NarrativePace.aftermath
-        : action.kind == PlayerActionKind.wait || action.arcChoice != null ? NarrativePace.quiet
+        : action.kind == PlayerActionKind.wait ? NarrativePace.quiet
         : action.kind == PlayerActionKind.say ? NarrativePace.dialogue
         : action.kind == PlayerActionKind.move || action.kind == PlayerActionKind.act
             ? NarrativePace.exploration : NarrativePace.quiet;
@@ -136,7 +137,7 @@ final class NarrativeDirector {
     final mayOffer = planned.mode != ExperienceMode.character &&
         action.arcChoice == null && action.kind != PlayerActionKind.opening &&
         action.kind != PlayerActionKind.say && action.kind != PlayerActionKind.wait &&
-        !ended && !socialTension &&
+        !changed && !ended && !socialTension && pace != NarrativePace.aftermath &&
         (prior == null || revision - prior.lastBeatRevision >= beatSpacing);
     if (mayOffer) {
       final candidates = definitions.where((arc) {
@@ -173,7 +174,7 @@ final class NarrativeDirector {
     if (narrative == null) return const {};
     final arc = narrativeArcs(scenario).where((a) => a.id == narrative.offeredArcId).firstOrNull;
     final progress = arc == null ? null : narrative.arcs[arc.id];
-    final step = progress == null ? null : arc!.steps[progress.step];
+    final step = arc == null || progress == null ? null : arc.steps[progress.step];
     return {
       'pace': narrative.pace.name,
       'instruction': switch (narrative.pace) {
