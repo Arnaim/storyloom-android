@@ -2,6 +2,8 @@ import 'character_profile.dart';
 import 'character_state.dart';
 import 'json_value.dart';
 import 'scenario_definition.dart';
+import 'social_models.dart';
+import 'social_rules.dart';
 import 'world_records.dart';
 import 'world_state.dart';
 
@@ -9,6 +11,7 @@ enum WorldEventKind {
   advanceTime, moveActor, setFact, setRelationship, recordKnowledge,
   recordMemory, schedule, resolveScheduled, setRandomState, changeMemoryStatus,
   initializeCharacter, setCharacterActivity, characterSignal, updateCharacterGoal, shareKnowledge,
+  socialInteraction,
 }
 
 /// Versioned, validated event envelope. AI responses must never write this
@@ -39,6 +42,9 @@ final class WorldEvent {
 
   factory WorldEvent.setRelationship(RelationshipState value) =>
       WorldEvent._(WorldEventKind.setRelationship, value.toJson());
+
+  factory WorldEvent.socialInteraction(SocialInteraction value) =>
+      WorldEvent._(WorldEventKind.socialInteraction, value.toJson());
 
   factory WorldEvent.recordKnowledge(KnowledgeRecord value) =>
       WorldEvent._(WorldEventKind.recordKnowledge, value.toJson());
@@ -129,6 +135,7 @@ final class WorldEvent {
       ),
       WorldEventKind.setRelationship =>
           WorldEvent.setRelationship(RelationshipState.fromJson(data)),
+      WorldEventKind.socialInteraction => WorldEvent.socialInteraction(SocialInteraction.fromJson(data)),
       WorldEventKind.recordKnowledge =>
           WorldEvent.recordKnowledge(KnowledgeRecord.fromJson(data)),
       WorldEventKind.initializeCharacter => WorldEvent.initializeCharacter(CharacterState.fromJson(data)),
@@ -200,7 +207,25 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
         facts[data['id'] as String] = data['text'] as String;
       case WorldEventKind.setRelationship:
         final edge = RelationshipState.fromJson(data);
+        if (edge.social != null || relationships[edge.key]?.social != null) {
+          throw const FormatException('Managed relationship requires a social event');
+        }
         relationships[edge.key] = edge;
+      case WorldEventKind.socialInteraction:
+        final interaction = SocialInteraction.fromJson(data);
+        final from = interaction.from;
+        final to = interaction.to;
+        final place = actors[from];
+        final abstractPair = previous.mode == ExperienceMode.character &&
+            actors.length == 2 && place == null && actors[to] == null;
+        if (!actors.containsKey(from) || !actors.containsKey(to) ||
+            !(place != null && place == actors[to] || abstractPair)) {
+          throw const FormatException('Social interaction requires a valid encounter');
+        }
+        final reverseKey = canonicalJson([to, from]);
+        relationships[interaction.key] = applySocialInteraction(
+          event: interaction, minute: minute, previous: relationships[interaction.key],
+          reverse: relationships[reverseKey]);
       case WorldEventKind.recordKnowledge:
         final record = KnowledgeRecord.fromJson(data);
         if (knowledge.containsKey(record.id)) {
