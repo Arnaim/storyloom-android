@@ -1,6 +1,8 @@
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
+import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/unhurried.dart';
+import 'built_ins/unhurried_road.dart';
 import 'legacy_scenario_catalog.dart';
 
 /// One trusted registry for bundled installation and adventure restore.
@@ -10,6 +12,8 @@ final class BuiltInScenarioCatalog {
   static final List<ScenarioDefinition> _definitions = List.unmodifiable([
     ...LegacyScenarioCatalog().load(),
     unhurriedScenario(),
+    unhurriedRoadScenario(),
+    arcanumRebuiltScenario(),
   ]);
 
   static final Map<String, String> _canonical = {
@@ -22,5 +26,11 @@ final class BuiltInScenarioCatalog {
   static bool matches(ScenarioDefinition definition) =>
       _canonical[definition.id] == canonicalJson(definition.toJson());
 
-  static bool isRetired(String id) => id == 'legacy:walking-path';
+  static const _retired = {
+    'legacy:walking-path',
+    'legacy:second-life-unhurried',
+    'legacy:arcanum-academy',
+  };
+
+  static bool isRetired(String id) => _retired.contains(id);
 }

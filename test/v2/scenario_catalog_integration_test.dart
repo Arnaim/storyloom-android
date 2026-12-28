@@ -159,7 +159,7 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  test('legacy definitions remain exact; the rebuilt story replaces its discovery card', () async {
+  test('legacy definitions remain exact; rebuilt stories replace their discovery cards', () async {
     await repo.scenarios.installBuiltIns();
     await repo.scenarios.installBuiltIns();
     final summaries = await repo.scenarios.listScenarios();
@@ -173,7 +173,7 @@ void main() {
       expect(canonicalJson(stored.toJson()), canonicalJson(original.toJson()));
       expect(await repo.scenarios.listScenarioRevisions(original.id), [1]);
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
-      if (original.id == 'legacy:walking-path') {
+      if (const {'legacy:walking-path', 'legacy:arcanum-academy'}.contains(original.id)) {
         expect(summaries.any((entry) => entry.id == original.id), isFalse);
         continue;
       }
@@ -183,10 +183,19 @@ void main() {
       expect(ScenarioArtwork.resolveBundled(card.coverArt!), isNotNull);
     }
     final newCard = summaries.singleWhere(
-      (entry) => entry.id == 'legacy:second-life-unhurried',
+      (entry) => entry.id == 'legacy:unhurried-road',
     );
     expect(newCard.title, 'A Second Life, Unhurried');
     expect(newCard.actorCount, 10);
+    expect(newCard.rpgConfigured, isTrue);
+    expect(summaries.any((entry) =>
+        entry.id == 'legacy:second-life-unhurried'), isFalse);
+    final academyCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:arcanum-rebuilt',
+    );
+    expect(academyCard.title, 'Arcanum Academy');
+    expect(academyCard.actorCount, 13);
+    expect(academyCard.rpgConfigured, isTrue);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
@@ -236,6 +245,84 @@ void main() {
     await expectLater(repo.scenarios.publishScenario(
       definition: forged, expectedLatestRevision: 1,
     ), throwsStateError);
+  });
+
+
+  test('M14 traveling edition has a coherent cast and playable guild opening', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:unhurried-road');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 25);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(10));
+    expect(profiles.every((p) => p.ageYears != null &&
+        p.initialLocationId != null && p.goals.isNotEmpty &&
+        p.publicDescription.isNotEmpty), isTrue);
+    expect(WorldSimulationDefinition.fromScenario(scenario).routines,
+        hasLength(10));
+    await adventure('road', scenario);
+    await planned('road', 'open-road', PlayerAction.opening());
+    final start = (await repo.head('road')).state;
+    expect(start.actorLocations['player'], 'loc:waystation');
+    expect(start.actorLocations['npc:lyra'], 'loc:waystation');
+    await planned('road', 'greet-lyra', PlayerAction.sayTo('npc:lyra', 'Where is the guild?'));
+    await planned('road', 'walk-guild', PlayerAction.move('loc:guild'));
+    await planned('road', 'read-bulletin', PlayerAction.wait(150));
+    final guild = (await repo.head('road')).state;
+    expect(guild.facts['route-bulletin'], 'posted');
+    expect(guild.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('route bulletin')), isTrue);
+    await planned('road', 'back-waystation', PlayerAction.move('loc:waystation'));
+    await planned('road', 'walk-causeway', PlayerAction.move('loc:causeway'));
+    await planned('road', 'study-markers', PlayerAction.check('read-waymark'));
+    final checkpoint = (await repo.head('road')).state;
+    expect(checkpoint.rpg!.attempts['read-waymark'], 1);
+    expect(checkpoint.facts['waymark-study'], isIn(['success', 'attempted']));
+    final exported = await repo.backups.exportAdventure('road');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'road-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  });
+
+  test('M14 Arcanum rebuild has safe junior profiles and authored assessment checks', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:arcanum-rebuilt');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 19);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(13));
+    expect(profiles.every((p) => p.ageYears != null &&
+        p.initialLocationId != null && p.goals.isNotEmpty &&
+        p.publicDescription.isNotEmpty), isTrue);
+    expect(WorldSimulationDefinition.fromScenario(scenario).routines, hasLength(13));
+    final social = SocialPolicyResolver(scenario);
+    for (final junior in ['npc:valeria', 'npc:flynn']) {
+      expect(social.forPair('player', junior).romanceEligible, isFalse);
+    }
+    expect(social.forPair('player', 'npc:elena').romanceEligible, isTrue);
+    await adventure('academy', scenario, adultOptIn: true);
+    await planned('academy', 'academy-opening', PlayerAction.opening());
+    final start = (await repo.head('academy')).state;
+    expect(start.actorLocations['player'], 'loc:arrival');
+    expect(start.actorLocations['npc:elena'], 'loc:arrival');
+    await planned('academy', 'academy-greeting',
+        PlayerAction.sayTo('npc:elena', 'Where is registration?'));
+    await planned('academy', 'academy-courtyard', PlayerAction.move('loc:courtyard'));
+    await planned('academy', 'academy-arena', PlayerAction.move('loc:arena'));
+    await planned('academy', 'academy-check', PlayerAction.check('barrier-pattern'));
+    final assessed = (await repo.head('academy')).state;
+    expect(assessed.rpg!.attempts['barrier-pattern'], 1);
+    expect(assessed.facts['barrier-assessment'], isIn(['success', 'attempted']));
+    await planned('academy', 'academy-return', PlayerAction.move('loc:courtyard'));
+    await planned('academy', 'academy-library', PlayerAction.move('loc:library'));
+    await planned('academy', 'academy-records', PlayerAction.move('loc:archive-desk'));
+    await planned('academy', 'academy-bulletin', PlayerAction.wait(160));
+    final checkpoint = (await repo.head('academy')).state;
+    expect(checkpoint.facts['orientation-bulletin'], 'posted');
+    expect(checkpoint.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('orientation bulletin')), isTrue);
+    final exported = await repo.backups.exportAdventure('academy');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'academy-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
   });
 
   test(
