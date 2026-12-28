@@ -49,7 +49,11 @@ final class RelationshipState {
   }
 }
 
+enum KnowledgeOrigin { legacy, authored, witnessed, reported }
+
 /// A belief is scoped to its holder; it is NOT an objective world fact.
+/// Optional M5 fields preserve old snapshot bytes. A report must reference
+/// the actual source record and speaker; the reducer validates transmission.
 final class KnowledgeRecord {
   KnowledgeRecord({
     required String id,
@@ -57,33 +61,79 @@ final class KnowledgeRecord {
     required String claim,
     required String source,
     required int confidence,
+    this.origin = KnowledgeOrigin.legacy,
+    this.isSecret = false,
+    String? sourceKnowledgeId,
+    String? speakerId,
   }) : id = requireText(id, 'knowledge ID'),
        holderId = requireText(holderId, 'knowledge holder'),
        claim = requireText(claim, 'knowledge claim'),
        source = requireText(source, 'knowledge source'),
-       confidence = percent(confidence, 'knowledge confidence');
+       confidence = percent(confidence, 'knowledge confidence'),
+       sourceKnowledgeId = optionalText(sourceKnowledgeId, 'source knowledge'),
+       speakerId = optionalText(speakerId, 'speaker') {
+    final reported = origin == KnowledgeOrigin.reported;
+    if (reported != (this.sourceKnowledgeId != null && this.speakerId != null) ||
+        (this.sourceKnowledgeId == null) != (this.speakerId == null) ||
+        this.sourceKnowledgeId == this.id || this.speakerId == this.holderId) {
+      throw const FormatException('Invalid knowledge provenance');
+    }
+  }
 
   final String id;
   final String holderId;
   final String claim;
   final String source;
   final int confidence;
+  final KnowledgeOrigin origin;
+  final bool isSecret;
+  final String? sourceKnowledgeId;
+  final String? speakerId;
 
   Map<String, Object?> toJson() => {
     'id': id, 'holderId': holderId, 'claim': claim,
     'source': source, 'confidence': confidence,
+    if (origin != KnowledgeOrigin.legacy) 'origin': origin.name,
+    if (isSecret) 'secret': true,
+    if (sourceKnowledgeId != null) 'sourceKnowledgeId': sourceKnowledgeId,
+    if (speakerId != null) 'speakerId': speakerId,
   };
 
   factory KnowledgeRecord.fromJson(Object? value) {
     final json = jsonObject(value);
+    if (json.containsKey('secret') && json['secret'] is! bool) {
+      throw const FormatException('Invalid knowledge visibility');
+    }
     return KnowledgeRecord(
       id: requireText(json['id'], 'knowledge ID'),
       holderId: requireText(json['holderId'], 'knowledge holder'),
       claim: requireText(json['claim'], 'knowledge claim'),
       source: requireText(json['source'], 'knowledge source'),
       confidence: percent(json['confidence'], 'confidence'),
+      origin: KnowledgeOrigin.values.byName((json['origin'] ?? 'legacy') as String),
+      isSecret: json['secret'] as bool? ?? false,
+      sourceKnowledgeId: optionalText(json['sourceKnowledgeId'], 'source knowledge'),
+      speakerId: optionalText(json['speakerId'], 'speaker'),
     );
   }
+}
+
+/// The root identifies a particular claim's propagation chain, not its truth.
+/// Two independent witnesses may disagree without rewriting one another.
+String knowledgeRoot(KnowledgeRecord record, Map<String, KnowledgeRecord> records) {
+  var current = record;
+  final visited = <String>{};
+  while (current.sourceKnowledgeId != null) {
+    if (!visited.add(current.id)) throw const FormatException('Knowledge provenance cycle');
+    final parent = records[current.sourceKnowledgeId];
+    if (parent == null || parent.holderId != current.speakerId ||
+        parent.claim != current.claim || current.confidence > parent.confidence ||
+        parent.isSecret != current.isSecret) {
+      throw const FormatException('Invalid knowledge report source');
+    }
+    current = parent;
+  }
+  return current.id;
 }
 
 enum MemoryKind { episodic, semantic, promise, relationship, summary }
