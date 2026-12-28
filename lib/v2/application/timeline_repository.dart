@@ -1,4 +1,5 @@
 import '../domain/json_value.dart';
+import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_state.dart';
@@ -31,12 +32,17 @@ final class TurnCommit {
     required String action,
     required String narration,
     required Iterable<WorldEvent> events,
+    this.playerAction,
   }) : timelineId = requireText(timelineId, 'timeline ID'),
        requestId = requireText(requestId, 'request ID'),
        expectedRevision = requireInt(expectedRevision, 'expected revision'),
        action = requireText(action, 'action'),
        narration = requireText(narration, 'narration'),
-       events = List.unmodifiable(events);
+       events = List.unmodifiable(events) {
+    if (playerAction != null && playerAction!.text != this.action) {
+      throw const FormatException('Action metadata differs from action text');
+    }
+  }
 
   static const schemaVersion = 1;
   final String timelineId;
@@ -45,11 +51,13 @@ final class TurnCommit {
   final String action;
   final String narration;
   final List<WorldEvent> events;
+  final PlayerAction? playerAction;
 
   Map<String, Object?> toJson() => {
     'schema': schemaVersion, 'timelineId': timelineId, 'requestId': requestId,
     'expectedRevision': expectedRevision, 'action': action, 'narration': narration,
     'events': events.map((event) => event.toJson()).toList(),
+    if (playerAction != null) 'playerAction': playerAction!.toJson(),
   };
 
   factory TurnCommit.fromJson(Object? value) {
@@ -64,6 +72,7 @@ final class TurnCommit {
       action: requireText(json['action'], 'action'),
       narration: requireText(json['narration'], 'narration'),
       events: requireList(json['events'], 'events').map(WorldEvent.fromJson),
+      playerAction: json['playerAction'] == null ? null : PlayerAction.fromJson(json['playerAction']),
     );
   }
 }
