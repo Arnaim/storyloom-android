@@ -68,8 +68,27 @@ final class WorldState {
       }
     }
     for (final entry in this.memories.entries) {
-      if (entry.key != entry.value.id || !hasActor(entry.value.ownerId)) {
+      final memory = entry.value;
+      if (entry.key != memory.id || !hasActor(memory.ownerId) ||
+          memory.entityIds.any((id) => !hasActor(id) && !this.locationIds.contains(id))) {
         throw const FormatException('Invalid memory reference');
+      }
+      for (final sourceId in memory.sourceMemoryIds) {
+        final source = this.memories[sourceId];
+        if (source == null || source.ownerId != memory.ownerId ||
+            source.kind == MemoryKind.summary || source.revision > memory.revision) {
+          throw const FormatException('Invalid summary provenance');
+        }
+      }
+      final supersedesId = memory.supersedesId;
+      if (supersedesId != null) {
+        final previous = this.memories[supersedesId];
+        if (previous == null || previous.status != MemoryStatus.superseded ||
+            previous.ownerId != memory.ownerId || previous.kind != memory.kind ||
+            previous.subjectKey != memory.subjectKey ||
+            previous.revision > memory.revision || (previous.pinned && !memory.pinned)) {
+          throw const FormatException('Invalid correction provenance');
+        }
       }
     }
     for (final entry in this.scheduled.entries) {
