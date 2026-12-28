@@ -31,16 +31,15 @@ final class CharacterState {
   CharacterState({
     required String actorId,
     required this.activity,
-    required int mood,
-    required int tension,
-    required int energy,
+    required this.mood,
+    required this.tension,
+    required this.energy,
     required Map<String, CharacterGoalState> goals,
     required int lastRevision,
     required int lastMinute,
     required String evidenceId,
     this.activeGoalId,
   }) : actorId = requireText(actorId, 'character actor'),
-       mood = mood, tension = tension, energy = energy,
        goals = Map.unmodifiable(goals),
        lastRevision = requireInt(lastRevision, 'character revision'),
        lastMinute = requireInt(lastMinute, 'character minute'),
@@ -132,8 +131,8 @@ final class CharacterState {
       CharacterSignal.exertion => (0, 3, -10),
     };
     return _copy(revision: revision, minute: minute, evidence: evidence,
-      mood: (mood + dm).clamp(-100, 100), tension: (tension + dt).clamp(0, 100),
-      energy: (energy + de).clamp(0, 100));
+      mood: (mood + dm).clamp(-100, 100).toInt(), tension: (tension + dt).clamp(0, 100).toInt(),
+      energy: (energy + de).clamp(0, 100).toInt());
   }
 
   CharacterState updateGoal(String goalId, GoalStatus status, int progress,
