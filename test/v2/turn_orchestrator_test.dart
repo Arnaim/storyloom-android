@@ -14,6 +14,7 @@ import 'package:storyloom/v2/application/turn_orchestrator.dart';
 import 'package:storyloom/v2/domain/character_profile.dart';
 import 'package:storyloom/v2/domain/character_state.dart';
 import 'package:storyloom/v2/domain/json_value.dart';
+import 'package:storyloom/v2/domain/narrative_models.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
 import 'package:storyloom/v2/domain/social_models.dart';
@@ -681,6 +682,97 @@ BEGIN SELECT RAISE(ABORT, 'injected failure'); END
     await expectLater(repo.commit(TurnCommit(timelineId: 'social', requestId: 'forged-stance',
       expectedRevision: 1, action: 'x', narration: 'y', events: [decline])), throwsFormatException);
     expect((await repo.head('social')).state.relationships, isEmpty);
+  });
+
+  ScenarioDefinition directorFixture() => ScenarioDefinition(
+    id: 'director-integration', revision: 1, title: 'Director fixture',
+    rating: AudienceRating.general, rpgEnabled: false,
+    actors: [ScenarioEntity(id: 'npc:ari', name: 'Ari', source: {})],
+    locations: [ScenarioEntity(id: 'hall', name: 'Hall', source: {})],
+    source: {'narrativeArcs': [
+      {'id': 'festival', 'kind': 'personal', 'publicTitle': 'Festival',
+        'failWhen': [{'kind': 'minuteAtLeast', 'key': 'clock', 'minute': 60}],
+        'steps': [{'id': 'prepare', 'publicHint': 'Festival preparations are open.',
+          'completeWhen': [{'kind': 'factEquals', 'key': 'prepared', 'value': 'yes'}]}]},
+    ]},
+  );
+
+  Future<void> createDirectorTimeline() async {
+    await repo.create(timelineId: 'director', scenario: directorFixture(),
+      mode: ExperienceMode.story, playerName: 'Player', randomSeed: 12);
+  }
+
+  test('narrative progression commits with the turn; failed or cancelled drafts leave it intact', () async {
+    await createDirectorTimeline();
+    gateway.scripts.add((_, _) async* {
+      yield const AiDelta('Draft opening.');
+      throw const AiFailure(AiFailureKind.network);
+    });
+    final opening = intent('director-opening', 0, timeline: 'director',
+      action: PlayerAction.opening());
+    await expectLater(engine.submit(opening), throwsA(_failure(AiFailureKind.network)));
+    expect((await repo.head('director')).state.narrative, isNull);
+    gateway.scripts.add(_reply('Ari opens the window.'));
+    final accepted = await engine.submit(opening, retry: true);
+    expect(accepted.state.narrative?.arcs['festival']?.status, ArcStatus.active);
+    final wait = intent('director-wait', 1, timeline: 'director', action: PlayerAction.wait(60));
+    gateway.scripts.add(_reply('The festival ends.'));
+    await expectLater(engine.submit(wait, onDraft: (_) { engine.cancel('director-wait'); }),
+      throwsA(_failure(AiFailureKind.cancelled)));
+    expect((await repo.head('director')).state.narrative?.arcs['festival']?.status, ArcStatus.active);
+    expect((await repo.head('director')).state.minute, 0);
+    gateway.scripts.add(_reply('The festival ends.'));
+    final expired = await engine.submit(wait, retry: true);
+    expect(expired.state.narrative?.arcs['festival']?.status, ArcStatus.failed);
+    expect(expired.state.minute, 60);
+    await reopen();
+    final restored = await repo.loadAt('director', 2);
+    expect(canonicalJson(restored.toJson()), canonicalJson(expired.state.toJson()));
+    final branch = await repo.fork(parentId: 'director', revision: 1, newTimelineId: 'director-alt');
+    expect(branch.state.narrative?.arcs['festival']?.status, ArcStatus.active);
+    expect(branch.state.minute, 0);
+  });
+
+  test('deferral and resume are idempotent local metadata turns with zero AI calls', () async {
+    await createDirectorTimeline();
+    gateway.scripts.add(_reply('A quiet morning.'));
+    final first = await engine.submit(intent('director-start', 0, timeline: 'director',
+      action: PlayerAction.opening()));
+    final defer = intent('director-defer', 1, timeline: 'director',
+      action: PlayerAction.chooseArc('festival', ArcChoice.defer), extract: true);
+    final deferred = await engine.submit(defer);
+    expect(deferred.state.narrative?.arcs['festival']?.deferred, isTrue);
+    expect(deferred.state.minute, first.state.minute);
+    expect(deferred.state.memories, hasLength(first.state.memories.length));
+    expect(deferred.turn.events.single.kind, WorldEventKind.setNarrative);
+    expect(gateway.calls, hasLength(1));
+    expect((await engine.submit(defer)).alreadyCommitted, isTrue);
+    expect(gateway.calls, hasLength(1));
+    final resumed = await engine.submit(intent('director-resume', 2, timeline: 'director',
+      action: PlayerAction.chooseArc('festival', ArcChoice.resume)));
+    expect(resumed.state.narrative?.arcs['festival']?.deferred, isFalse);
+    expect(resumed.state.minute, 0);
+    expect(gateway.calls, hasLength(1));
+  });
+
+  test('repository rejects fabricated resolution and non-narrative effects in a preference turn', () async {
+    await createDirectorTimeline();
+    gateway.scripts.add(_reply('Opening.'));
+    await engine.submit(intent('director-start', 0, timeline: 'director',
+      action: PlayerAction.opening()));
+    final forged = NarrativeState(revision: 2, minute: 0, pace: NarrativePace.aftermath,
+      arcs: {'festival': ArcProgress(status: ArcStatus.resolved, step: 0, changedRevision: 2)},
+      lastBeatRevision: 2, evidenceId: 'turn:forged-arc');
+    final act = PlayerAction.continueStory();
+    await expectLater(repo.commit(TurnCommit(timelineId: 'director', requestId: 'forged-arc',
+      expectedRevision: 1, action: act.text, playerAction: act,
+      narration: 'Fake result.', events: [WorldEvent.setNarrative(forged)])), throwsFormatException);
+    final preference = PlayerAction.chooseArc('festival', ArcChoice.defer);
+    await expectLater(repo.commit(TurnCommit(timelineId: 'director', requestId: 'forged-preference',
+      expectedRevision: 1, action: preference.text, playerAction: preference,
+      narration: 'Fake result.', events: [WorldEvent.advanceTime(5)])), throwsFormatException);
+    expect((await repo.head('director')).revision, 1);
+    expect((await repo.head('director')).state.narrative?.arcs['festival']?.status, ArcStatus.active);
   });
 
   test('schema 1 v2 database upgrades without changing existing committed turns', () async {
