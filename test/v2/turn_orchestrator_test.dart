@@ -386,6 +386,30 @@ BEGIN SELECT RAISE(ABORT, 'injected failure'); END
     expect(prompt, isNot(contains('NPC_MEMORY_456')));
   });
 
+  test('shutdown cancels active generation and settles journal before close', () async {
+    final entered = Completer<void>();
+    gateway.scripts.add((_, token) async* {
+      final stopped = Completer<void>();
+      final remove = token.onCancel(stopped.complete);
+      try {
+        entered.complete();
+        await stopped.future;
+        token.check();
+        yield _completed('Not committed.');
+      } finally {
+        remove();
+      }
+    });
+    final task = engine.submit(intent('shutdown', 0));
+    final failure = expectLater(task, throwsA(_failure(AiFailureKind.cancelled)));
+    await entered.future;
+    await engine.shutdown();
+    await failure;
+    expect((await repo.lookup('shutdown'))?.status, TurnStatus.cancelled);
+    expect(await repo.history('root'), isEmpty);
+    await expectLater(engine.submit(intent('new', 0)), throwsStateError);
+  });
+
   test('schema 1 v2 database upgrades without changing existing committed turns', () async {
     await repo.commit(TurnCommit(timelineId: 'root', requestId: 'm1',
       expectedRevision: 0, action: 'old', narration: 'Old turn.', events: [
