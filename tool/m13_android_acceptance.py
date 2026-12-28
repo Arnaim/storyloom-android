@@ -315,6 +315,31 @@ class AndroidDriver:
         left, top, right, bottom = checked_bounds(node.get("bounds", ""))
         self.adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
+    def dismiss_roots_drawer(self, view: View) -> None:
+        drawer = view.unique([
+            node for node in view.documents_nodes()
+            if node.get("resource-id", "").endswith(":id/drawer_roots")
+        ], "open roots drawer")
+        layout = next((
+            node for node in view.ancestors(drawer)
+            if "DrawerLayout" in node.get("class", "")
+        ), None)
+        if layout is None or layout.get("package") not in DOCUMENT_APPS or not view.enabled(layout):
+            raise AcceptanceError("The roots drawer has no observed enabled layout")
+        left, top, right, bottom = checked_bounds(layout.get("bounds", ""))
+        drawer_left, drawer_top, drawer_right, drawer_bottom = checked_bounds(drawer.get("bounds", ""))
+        if not (drawer_left == left and left < drawer_right < right
+                and top <= drawer_top < drawer_bottom <= bottom):
+            raise AcceptanceError("The roots drawer has no unambiguous observed scrim")
+        self.ensure_running()
+        if self.foreground() not in DOCUMENT_APPS:
+            raise UiNotReady("DocumentsUI changed before drawer dismissal")
+        # The recorded API24 hierarchy/screenshot exposes this dimmed content
+        # to the right of drawer_roots. Tap that DrawerLayout scrim once; Back
+        # cancels this picker instead of reliably closing its drawer.
+        self.adb("shell", "input", "tap",
+                 str((drawer_right + right) // 2), str((drawer_top + drawer_bottom) // 2))
+
     def capture(self, label: str) -> None:
         # No global logcat, arbitrary page dump, provider text or normal database.
         # Always record parsed focus/activity components, including a failure
@@ -380,10 +405,10 @@ class AndroidDriver:
 
         view, root = self.until(find_roots, deadline, "the Downloads drawer entry")
         self.tap(view, root)
-        drawer_backs = 0
+        drawer_dismissed = False
 
         def opened_downloads():
-            nonlocal drawer_backs
+            nonlocal drawer_dismissed
             view = self.view()
             roots = [
                 node for node in view.documents_nodes()
@@ -393,14 +418,9 @@ class AndroidDriver:
                 node for node in view.documents_nodes()
                 if node.get("text", "").casefold() == "downloads" and not view.in_roots(node)
             ]
-            if roots and view.open_roots_drawer() and drawer_backs < 2:
-                # The API24 evidence shows the selected Downloads root behind
-                # an open drawer and IME. Back first dismisses the IME if needed,
-                # then the observed drawer; a new hierarchy must prove closure.
-                if self.foreground() not in DOCUMENT_APPS:
-                    raise UiNotReady("DocumentsUI changed before drawer dismissal")
-                self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
-                drawer_backs += 1
+            if roots and view.open_roots_drawer() and not drawer_dismissed:
+                self.dismiss_roots_drawer(view)
+                drawer_dismissed = True
                 return None
             return view if current and not roots else None
 
@@ -603,8 +623,8 @@ def parser_self_test() -> None:
         "other content must not enter diagnostics"
     ) == ["com.android.documentsui/.picker.PickActivity"]
 
-    # Reproduce the recorded API24 overlay structure. Root selection can leave
-    # its drawer and the IME open; only fresh observations authorize dismissal.
+    # Reproduce the recorded API24 overlay structure. Dismiss only its observed
+    # scrim; Back returned to Storyloom in the failed c805969 native run.
     drawer = View(b'''<hierarchy><node package="com.android.documentsui"
       class="android.support.v4.widget.DrawerLayout" bounds="[0,63][1080,1019]">
       <node package="com.android.documentsui" resource-id="com.android.documentsui:id/drawer_roots"
@@ -628,7 +648,7 @@ def parser_self_test() -> None:
     class RecordedDrawerDriver(AndroidDriver):
         def __init__(self):
             super().__init__("emulator-5554", 10)
-            self.observations = iter([drawer, drawer, drawer, folder])
+            self.observations = iter([drawer, drawer, folder])
             self.actions = []
 
         def foreground(self):
@@ -638,8 +658,8 @@ def parser_self_test() -> None:
             return next(self.observations)
 
         def adb(self, *arguments, **kwargs):
-            if arguments[:3] not in {("shell", "input", "tap"), ("shell", "input", "keyevent")}:
-                raise AssertionError("A selector fixture must not run adb")
+            if arguments[:3] != ("shell", "input", "tap"):
+                raise AssertionError("Directory navigation must only tap observed targets")
             self.actions.append(arguments)
             return subprocess.CompletedProcess([], 0, b"", b"")
 
@@ -647,8 +667,7 @@ def parser_self_test() -> None:
     assert recorded.downloads(time.monotonic() + 5) is folder
     assert recorded.actions == [
         ("shell", "input", "tap", "420", "464"),
-        ("shell", "input", "keyevent", "KEYCODE_BACK"),
-        ("shell", "input", "keyevent", "KEYCODE_BACK"),
+        ("shell", "input", "tap", "907", "541"),
     ]
     print("Native XML selector safety fixtures passed; no emulator or Flutter was started.")
 
