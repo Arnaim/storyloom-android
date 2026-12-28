@@ -1,4 +1,5 @@
 import 'json_value.dart';
+import 'social_models.dart';
 
 String? optionalText(Object? value, String field) =>
     value == null ? null : requireText(value, field);
@@ -9,13 +10,14 @@ int percent(Object? value, String field) {
   return result;
 }
 
-/// Directional social state. The relationship engine will decide changes
-/// from evidence in M6; this layer only validates and persists the values.
+/// Directional social state. Optional progression metadata preserves older
+/// snapshots; managed edges change only through validated social events.
 final class RelationshipState {
   RelationshipState({
     required String from,
     required String to,
     required Map<String, int> dimensions,
+    this.social,
   }) : from = requireText(from, 'relationship source'),
        to = requireText(to, 'relationship target'),
        dimensions = Map.unmodifiable(dimensions) {
@@ -31,10 +33,12 @@ final class RelationshipState {
   final String from;
   final String to;
   final Map<String, int> dimensions;
+  final SocialProgress? social;
   String get key => canonicalJson([from, to]);
 
   Map<String, Object?> toJson() => {
     'from': from, 'to': to, 'dimensions': dimensions,
+    if (social != null) 'social': social!.toJson(),
   };
 
   factory RelationshipState.fromJson(Object? value) {
@@ -45,6 +49,7 @@ final class RelationshipState {
       dimensions: jsonObject(json['dimensions']).map(
         (key, value) => MapEntry(key, percent(value, key)),
       ),
+      social: json['social'] == null ? null : SocialProgress.fromJson(json['social']),
     );
   }
 }
