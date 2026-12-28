@@ -1,4 +1,5 @@
 import 'json_value.dart';
+import 'narrative_models.dart';
 import 'social_models.dart';
 
 enum PlayerActionKind { opening, say, act, continueStory, wait, move }
@@ -6,7 +7,7 @@ enum PlayerActionKind { opening, say, act, continueStory, wait, move }
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
 final class PlayerAction {
-  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture});
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice});
 
   final PlayerActionKind kind;
   final String text;
@@ -14,6 +15,8 @@ final class PlayerAction {
   final String? destinationId;
   final String? targetActorId;
   final SocialGesture? socialGesture;
+  final String? arcId;
+  final ArcChoice? arcChoice;
 
   factory PlayerAction.opening() =>
       PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
@@ -33,6 +36,14 @@ final class PlayerAction {
     final directed = PlayerAction.sayTo(actorId, gestureText(gesture));
     return PlayerAction._(PlayerActionKind.say, directed.text, null, null,
       targetActorId: directed.targetActorId, socialGesture: gesture);
+  }
+
+  /// An out-of-story preference, not an in-world movement or dialogue.
+  factory PlayerAction.chooseArc(String arcId, ArcChoice choice) {
+    final id = requireText(arcId, 'arc ID');
+    if (id.length > 128) throw const FormatException('Invalid arc ID');
+    return PlayerAction._(PlayerActionKind.act, arcChoiceText(choice), null, null,
+      arcId: id, arcChoice: choice);
   }
 
   factory PlayerAction.act(String text) =>
@@ -65,6 +76,8 @@ final class PlayerAction {
     if (destinationId != null) 'destinationId': destinationId,
     if (targetActorId != null) 'targetActorId': targetActorId,
     if (socialGesture != null) 'socialGesture': socialGesture!.name,
+    'arcId': ?arcId,
+    if (arcChoice != null) 'arcChoice': arcChoice!.name,
   };
 
   factory PlayerAction.fromJson(Object? value) {
@@ -79,7 +92,10 @@ final class PlayerAction {
           ? PlayerAction.say(requireText(data['text'], 'speech'))
           : PlayerAction.sayTo(requireText(data['targetActorId'], 'target actor'),
               requireText(data['text'], 'speech')),
-      PlayerActionKind.act => PlayerAction.act(requireText(data['text'], 'action')),
+      PlayerActionKind.act => data['arcChoice'] == null
+          ? PlayerAction.act(requireText(data['text'], 'action'))
+          : PlayerAction.chooseArc(requireText(data['arcId'], 'arc ID'),
+              ArcChoice.values.byName(requireText(data['arcChoice'], 'arc choice'))),
       PlayerActionKind.continueStory => PlayerAction.continueStory(),
       PlayerActionKind.wait => PlayerAction.wait(requireInt(data['minutes'], 'minutes', min: 1)),
       PlayerActionKind.move => PlayerAction.move(requireText(data['destinationId'], 'destination')),
