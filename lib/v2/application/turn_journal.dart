@@ -25,11 +25,12 @@ final class TurnIntent {
        sourceId = requireText(sourceId, 'source timeline ID'),
        expectedHead = requireInt(expectedHead, 'expected head'),
        branchId = branchId == null ? null : requireText(branchId, 'branch ID') {
+    final forkRevision = this.branchRevision;
     if (requestId.length > 128 || sourceId.length > 128 ||
         (this.branchId?.length ?? 0) > 128 ||
-        (this.branchId == null) != (branchRevision == null) ||
+        (this.branchId == null) != (forkRevision == null) ||
         this.branchId == sourceId ||
-        (branchRevision != null && (branchRevision < 0 || branchRevision >= expectedHead)) ||
+        (forkRevision != null && (forkRevision < 0 || forkRevision >= expectedHead)) ||
         inputTokenBudget < 1 || inputTokenBudget > 1000000 ||
         maxOutputTokens < 1 || maxOutputTokens > 32768 ||
         !temperature.isFinite || temperature < 0 || temperature > 2) {
