@@ -1,0 +1,54 @@
+import '../application/ai_gateway.dart';
+import '../application/turn_orchestrator.dart';
+import '../infrastructure/ai/provider_gateway.dart';
+import '../infrastructure/ai/secure_ai_settings.dart';
+import '../infrastructure/sqlite_timeline_repository.dart';
+
+/// Production composition root for a single Android main-isolate owner.
+/// Not yet wired into the legacy UI. Startup recovery is performed exactly
+/// once, before work is exposed. Never instantiate another runtime against
+/// this database while one is active (including from another isolate).
+final class StoryloomRuntime {
+  StoryloomRuntime._(this.timelines, this.engine, this.interruptedRequests);
+
+  static bool _claimed = false;
+  final SqliteTimelineRepository timelines;
+  final TurnOrchestrator engine;
+  final int interruptedRequests;
+  bool _closed = false;
+
+  static Future<StoryloomRuntime> open({AiGateway? gateway}) async {
+    if (_claimed) throw StateError('Storyloom runtime already active');
+    _claimed = true;
+    SqliteTimelineRepository? opened;
+    try {
+      final repository = await SqliteTimelineRepository.open();
+      opened = repository;
+      final interrupted = await repository.recoverInterrupted();
+      return StoryloomRuntime._(
+        repository,
+        TurnOrchestrator(timelines: repository, journal: repository,
+          gateway: gateway ?? ProviderGateway(secrets: SecureAiSecretStore())),
+        interrupted,
+      );
+    } catch (_) {
+      try {
+        await opened?.close();
+      } finally {
+        _claimed = false;
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    try {
+      await engine.shutdown();
+      await timelines.close();
+    } finally {
+      _claimed = false;
+    }
+  }
+}
