@@ -1,5 +1,8 @@
+import '../domain/experience_policy.dart';
 import '../domain/narrative_director.dart';
 import '../domain/player_action.dart';
+import '../domain/rpg_engine.dart';
+import '../domain/rpg_models.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_simulation.dart';
@@ -10,7 +13,7 @@ import 'turn_context.dart';
 
 /// The deterministic, pre-narration portion of an accepted turn. Both the
 /// orchestrator and commit validator use this plan, so an omitted or changed
-/// simulation effect cannot be hidden behind a plausible final snapshot.
+/// world or RPG effect cannot be hidden behind a plausible final snapshot.
 final class LocalTurnPlan {
   LocalTurnPlan(Iterable<WorldEvent> events, this.state)
       : events = List.unmodifiable(events);
@@ -24,12 +27,14 @@ final class LocalTurnPlanner {
     this.relationships = const RelationshipEngine(),
     this.simulation = const WorldSimulation(),
     this.director = const NarrativeDirector(),
+    this.rpg = const RpgEngine(),
   });
 
   final CharacterEngine characters;
   final RelationshipEngine relationships;
   final WorldSimulation simulation;
   final NarrativeDirector director;
+  final RpgEngine rpg;
 
   LocalTurnPlan plan({
     required ScenarioDefinition scenario,
@@ -39,6 +44,15 @@ final class LocalTurnPlanner {
     required String requestId,
   }) {
     if (revision < 1) throw const FormatException('Invalid local turn revision');
+    if (before.scenarioId != scenario.id || before.scenarioRevision != scenario.revision ||
+        before.rpgEnabled != scenario.rpgEnabled || before.rating != scenario.rating) {
+      throw const FormatException('Scenario does not match the local checkpoint');
+    }
+    final policy = ExperiencePolicy.fromScenario(scenario);
+    policy.validateMode(before.mode);
+    // Validate opt-in rules even for metadata-only commands. Ordinary old
+    // scenarios have no structured mechanics and keep an absent projection.
+    RpgDefinition.fromScenario(scenario);
     final events = <WorldEvent>[];
     var current = before;
     void apply(Iterable<WorldEvent> next) {
@@ -51,13 +65,29 @@ final class LocalTurnPlanner {
     // It neither bootstraps characters nor advances a world scheduler.
     if (action.arcChoice == null) {
       apply(characters.bootstrap(scenario, current, revision));
-      apply(planAction(current, action, revision - 1));
+      if (before.narrative == null && current.actorLocations['player'] == null &&
+          policy.entryLocationId != null) {
+        apply([WorldEvent.moveActor('player', policy.entryLocationId!)]);
+      }
+      apply(rpg.bootstrap(scenario, current, revision));
+      policy.validateAction(current, action);
+      final command = action.rpgCommand;
+      if (command == null) {
+        apply(planAction(current, action, revision - 1));
+      } else {
+        final minutes = rpg.actionMinutes(scenario, current, command);
+        apply([WorldEvent.advanceTime(minutes)]);
+        apply(rpg.planCommand(scenario, current, command: command,
+          revision: revision, requestId: requestId));
+      }
       apply(characters.planCommand(scenario, current, action: action,
         revision: revision, requestId: requestId));
       apply(relationships.planCommand(scenario, current, action: action,
         revision: revision, requestId: requestId));
       apply(simulation.plan(scenario: scenario, before: before, planned: current,
         action: action, revision: revision, requestId: requestId));
+    } else {
+      policy.validateAction(current, action);
     }
 
     apply([WorldEvent.setNarrative(director.advance(scenario: scenario,

@@ -1,5 +1,6 @@
 import '../domain/character_profile.dart';
 import '../domain/character_state.dart';
+import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
 import '../domain/player_action.dart';
@@ -11,7 +12,7 @@ import 'memory_engine.dart';
 import 'turn_journal.dart';
 
 /// A local decision candidate, not proof that an action happened.
-/// Milestone 7 will schedule and execute autonomous world activities.
+/// The world scheduler selects and executes bounded autonomous activities.
 final class CharacterInitiative {
   const CharacterInitiative({required this.actorId, required this.goal,
     required this.activity, required this.score});
@@ -81,7 +82,7 @@ final class CharacterEngine {
             a == null && b == null;
   }
 
-  String? dialogueTarget(WorldState state, PlayerAction action) {
+  String? dialogueTarget(WorldState state, PlayerAction action, {String? focusActorId}) {
     if (action.kind != PlayerActionKind.say) return null;
     final explicit = action.targetActorId;
     if (explicit != null) {
@@ -89,6 +90,10 @@ final class CharacterEngine {
         throw const FormatException('Dialogue target is not reachable');
       }
       return explicit;
+    }
+    if (state.mode == ExperienceMode.character && focusActorId != null &&
+        state.characters.containsKey(focusActorId) && canConverse(state, 'player', focusActorId)) {
+      return focusActorId;
     }
     if (state.mode == ExperienceMode.character && state.characters.length == 1) {
       final actor = state.characters.keys.single;
@@ -142,7 +147,10 @@ final class CharacterEngine {
   }) {
     final evidence = 'turn:$requestId';
     final events = <WorldEvent>[];
-    final target = dialogueTarget(planned, action);
+    final policy = ExperiencePolicy.fromScenario(scenario);
+    final limits = policy.modeLimits(planned.mode);
+    final target = dialogueTarget(planned, action,
+      focusActorId: policy.focusedActorId(planned, action));
     if (target != null) {
       final root = 'speech:$requestId:player';
       final claim = memoryExcerpt(action.text, 800);
@@ -161,12 +169,13 @@ final class CharacterEngine {
       )));
     }
 
-    if (action.kind != PlayerActionKind.opening) {
-      // At most four new goal activations per accepted turn. Existing active
+    if (action.kind != PlayerActionKind.opening && limits.goalActivations > 0) {
+      // The mode bounds new goal activations per accepted turn. Existing active
       // goals are not advanced or penalized for lack of player attention.
       var activated = 0;
-      for (final candidate in initiatives(scenario, planned, limit: 4, includeActive: false)) {
-        if (activated >= 4) break;
+      for (final candidate in initiatives(scenario, planned,
+          limit: limits.goalActivations, includeActive: false)) {
+        if (activated >= limits.goalActivations) break;
         final actor = planned.characters[candidate.actorId]!;
         if (actor.activeGoalId != null) continue;
         final goal = actor.goals[candidate.goal.id]!;
@@ -226,13 +235,13 @@ final class CharacterEngine {
   /// private knowledge/memory payloads never enter the ordinary narrator view.
   /// Only beliefs with a propagation root also held by the player can appear.
   List<Map<String, Object?>> narratorViews(ScenarioDefinition scenario, WorldState state,
-      {required String query, String? targetActorId, int limit = 4}) {
+      {required String query, String? targetActorId, String? focusActorId, int limit = 4}) {
     if (limit < 1 || limit > 16) throw const FormatException('Invalid narrator actor limit');
     final mentioned = mentionedMemoryEntities(scenario, query).toSet();
     final playerLocation = state.actorLocations['player'];
     final profiles = scenarioCharacters(scenario).toList()
       ..sort((a, b) {
-        int rank(CharacterProfile p) => p.id == targetActorId ? 0
+        int rank(CharacterProfile p) => p.id == targetActorId || p.id == focusActorId ? 0
             : mentioned.contains(p.id) ? 1
             : playerLocation != null && state.actorLocations[p.id] == playerLocation ? 2 : 3;
         final cmp = rank(a).compareTo(rank(b));

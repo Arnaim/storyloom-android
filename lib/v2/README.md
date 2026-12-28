@@ -1,8 +1,9 @@
 # Storyloom v2 module root
 
-This is the boundary for the incremental rebuild. M1–M8 now provide the core
+This is the boundary for the incremental rebuild. M1–M9 now provide the core
 storage, AI gateway, transactional turns, memory, character and relationship
-engines, living world scheduler, and narrative director. See each milestone
+engines, living world scheduler, narrative director, distinct experience-mode
+policies and optional authored RPG mechanics. See each milestone
 report for verification evidence and limits. Legacy screens still use the
 existing engine until the later UI integration gate.
 

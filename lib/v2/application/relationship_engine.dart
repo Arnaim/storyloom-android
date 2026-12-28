@@ -1,3 +1,4 @@
+import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
 import '../domain/player_action.dart';
@@ -45,7 +46,9 @@ final class RelationshipEngine {
   List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState state, {
     required PlayerAction action, required int revision, required String requestId,
   }) {
-    final target = characters.dialogueTarget(state, action);
+    final policy = ExperiencePolicy.fromScenario(scenario);
+    final target = characters.dialogueTarget(state, action,
+      focusActorId: policy.focusedActorId(state, action));
     if (target == null) return const [];
     final evidence = 'turn:$requestId';
     final gesture = action.socialGesture;
@@ -84,6 +87,9 @@ final class RelationshipEngine {
   /// Only explicitly co-located NPCs may be proposed by the optional
   /// narration-observation pass. Reader-visible text is not a remote channel.
   List<ScenarioEntity> observableActors(ScenarioDefinition scenario, WorldState state) {
+    // Focused conversation does not invite the optional extraction pass to
+    // manufacture an independent NPC-to-NPC scene.
+    if (state.mode == ExperienceMode.character) return const [];
     final place = state.actorLocations['player'];
     if (place == null) return const [];
     final actors = scenario.actors.where((a) => state.actorLocations[a.id] == place).toList()

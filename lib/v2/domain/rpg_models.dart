@@ -1,0 +1,673 @@
+import 'json_value.dart';
+import 'scenario_definition.dart';
+
+const rpgMaxValue = 1000000;
+const rpgMaxXp = 1000000000;
+const rpgMaxMinute = 0x7fffffff;
+
+String _text(Object? raw, String field, [int limit = 128]) {
+  final value = requireText(raw, field);
+  if (value.length > limit) throw FormatException('$field is too long');
+  return value;
+}
+
+String _id(Object? raw, String field) {
+  final value = _text(raw, field);
+  if (value != value.trim() || RegExp(r'[\x00-\x1f\x7f]').hasMatch(value)) {
+    throw FormatException('Invalid $field');
+  }
+  return value;
+}
+
+int _number(Object? raw, String field, {int min = 0, int max = rpgMaxValue}) {
+  final value = requireInt(raw, field, min: min);
+  if (value > max) throw FormatException('$field exceeds its limit');
+  return value;
+}
+
+void _fields(Map<String, Object?> data, Set<String> allowed) {
+  if (data.keys.any((key) => !allowed.contains(key))) {
+    throw const FormatException('Unexpected RPG field');
+  }
+}
+
+List<Object?> _list(Object? raw, String field, int limit) {
+  final values = requireList(raw ?? const [], field);
+  if (values.length > limit) throw FormatException('Too many $field');
+  return values;
+}
+
+Map<String, int> _values(
+  Object? raw,
+  String field, {
+  required int limit,
+  int min = 0,
+  int max = rpgMaxValue,
+  bool nonzero = false,
+}) {
+  final data = jsonObject(raw ?? const {});
+  if (data.length > limit) throw FormatException('Too many $field');
+  final values = <String, int>{};
+  for (final key in data.keys.toList()..sort()) {
+    final value = _number(data[key], field, min: min, max: max);
+    if (nonzero && value == 0) throw FormatException('Zero $field entry');
+    values[_id(key, '$field ID')] = value;
+  }
+  return Map.unmodifiable(values);
+}
+
+Map<String, String> _facts(Object? raw) {
+  final data = jsonObject(raw ?? const {});
+  if (data.length > 8) throw const FormatException('Too many RPG facts');
+  return Map.unmodifiable({
+    for (final key in data.keys.toList()..sort())
+      _id(key, 'RPG fact ID'): _text(data[key], 'RPG fact value', 512),
+  });
+}
+
+enum RpgCommandKind { check, useItem }
+
+/// A player chooses only an authored check or consumable. Roll, result,
+/// quantities, rewards and resource deltas never come from the caller.
+final class RpgCommand {
+  RpgCommand._(this.kind, String id) : id = _id(id, 'RPG command ID');
+
+  factory RpgCommand.check(String id) => RpgCommand._(RpgCommandKind.check, id);
+  factory RpgCommand.useItem(String id) =>
+      RpgCommand._(RpgCommandKind.useItem, id);
+
+  final RpgCommandKind kind;
+  final String id;
+
+  String get text => switch (kind) {
+    RpgCommandKind.check => 'Attempt RPG check: $id.',
+    RpgCommandKind.useItem => 'Use item: $id.',
+  };
+
+  Map<String, Object?> toJson() => {'kind': kind.name, 'id': id};
+
+  factory RpgCommand.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {'kind', 'id'});
+    final id = _id(data['id'], 'RPG command ID');
+    return switch (data['kind']) {
+      'check' => RpgCommand.check(id),
+      'useItem' => RpgCommand.useItem(id),
+      _ => throw const FormatException('Invalid RPG command kind'),
+    };
+  }
+}
+
+final class RpgResource {
+  RpgResource._({
+    required this.id,
+    required this.label,
+    required this.initial,
+    required this.max,
+  });
+  final String id, label;
+  final int initial, max;
+
+  factory RpgResource.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {'id', 'label', 'initial', 'max'});
+    final maximum = _number(data['max'], 'resource maximum', min: 1);
+    return RpgResource._(
+      id: _id(data['id'], 'resource ID'),
+      label: _text(data['label'], 'resource label', 120),
+      initial: _number(data['initial'], 'initial resource', max: maximum),
+      max: maximum,
+    );
+  }
+}
+
+final class RpgSkill {
+  RpgSkill._({required this.id, required this.label, required this.modifier});
+  final String id, label;
+  final int modifier;
+
+  factory RpgSkill.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {'id', 'label', 'modifier'});
+    return RpgSkill._(
+      id: _id(data['id'], 'skill ID'),
+      label: _text(data['label'], 'skill label', 120),
+      modifier: _number(data['modifier'], 'skill modifier', min: -20, max: 20),
+    );
+  }
+}
+
+/// Consumables restore named resources. Using one consumes exactly one unit;
+/// it cannot grant more items, XP, facts or an arbitrary model-authored buff.
+final class RpgItem {
+  RpgItem._({
+    required this.id,
+    required this.label,
+    required this.initial,
+    required this.maxQuantity,
+    required this.minutes,
+    required this.effects,
+  });
+  final String id, label;
+  final int initial, maxQuantity, minutes;
+  final Map<String, int> effects;
+
+  factory RpgItem.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {
+      'id',
+      'label',
+      'initial',
+      'maxQuantity',
+      'minutes',
+      'effects',
+    });
+    final maximum = _number(data['maxQuantity'], 'inventory maximum', min: 1);
+    final effects = _values(data['effects'], 'item effect', limit: 16, min: 1);
+    if (effects.isEmpty) {
+      throw const FormatException('Consumable has no resource effect');
+    }
+    return RpgItem._(
+      id: _id(data['id'], 'item ID'),
+      label: _text(data['label'], 'item label', 120),
+      initial: _number(data['initial'], 'initial item quantity', max: maximum),
+      maxQuantity: maximum,
+      minutes: _number(
+        data['minutes'] ?? 1,
+        'item duration',
+        min: 1,
+        max: 1440,
+      ),
+      effects: effects,
+    );
+  }
+}
+
+/// Only the selected branch is applied or exposed. Resource changes may be
+/// signed; item rewards and XP are nonnegative and always bounded.
+final class RpgEffects {
+  RpgEffects._({
+    required this.resources,
+    required this.items,
+    required this.facts,
+    required this.xp,
+    required this.text,
+  });
+  final Map<String, int> resources, items;
+  final Map<String, String> facts;
+  final int xp;
+  final String? text;
+
+  factory RpgEffects.fromJson(Object? raw) {
+    final data = jsonObject(raw ?? const {});
+    _fields(data, {'resources', 'items', 'facts', 'xp', 'text'});
+    return RpgEffects._(
+      resources: _values(
+        data['resources'],
+        'outcome resource change',
+        limit: 16,
+        min: -rpgMaxValue,
+        nonzero: true,
+      ),
+      items: _values(data['items'], 'outcome item reward', limit: 32, min: 1),
+      facts: _facts(data['facts']),
+      xp: _number(data['xp'] ?? 0, 'outcome XP'),
+      text: data['text'] == null
+          ? null
+          : _text(data['text'], 'outcome text', 600),
+    );
+  }
+}
+
+final class RpgCheck {
+  RpgCheck._({
+    required this.id,
+    required this.label,
+    required this.skill,
+    required this.dc,
+    required this.minutes,
+    required this.costs,
+    required this.locationId,
+    required this.requiresFacts,
+    required this.maxAttempts,
+    required this.success,
+    required this.failure,
+  });
+  final String id, label, skill;
+  final int dc, minutes, maxAttempts;
+  final Map<String, int> costs;
+  final String? locationId;
+  final Map<String, String> requiresFacts;
+  final RpgEffects success, failure;
+
+  factory RpgCheck.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {
+      'id',
+      'label',
+      'skill',
+      'dc',
+      'minutes',
+      'costs',
+      'locationId',
+      'requiresFacts',
+      'maxAttempts',
+      'success',
+      'failure',
+    });
+    return RpgCheck._(
+      id: _id(data['id'], 'check ID'),
+      label: _text(data['label'], 'check label', 120),
+      skill: _id(data['skill'], 'check skill'),
+      dc: _number(data['dc'], 'check DC', min: 1, max: 40),
+      minutes: _number(data['minutes'], 'check duration', min: 1, max: 1440),
+      costs: _values(data['costs'], 'check cost', limit: 16, min: 1),
+      locationId: data['locationId'] == null
+          ? null
+          : _text(data['locationId'], 'check location', 512),
+      requiresFacts: _facts(data['requiresFacts']),
+      maxAttempts: _number(
+        data['maxAttempts'] ?? 1,
+        'check attempts',
+        min: 1,
+        max: 10,
+      ),
+      success: RpgEffects.fromJson(data['success']),
+      failure: RpgEffects.fromJson(data['failure']),
+    );
+  }
+}
+
+/// The RPG flag alone never creates stats or mechanics. An absent authored
+/// rules object keeps legacy scenarios narrative-only, including flagged ones.
+final class RpgDefinition {
+  RpgDefinition._({
+    required this.resources,
+    required this.skills,
+    required this.items,
+    required this.checks,
+    required this.xpThresholds,
+  });
+  final Map<String, RpgResource> resources;
+  final Map<String, RpgSkill> skills;
+  final Map<String, RpgItem> items;
+  final Map<String, RpgCheck> checks;
+  final List<int> xpThresholds;
+
+  int levelFor(int xp) {
+    _number(xp, 'XP', max: rpgMaxXp);
+    return 1 + xpThresholds.where((threshold) => xp >= threshold).length;
+  }
+
+  static RpgDefinition? fromScenario(ScenarioDefinition scenario) {
+    final declared = scenario.source.containsKey('rpg');
+    if (!scenario.rpgEnabled) {
+      if (declared) {
+        throw const FormatException('RPG rules require scenario opt-in');
+      }
+      return null;
+    }
+    if (!declared || scenario.source['rpg'] == null) return null;
+    final data = jsonObject(scenario.source['rpg']);
+    _fields(data, {'resources', 'skills', 'items', 'checks', 'xpThresholds'});
+    Map<String, T> indexed<T>(List<T> entries, String Function(T) id) {
+      final result = <String, T>{};
+      for (final entry in entries) {
+        if (result.containsKey(id(entry))) {
+          throw const FormatException('Duplicate RPG definition ID');
+        }
+        result[id(entry)] = entry;
+      }
+      return Map.unmodifiable({
+        for (final key in result.keys.toList()..sort()) key: result[key] as T,
+      });
+    }
+
+    final resources = indexed(
+      _list(
+        data['resources'],
+        'resources',
+        16,
+      ).map(RpgResource.fromJson).toList(),
+      (resource) => resource.id,
+    );
+    final skills = indexed(
+      _list(data['skills'], 'skills', 32).map(RpgSkill.fromJson).toList(),
+      (skill) => skill.id,
+    );
+    final items = indexed(
+      _list(data['items'], 'items', 32).map(RpgItem.fromJson).toList(),
+      (item) => item.id,
+    );
+    final checks = indexed(
+      _list(data['checks'], 'checks', 64).map(RpgCheck.fromJson).toList(),
+      (check) => check.id,
+    );
+    if (resources.isEmpty &&
+        skills.isEmpty &&
+        items.isEmpty &&
+        checks.isEmpty) {
+      throw const FormatException('RPG rules have no authored mechanics');
+    }
+    final thresholds = _list(data['xpThresholds'], 'XP thresholds', 50)
+        .map((raw) => _number(raw, 'XP threshold', min: 1, max: rpgMaxXp))
+        .toList();
+    for (var i = 1; i < thresholds.length; i++) {
+      if (thresholds[i] <= thresholds[i - 1]) {
+        throw const FormatException('XP thresholds must strictly increase');
+      }
+    }
+    for (final item in items.values) {
+      if (item.effects.keys.any((id) => !resources.containsKey(id))) {
+        throw const FormatException('Unknown consumable resource');
+      }
+    }
+    final locations = scenario.locations.map((location) => location.id).toSet();
+    for (final check in checks.values) {
+      if (!skills.containsKey(check.skill) ||
+          (check.locationId != null && !locations.contains(check.locationId)) ||
+          check.costs.entries.any(
+            (entry) =>
+                !resources.containsKey(entry.key) ||
+                entry.value > resources[entry.key]!.max,
+          )) {
+        throw const FormatException('Invalid check skill, location or cost');
+      }
+      for (final effect in [check.success, check.failure]) {
+        if (effect.resources.keys.any((id) => !resources.containsKey(id)) ||
+            effect.items.keys.any((id) => !items.containsKey(id))) {
+          throw const FormatException('Unknown RPG outcome reference');
+        }
+      }
+    }
+    return RpgDefinition._(
+      resources: resources,
+      skills: skills,
+      items: items,
+      checks: checks,
+      xpThresholds: List.unmodifiable(thresholds),
+    );
+  }
+}
+
+/// An exact local result, retained for replay and current-turn portrayal.
+/// Deltas are the changes actually applied after costs and clamping.
+final class RpgOutcome {
+  RpgOutcome({
+    required this.kind,
+    required String id,
+    required String label,
+    required int revision,
+    required int minute,
+    required String evidenceId,
+    Map<String, int> resourceDeltas = const {},
+    Map<String, int> itemDeltas = const {},
+    int xpGained = 0,
+    this.text,
+    this.roll,
+    this.modifier,
+    this.dc,
+    this.total,
+    this.success,
+  }) : id = _id(id, 'RPG outcome ID'),
+       label = _text(label, 'RPG outcome label', 120),
+       revision = _number(
+         revision,
+         'RPG outcome revision',
+         min: 1,
+         max: rpgMaxMinute,
+       ),
+       minute = _number(minute, 'RPG outcome minute', max: rpgMaxMinute),
+       evidenceId = _text(evidenceId, 'RPG outcome evidence', 256),
+       resourceDeltas = _values(
+         resourceDeltas,
+         'applied resource change',
+         limit: 16,
+         min: -rpgMaxValue,
+         nonzero: true,
+       ),
+       itemDeltas = _values(
+         itemDeltas,
+         'applied item change',
+         limit: 32,
+         min: -rpgMaxValue,
+         nonzero: true,
+       ),
+       xpGained = _number(xpGained, 'applied XP') {
+    if (!evidenceId.startsWith('turn:') || evidenceId.length <= 5) {
+      throw const FormatException('RPG result requires turn evidence');
+    }
+    final message = text;
+    if (message != null) _text(message, 'RPG result text', 600);
+    final die = roll;
+    final bonus = modifier;
+    final difficulty = dc;
+    final sum = total;
+    final passed = success;
+    if (kind == RpgCommandKind.check) {
+      if (die == null ||
+          bonus == null ||
+          difficulty == null ||
+          sum == null ||
+          passed == null ||
+          die < 1 ||
+          die > 20 ||
+          bonus < -20 ||
+          bonus > 20 ||
+          difficulty < 1 ||
+          difficulty > 40 ||
+          sum != die + bonus ||
+          passed != (sum >= difficulty)) {
+        throw const FormatException('Invalid deterministic check result');
+      }
+    } else if (die != null ||
+        bonus != null ||
+        difficulty != null ||
+        sum != null ||
+        passed != null ||
+        xpGained != 0 ||
+        text != null ||
+        this.itemDeltas.length != 1 ||
+        this.itemDeltas[id] != -1 ||
+        this.resourceDeltas.isEmpty ||
+        this.resourceDeltas.values.any((value) => value <= 0)) {
+      throw const FormatException('Invalid consumable result');
+    }
+  }
+
+  final RpgCommandKind kind;
+  final String id, label, evidenceId;
+  final int revision, minute, xpGained;
+  final Map<String, int> resourceDeltas, itemDeltas;
+  final String? text;
+  final int? roll, modifier, dc, total;
+  final bool? success;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'id': id,
+    'label': label,
+    'revision': revision,
+    'minute': minute,
+    'evidenceId': evidenceId,
+    'resourceDeltas': resourceDeltas,
+    'itemDeltas': itemDeltas,
+    'xpGained': xpGained,
+    'text': ?text,
+    if (kind == RpgCommandKind.check) ...{
+      'roll': roll,
+      'modifier': modifier,
+      'dc': dc,
+      'total': total,
+      'success': success,
+    },
+  };
+
+  factory RpgOutcome.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {
+      'kind',
+      'id',
+      'label',
+      'revision',
+      'minute',
+      'evidenceId',
+      'resourceDeltas',
+      'itemDeltas',
+      'xpGained',
+      'text',
+      'roll',
+      'modifier',
+      'dc',
+      'total',
+      'success',
+    });
+    final command = RpgCommand.fromJson({
+      'kind': data['kind'],
+      'id': data['id'],
+    });
+    if (data['success'] != null && data['success'] is! bool) {
+      throw const FormatException('Invalid RPG success flag');
+    }
+    final result = RpgOutcome(
+      kind: command.kind,
+      id: command.id,
+      label: _text(data['label'], 'outcome label', 120),
+      revision: _number(
+        data['revision'],
+        'outcome revision',
+        min: 1,
+        max: rpgMaxMinute,
+      ),
+      minute: _number(data['minute'], 'outcome minute', max: rpgMaxMinute),
+      evidenceId: _text(data['evidenceId'], 'outcome evidence', 256),
+      resourceDeltas: _values(
+        data['resourceDeltas'],
+        'applied resource change',
+        limit: 16,
+        min: -rpgMaxValue,
+        nonzero: true,
+      ),
+      itemDeltas: _values(
+        data['itemDeltas'],
+        'applied item change',
+        limit: 32,
+        min: -rpgMaxValue,
+        nonzero: true,
+      ),
+      xpGained: _number(data['xpGained'], 'applied XP'),
+      text: data['text'] as String?,
+      roll: data['roll'] as int?,
+      modifier: data['modifier'] as int?,
+      dc: data['dc'] as int?,
+      total: data['total'] as int?,
+      success: data['success'] as bool?,
+    );
+    if (canonicalJson(result.toJson()) != canonicalJson(data)) {
+      throw const FormatException('Noncanonical RPG result');
+    }
+    return result;
+  }
+}
+
+/// Optional branch-local projection. A revision-zero bootstrap is allowed;
+/// a result always belongs to a committed positive revision and exact minute.
+final class RpgState {
+  RpgState({
+    required int revision,
+    required int minute,
+    required Map<String, int> resources,
+    required Map<String, int> inventory,
+    int xp = 0,
+    int level = 1,
+    Map<String, int> attempts = const {},
+    this.lastOutcome,
+  }) : revision = _number(revision, 'RPG revision', max: rpgMaxMinute),
+       minute = _number(minute, 'RPG minute', max: rpgMaxMinute),
+       resources = _values(resources, 'resource state', limit: 16),
+       inventory = _values(inventory, 'inventory state', limit: 32),
+       xp = _number(xp, 'XP', max: rpgMaxXp),
+       level = _number(level, 'level', min: 1, max: 51),
+       attempts = _values(
+         attempts,
+         'attempt state',
+         limit: 64,
+         min: 1,
+         max: 10,
+       ) {
+    final outcome = lastOutcome;
+    if (outcome != null &&
+        (outcome.revision != revision ||
+            outcome.minute != minute ||
+            outcome.xpGained > xp ||
+            outcome.resourceDeltas.keys.any(
+              (id) => !this.resources.containsKey(id),
+            ) ||
+            outcome.itemDeltas.keys.any(
+              (id) => !this.inventory.containsKey(id),
+            ))) {
+      throw const FormatException('RPG outcome does not match its projection');
+    }
+    if (outcome == null &&
+        (xp != 0 || level != 1 || this.attempts.isNotEmpty)) {
+      throw const FormatException('Uninitialized RPG progression');
+    }
+  }
+
+  static const schemaVersion = 1;
+  final int revision, minute, xp, level;
+  final Map<String, int> resources, inventory, attempts;
+  final RpgOutcome? lastOutcome;
+
+  Map<String, Object?> toJson() => {
+    'schema': schemaVersion,
+    'revision': revision,
+    'minute': minute,
+    'resources': resources,
+    'inventory': inventory,
+    'xp': xp,
+    'level': level,
+    'attempts': attempts,
+    if (lastOutcome != null) 'lastOutcome': lastOutcome!.toJson(),
+  };
+
+  factory RpgState.fromJson(Object? raw) {
+    final data = jsonObject(raw);
+    _fields(data, {
+      'schema',
+      'revision',
+      'minute',
+      'resources',
+      'inventory',
+      'xp',
+      'level',
+      'attempts',
+      'lastOutcome',
+    });
+    if (data['schema'] != schemaVersion) {
+      throw const FormatException('Unsupported RPG state schema');
+    }
+    final result = RpgState(
+      revision: _number(data['revision'], 'RPG revision', max: rpgMaxMinute),
+      minute: _number(data['minute'], 'RPG minute', max: rpgMaxMinute),
+      resources: _values(data['resources'], 'resource state', limit: 16),
+      inventory: _values(data['inventory'], 'inventory state', limit: 32),
+      xp: _number(data['xp'], 'XP', max: rpgMaxXp),
+      level: _number(data['level'], 'level', min: 1, max: 51),
+      attempts: _values(
+        data['attempts'],
+        'attempt state',
+        limit: 64,
+        min: 1,
+        max: 10,
+      ),
+      lastOutcome: data['lastOutcome'] == null
+          ? null
+          : RpgOutcome.fromJson(data['lastOutcome']),
+    );
+    if (canonicalJson(result.toJson()) != canonicalJson(data)) {
+      throw const FormatException('Noncanonical RPG state');
+    }
+    return result;
+  }
+}

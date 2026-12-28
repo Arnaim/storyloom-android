@@ -1,5 +1,6 @@
 import 'character_profile.dart';
 import 'character_state.dart';
+import 'experience_policy.dart';
 import 'json_value.dart';
 import 'player_action.dart';
 import 'scenario_definition.dart';
@@ -47,6 +48,7 @@ final class WorldSimulation {
     // Invalid immutable authoring must fail before even an opening narration
     // can consume quota; validation itself has no simulated effects.
     final definition = WorldSimulationDefinition.fromScenario(scenario);
+    final limits = ModePolicy.forMode(planned.mode);
     if (action.kind == PlayerActionKind.opening ||
         action.arcChoice != null ||
         planned.minute == before.minute ||
@@ -185,7 +187,7 @@ final class WorldSimulation {
     final movedActors = <String>{};
     var delivered = 0;
     for (final queued in due) {
-      if (delivered >= maxDueEvents) break;
+      if (delivered >= limits.dueEvents) break;
       final event = definitions[queued.payload['definitionId']]!;
       if (protectedActor != null &&
           (event.moves.containsKey(protectedActor) ||
@@ -236,7 +238,7 @@ final class WorldSimulation {
         : (previous?.nextActorIndex ?? 0) % actorIds.length;
     var examined = 0;
     final startActor = nextActor;
-    while (examined < actorIds.length && selected.length < maxActorUpdates) {
+    while (examined < actorIds.length && selected.length < limits.actorUpdates) {
       final index = (startActor + examined) % actorIds.length;
       final id = actorIds[index];
       examined++;
@@ -439,7 +441,7 @@ final class WorldSimulation {
     var encounters = 0;
     var considered = 0;
     final policies = SocialPolicyResolver(scenario);
-    while (considered < pairs.length && encounters < maxEncounters) {
+    while (considered < pairs.length && encounters < limits.encounters) {
       final index = (startEncounter + considered) % pairs.length;
       final (a, b) = pairs[index];
       considered++;

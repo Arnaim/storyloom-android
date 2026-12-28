@@ -1,13 +1,14 @@
 import 'json_value.dart';
 import 'narrative_models.dart';
+import 'rpg_models.dart';
 import 'social_models.dart';
 
-enum PlayerActionKind { opening, say, act, continueStory, wait, move }
+enum PlayerActionKind { opening, say, act, continueStory, wait, move, rpg }
 
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
 final class PlayerAction {
-  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice});
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice, this.rpgCommand});
 
   final PlayerActionKind kind;
   final String text;
@@ -17,6 +18,7 @@ final class PlayerAction {
   final SocialGesture? socialGesture;
   final String? arcId;
   final ArcChoice? arcChoice;
+  final RpgCommand? rpgCommand;
 
   factory PlayerAction.opening() =>
       PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
@@ -64,6 +66,14 @@ final class PlayerAction {
     return PlayerAction._(PlayerActionKind.move, 'Travel to $id', null, id);
   }
 
+  /// Mechanical intent references immutable authored rules. It cannot carry
+  /// a caller-supplied roll, difficulty, cost, reward or outcome.
+  factory PlayerAction.rpg(RpgCommand command) => PlayerAction._(
+    PlayerActionKind.rpg, command.text, null, null, rpgCommand: command);
+
+  factory PlayerAction.check(String checkId) => PlayerAction.rpg(RpgCommand.check(checkId));
+  factory PlayerAction.useItem(String itemId) => PlayerAction.rpg(RpgCommand.useItem(itemId));
+
   static String _text(String text) {
     final value = requireText(text.trim(), 'player action');
     if (value.length > 8000) throw const FormatException('Player action too long');
@@ -78,6 +88,7 @@ final class PlayerAction {
     if (socialGesture != null) 'socialGesture': socialGesture!.name,
     'arcId': ?arcId,
     if (arcChoice != null) 'arcChoice': arcChoice!.name,
+    if (rpgCommand != null) 'rpgCommand': rpgCommand!.toJson(),
   };
 
   factory PlayerAction.fromJson(Object? value) {
@@ -99,6 +110,7 @@ final class PlayerAction {
       PlayerActionKind.continueStory => PlayerAction.continueStory(),
       PlayerActionKind.wait => PlayerAction.wait(requireInt(data['minutes'], 'minutes', min: 1)),
       PlayerActionKind.move => PlayerAction.move(requireText(data['destinationId'], 'destination')),
+      PlayerActionKind.rpg => PlayerAction.rpg(RpgCommand.fromJson(data['rpgCommand'])),
     };
     if (canonicalJson(action.toJson()) != canonicalJson(data)) {
       throw const FormatException('Invalid action envelope');

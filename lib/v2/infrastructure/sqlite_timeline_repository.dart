@@ -6,7 +6,9 @@ import '../application/timeline_repository.dart';
 import '../application/turn_journal.dart';
 import '../domain/character_profile.dart';
 import '../domain/character_state.dart';
+import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
+import '../domain/rpg_models.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
 import '../domain/scenario_definition.dart';
@@ -127,6 +129,8 @@ CREATE TABLE turn_requests (
     bool adultOptIn = false,
   }) async {
     requireText(timelineId, 'timeline ID');
+    ExperiencePolicy.fromScenario(scenario).validateMode(mode);
+    RpgDefinition.fromScenario(scenario);
     final state = WorldState.initial(
       scenario, mode: mode, playerName: playerName, randomSeed: randomSeed,
       adultOptIn: adultOptIn,
@@ -460,25 +464,41 @@ CREATE TABLE turn_requests (
     bool reserved(WorldEvent event) =>
         event.kind == WorldEventKind.setSimulation ||
         event.kind == WorldEventKind.setNarrative ||
+        event.kind == WorldEventKind.setRpg ||
+        (event.kind == WorldEventKind.setRandomState && previous.rpg != null) ||
         (event.kind == WorldEventKind.schedule && event.data['kind'] == 'world.timed.v1') ||
         (event.kind == WorldEventKind.resolveScheduled &&
           previous.scheduled[event.data['id']]?.kind == 'world.timed.v1') ||
         (const {WorldEventKind.recordKnowledge, WorldEventKind.shareKnowledge}
             .contains(event.kind) && (event.data['id'] as String).startsWith('world:'));
     final action = turn.playerAction;
-    if (action == null) {
-      // Keep trusted pre-M3 storage and memory-curation commands compatible,
-      // but reserve all new scheduler/director envelopes for typed turns.
-      if (turn.events.any(reserved)) {
-        throw const FormatException('World planning requires a typed player action');
-      }
-      return;
-    }
     final rows = await tx.query('scenario_revisions',
       where: 'scenario_id = ? AND revision = ?',
       whereArgs: [row['scenario_id'], row['scenario_revision']]);
     final scenario = ScenarioDefinition.fromJson(
       decodeObject(rows.single['definition_json'] as String));
+    if (action == null) {
+      // Keep trusted pre-M3 storage and memory-curation commands compatible,
+      // but reserve scheduler/director/RPG envelopes for typed turns.
+      if (turn.events.any(reserved)) {
+        throw const FormatException('World planning requires a typed player action');
+      }
+      if (scenario.source['experience'] != null ||
+          RpgDefinition.fromScenario(scenario) != null || previous.rpg != null) {
+        // New authored rules cannot be bypassed using the legacy raw event
+        // API, even before the first RPG checkpoint. Local memory curation
+        // remains available and cannot change rolls, costs or prerequisites.
+        for (final event in turn.events) {
+          if (event.kind == WorldEventKind.changeMemoryStatus) continue;
+          if (event.kind == WorldEventKind.recordMemory &&
+              MemoryRecord.fromJson(event.data).origin == MemoryOrigin.curated) {
+            continue;
+          }
+          throw const FormatException('Experience rules require a typed player action');
+        }
+      }
+      return;
+    }
     final expected = const LocalTurnPlanner().plan(scenario: scenario,
       before: previous, action: action, revision: revision, requestId: turn.requestId);
     final count = expected.events.length;

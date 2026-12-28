@@ -3,6 +3,7 @@ import 'dart:async';
 import '../domain/narrative_director.dart';
 import '../domain/narrative_models.dart';
 import '../domain/player_action.dart';
+import '../domain/rpg_engine.dart';
 import '../domain/world_event.dart';
 import '../domain/world_simulation.dart';
 import 'ai_gateway.dart';
@@ -27,6 +28,7 @@ final class TurnOrchestrator {
     this.relationships = const RelationshipEngine(),
     this.director = const NarrativeDirector(),
     this.simulation = const WorldSimulation(),
+    this.rpg = const RpgEngine(),
   });
 
   final TimelineRepository timelines;
@@ -38,6 +40,7 @@ final class TurnOrchestrator {
   final RelationshipEngine relationships;
   final NarrativeDirector director;
   final WorldSimulation simulation;
+  final RpgEngine rpg;
   final Map<String, AiCancellation> _active = {};
   final Map<String, Completer<void>> _settled = {};
   bool _closing = false;
@@ -97,7 +100,7 @@ final class TurnOrchestrator {
         throughRevision: intent.baseRevision, limit: 8);
       token.check();
       final local = LocalTurnPlanner(characters: characters,
-        relationships: relationships, simulation: simulation, director: director)
+        relationships: relationships, simulation: simulation, director: director, rpg: rpg)
           .plan(scenario: scenario, before: before, action: intent.action,
             revision: intent.baseRevision + 1, requestId: intent.requestId);
       final events = local.events.toList();

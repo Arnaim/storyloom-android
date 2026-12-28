@@ -149,7 +149,8 @@ final class NarrativeDirector {
         : prior?.pace == NarrativePace.tension ? NarrativePace.aftermath
         : action.kind == PlayerActionKind.wait ? NarrativePace.quiet
         : action.kind == PlayerActionKind.say ? NarrativePace.dialogue
-        : action.kind == PlayerActionKind.move || action.kind == PlayerActionKind.act
+        : action.kind == PlayerActionKind.move || action.kind == PlayerActionKind.act ||
+            action.kind == PlayerActionKind.rpg
             ? NarrativePace.exploration : NarrativePace.quiet;
     var lastBeat = prior?.lastBeatRevision ?? 0;
     if (changed || socialTension) lastBeat = revision;
@@ -159,6 +160,7 @@ final class NarrativeDirector {
     final mayOffer = planned.mode != ExperienceMode.character &&
         action.arcChoice == null && action.kind != PlayerActionKind.opening &&
         action.kind != PlayerActionKind.say && action.kind != PlayerActionKind.wait &&
+        action.kind != PlayerActionKind.rpg &&
         !changed && !ended && !socialTension && pace != NarrativePace.aftermath &&
         (prior == null || revision - prior.lastBeatRevision >= beatSpacing);
     if (mayOffer) {

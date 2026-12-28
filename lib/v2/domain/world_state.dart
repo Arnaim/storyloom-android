@@ -1,6 +1,7 @@
 import 'character_state.dart';
 import 'json_value.dart';
 import 'narrative_models.dart';
+import 'rpg_models.dart';
 import 'scenario_definition.dart';
 import 'simulation_models.dart';
 import 'world_records.dart';
@@ -28,6 +29,7 @@ final class WorldState {
     Map<String, ScheduledWorldEvent> scheduled = const {},
     this.narrative,
     this.simulation,
+    this.rpg,
   }) : scenarioId = requireText(scenarioId, 'scenario ID'),
        scenarioRevision = requireInt(scenarioRevision, 'scenario revision', min: 1),
        playerName = requireText(playerName, 'player name'),
@@ -49,6 +51,9 @@ final class WorldState {
     }
     if ((narrative?.minute ?? 0) > minute) {
       throw const FormatException('Narrative state is ahead of world time');
+    }
+    if (rpg != null && (!rpgEnabled || rpg!.minute > minute)) {
+      throw const FormatException('Invalid RPG checkpoint');
     }
     if ((simulation?.minute ?? 0) > minute ||
         (simulation?.actorMinutes.keys.any((id) =>
@@ -142,6 +147,7 @@ final class WorldState {
   final Map<String, ScheduledWorldEvent> scheduled;
   final NarrativeState? narrative;
   final SimulationState? simulation;
+  final RpgState? rpg;
 
   bool hasActor(String id) => actorLocations.containsKey(id);
 
@@ -184,6 +190,7 @@ final class WorldState {
     'scheduled': scheduled.map((key, value) => MapEntry(key, value.toJson())),
     if (narrative != null) 'narrative': narrative!.toJson(),
     if (simulation != null) 'simulation': simulation!.toJson(),
+    if (rpg != null) 'rpg': rpg!.toJson(),
   };
 
   factory WorldState.fromJson(Object? value) {
@@ -224,6 +231,7 @@ final class WorldState {
       ),
       narrative: json['narrative'] == null ? null : NarrativeState.fromJson(json['narrative']),
       simulation: json['simulation'] == null ? null : SimulationState.fromJson(json['simulation']),
+      rpg: json['rpg'] == null ? null : RpgState.fromJson(json['rpg']),
       scheduled: jsonObject(json['scheduled']).map(
         (key, value) => MapEntry(key, ScheduledWorldEvent.fromJson(value)),
       ),

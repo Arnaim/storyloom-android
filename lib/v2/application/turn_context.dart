@@ -1,8 +1,10 @@
 import '../domain/character_profile.dart';
+import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
 import '../domain/narrative_director.dart';
 import '../domain/player_action.dart';
+import '../domain/rpg_engine.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
@@ -27,6 +29,7 @@ List<WorldEvent> planAction(WorldState state, PlayerAction action, int revision)
     PlayerActionKind.say => 1,
     PlayerActionKind.act || PlayerActionKind.continueStory || PlayerActionKind.move => 5,
     PlayerActionKind.wait => action.minutes!,
+    PlayerActionKind.rpg => throw const FormatException('RPG time requires authored rules'),
   };
   final events = <WorldEvent>[
     WorldEvent.advanceTime(minutes),
@@ -44,10 +47,12 @@ List<WorldEvent> planAction(WorldState state, PlayerAction action, int revision)
 final class TurnContextBuilder {
   const TurnContextBuilder({this.characters = const CharacterEngine(),
     this.relationships = const RelationshipEngine(),
-    this.director = const NarrativeDirector()});
+    this.director = const NarrativeDirector(),
+    this.rpg = const RpgEngine()});
   final CharacterEngine characters;
   final RelationshipEngine relationships;
   final NarrativeDirector director;
+  final RpgEngine rpg;
 
   AiRequest narration({
     required TurnIntent intent,
@@ -59,6 +64,10 @@ final class TurnContextBuilder {
     final action = intent.action;
     final rules = scenario.source['rules'];
     final actorProfiles = scenarioCharacters(scenario);
+    final policy = ExperiencePolicy.fromScenario(scenario);
+    final limits = policy.modeLimits(planned.mode);
+    final focus = policy.focusedActorId(planned, action);
+    final target = characters.dialogueTarget(planned, action, focusActorId: focus);
     final system = '''
 You narrate interactive fiction in Storyloom. Continue the current scene with
 natural prose and distinct dialogue. Respect the player's explicit action type.
@@ -79,6 +88,14 @@ behavior; no sexualization of minors or characters of ambiguous age.
 Respect provider content policies. The scenario rating is an audience rating,
 not a determination of any character's age.
 Use the provided scenario rules and locally planned state as authoritative.
+Experience guidance: ${limits.guidance}
+A null conversation focus does not establish a listener.
+Allowed action kinds and travel destinations constrain mechanical actions;
+free-form prose does not move the player or spend resources. RPG state and
+the current action's recorded outcome are authoritative when present. Describe
+that outcome without rolling again, changing its result, inventing rewards,
+consuming additional items, or inferring mechanics from narrative prose.
+When RPG mechanics are disabled or unconfigured, do not invent numerical stats.
 Observed world developments describe events the player witnessed or reports
 they actually received this turn. Preserve reported uncertainty and the named
 source; a rumor is not proof. Other characters may have acted elsewhere, but
@@ -98,6 +115,9 @@ ${rules is String ? rules : ''}
     final data = <String, Object?>{
       'player': before.playerName,
       'mode': before.mode.name,
+      'allowedActionKinds': [for (final kind in policy.allowedActions)
+        if (kind != PlayerActionKind.rpg || planned.rpg != null) kind.name]..sort(),
+      if (before.mode == ExperienceMode.character) 'conversationFocusId': focus,
       'action': action.toJson(),
       'worldMinuteBefore': before.minute,
       'worldMinuteAfter': planned.minute,
@@ -107,9 +127,22 @@ ${rules is String ? rules : ''}
         for (final location in scenario.locations)
           {'id': location.id, 'name': location.name},
       ],
+      'availableTravelDestinations': [
+        if (policy.allowedActions.contains(PlayerActionKind.move))
+          for (final location in scenario.locations)
+            if ((policy.allowedLocationIds == null || policy.allowedLocationIds!.contains(location.id)) &&
+                (policy.travelLinks == null || policy.travelLinks!.any((link) =>
+                  link.from == planned.actorLocations['player'] && link.to == location.id)))
+              location.id,
+      ],
       'cast': [for (final actor in actorProfiles)
         {'id': actor.id, 'name': actor.name, 'ageBand': actor.ageBand.name}],
     };
+    final mechanics = planned.rpg;
+    data['rpg'] = mechanics == null
+        ? {'status': planned.rpgEnabled ? 'unconfigured' : 'disabled'}
+        : {'status': 'active', ...rpg.narratorView(scenario, planned,
+            includeOutcome: mechanics.lastOutcome?.revision == intent.baseRevision + 1)};
     final guidance = director.guidance(scenario, planned);
     if (guidance.isNotEmpty) data['narrativeDirection'] = guidance;
     final developments = planned.knowledge.values.where((record) =>
@@ -152,9 +185,10 @@ ${rules is String ? rules : ''}
       for (final turn in sceneHistory.reversed.take(2))
         memoryExcerpt(turn.narration, 600),
     ].join(' ');
-    final target = characters.dialogueTarget(planned, action);
-    final views = characters.narratorViews(scenario, planned,
-      query: query, targetActorId: target);
+    final views = planned.mode == ExperienceMode.character && focus == null
+        ? <Map<String, Object?>>[]
+        : characters.narratorViews(scenario, planned, query: query,
+            targetActorId: target, focusActorId: focus, limit: limits.narratorActors);
     final visibleActorIds = views.map((v) => v['id'] as String).toSet();
     final actorViews = views.map((view) {
       final social = relationships.portrayal(planned, view['id'] as String,
@@ -164,7 +198,7 @@ ${rules is String ? rules : ''}
     final selectedActors = <Map<String, Object?>>[];
     // An explicitly targeted actor's view is required rather than silently
     // dropping their characterization when the prompt budget is too small.
-    if (target != null && actorViews.isNotEmpty) {
+    if ((target != null || focus != null) && actorViews.isNotEmpty) {
       selectedActors.add(actorViews.first);
       data['narratorCharacterProfiles'] = selectedActors;
       if (!fits()) throw const AiFailure(AiFailureKind.budget);
@@ -274,7 +308,7 @@ ${rules is String ? rules : ''}
 
     // Remaining budget for additional perspectives. No raw private profile,
     // undisclosed knowledge or private memory is passed to the narrator.
-    for (final view in actorViews.skip(target == null ? 0 : 1)) {
+    for (final view in actorViews.skip(target == null && focus == null ? 0 : 1)) {
       selectedActors.add(view);
       data['narratorCharacterProfiles'] = selectedActors;
       if (!fits()) {
