@@ -96,13 +96,18 @@ separately exercises the real plugin with a test-only storage namespace.
 The existing workflow retains the story/art preservation check, repository
 analysis, strict v2 analysis, full unit/widget suite, Android debug build and
 compiled privacy-policy verification. It also strictly analyzes
-`integration_test/` and adds two native jobs on fresh Google APIs x86_64 emulators:
-**API 24** and **API 35**. The Android emulator action and artifact-upload action
-are pinned to reviewed commit IDs. Each native job has a finite timeout and
+`integration_test/` and runs the required native job on a fresh Google APIs
+x86_64 **API 35** emulator. The Android emulator action and artifact-upload action
+are pinned to reviewed commit IDs. The native job has a finite timeout and
 retains its synthetic test evidence. A failing native target fails its job.
 Native jobs can proceed after analysis, tests, Android compilation and compiled
 privacy checks pass even if the later receipt step fails. The workflow as a whole
 still fails when packaging or signature verification fails.
+
+At the user's request, Android 7 / API 24 emulator acceptance is no longer an M13
+requirement. API 35 remains the required emulator target. The APK's minimum API
+stays at 24; this acceptance-scope change does not alter installation eligibility
+for Android 7, 8 or 9. Full Android 7 native acceptance remains unverified.
 
 The Flutter SDK remains pinned to **3.50.4**, with JDK **17**. The only new direct
 development dependency is `integration_test` from that SDK; the lockfile records
@@ -164,6 +169,10 @@ scene, cancel a new stream, save/reopen a backup and confirm the restored
 adventure. The full checklist adds keyboard/text scaling/rotation, restart,
 branches, limits, file-provider differences and failure handling. No API key,
 private story transcript or secure-storage dump belongs in a test report.
+
+The physical M14 handoff targets the user's **Redmi 9C**. Record its actual
+installed Android version on the phone and run the device checklist against the
+delivered APK; the model name alone does not establish that installed version.
 
 M14 acceptance must use these observed results. A successful emulator run can
 establish the native adapter path while leaving phone/OEM behavior and actual
