@@ -8,7 +8,8 @@ abstract final class BuiltInStoryArt {
     'npc:nemi': 'portrait_nemi.webp',
     'npc:eira': 'portrait_eira.webp',
     'npc:mavi': 'portrait_mavi.webp',
-    'npc:brann': 'portrait_brann.webp',
+    // Stable actor ID retained; use only the replacement female portrait.
+    'npc:brann': 'portrait_brynn.webp',
   };
   static const _backgrounds = {
     'loc:waystation': 'bg_waystation.webp',

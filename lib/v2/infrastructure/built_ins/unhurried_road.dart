@@ -144,15 +144,15 @@ const _definition = r'''{
     },
     {
       "id": "npc:brann",
-      "name": "Brann Oakward",
+      "name": "Brynn Oakward",
       "source": {
         "character": {
           "ageYears": 28,
-          "description": "Adult man with broad shoulders, warm brown skin, short black curls, ochre wool cloak, round repaired shield and a cast-iron cooking pot on his pack.",
+          "description": "Athletic adult woman with amber-brown eyes, a faint cheek scar, chestnut hair tied up with braids and ribbons, an ochre wool cloak, cream blouse, worn leather vest, repaired round shield and practical camp-cooking utensils.",
           "profession_class": "Human caravan guard and camp cook",
-          "personality": "Patient, humorous and quietly stubborn about safety. Likes making other people comfortable without turning favors into debts. Dislikes unnecessary fights. He will refuse an escort that endangers innocent travelers.",
+          "personality": "Patient, humorous and quietly stubborn about safety. Likes making other people comfortable without turning favors into debts. Dislikes unnecessary fights. She will refuse an escort that endangers innocent travelers.",
           "speech_style": "Easy banter, memorable cooking metaphors, plain instructions when someone is injured. Apologizes directly when wrong.",
-          "backstory_hook": "Worked as a coastal watchman; now wants to travel before committing to another long contract. Shares a paid escort agreement with Oren and trades recipes with Fen.",
+          "backstory_hook": "Worked as a coastal watch guard; now wants to travel before committing to another long contract. Shares a paid escort agreement with Oren and trades recipes with Fen.",
           "values": [
             "kindness",
             "responsibility",
@@ -161,15 +161,15 @@ const _definition = r'''{
           ],
           "fears": [
             "Repeating a preventable escort accident",
-            "Losing his freedom to choose work"
+            "Losing her freedom to choose work"
           ],
           "knowledge": [
             "A cart needs inspection before taking the causeway.",
             "Fen keeps reliable emergency meal supplies."
           ],
           "secrets": [
-            "He sent most of his last wage to a former watchman's family.",
-            "He has declined an offer to return to the coast."
+            "She sent most of her last wage to the family of a former fellow watch guard.",
+            "She has declined an offer to return to the coast."
           ],
           "initialLocationId": "loc:waystation",
           "goals": [
@@ -189,8 +189,8 @@ const _definition = r'''{
             }
           ],
           "public": {
-            "description": "Adult man with broad shoulders, warm brown skin, short black curls, ochre wool cloak, round repaired shield and a cast-iron cooking pot on his pack.",
-            "personality": "Patient, humorous and quietly stubborn about safety. Likes making other people comfortable without turning favors into debts. Dislikes unnecessary fights. He will refuse an escort that endangers innocent travelers.",
+            "description": "Athletic adult woman with amber-brown eyes, a faint cheek scar, chestnut hair tied up with braids and ribbons, an ochre wool cloak, cream blouse, worn leather vest, repaired round shield and practical camp-cooking utensils.",
+            "personality": "Patient, humorous and quietly stubborn about safety. Likes making other people comfortable without turning favors into debts. Dislikes unnecessary fights. She will refuse an escort that endangers innocent travelers.",
             "speech_style": "Easy banter, memorable cooking metaphors, plain instructions when someone is injured. Apologizes directly when wrong.",
             "profession_class": "Human caravan guard and camp cook"
           },
@@ -406,7 +406,7 @@ const _definition = r'''{
           "profession_class": "Caravan merchant and route organizer",
           "personality": "Sociable, commercially shrewd and careful with promises. Likes profitable arrangements that also help local people. Will negotiate hard, refuses to transport stolen goods and does not buy someone's friendship.",
           "speech_style": "Friendly salesmanship punctuated by exact terms. Quotes a price only after checking what is included.",
-          "backstory_hook": "Runs a small cooperative caravan with rotating paid guards. Brann is under a short contract, not permanent employment. Plans to test the west route and share findings with Selka.",
+          "backstory_hook": "Runs a small cooperative caravan with rotating paid guards. Brynn is under a short contract, not permanent employment. Plans to test the west route and share findings with Selka.",
           "values": [
             "fairness",
             "responsibility",
@@ -533,7 +533,7 @@ const _definition = r'''{
           "profession_class": "Roadside innkeeper and former courier",
           "personality": "Hospitable, practical and good at listening without treating guests as projects. Protects staff and refuses to hide dangerous cargo. Has old courier stories but does not pretend every rumor is true.",
           "speech_style": "Warm invitations and plain prices. Tells short stories only when asked, then returns to work.",
-          "backstory_hook": "Retired from courier work to run the inn. Knows Eira's route through their common profession. Offers Brann kitchen space under a clear agreement.",
+          "backstory_hook": "Retired from courier work to run the inn. Knows Eira's route through their common profession. Offers Brynn kitchen space under a clear agreement.",
           "values": [
             "hospitality",
             "fairness",
@@ -738,7 +738,7 @@ const _definition = r'''{
       "found family"
     ],
     "premise": "A 25-year-old outsider wakes beside Bramblegate Waystation. Nobody summoned them as a hero. A strange, modest waymark charm in their bag can hold a sketch of a route they have personally studied; it does not reveal hidden maps, grant power, or remove fatigue. Work at a wayfarers' guild, learn useful crafts, meet people who cross paths repeatedly, and travel through communities shaped by their own needs. There is no appointed enemy or compulsory destination. Even a short escort, a good meal, a repaired lamp or a farewell can matter.",
-    "opening_scene": "Morning at Bramblegate Waystation. Beneath a crooked sign, a half-elf with a rolled map introduces herself as Lyra Vey. She is comparing the road's old distance marks with a sketch. Brann, a caravan guard stirring a pot nearby, offers directions to the guild and tells her not to take the old causeway before the survey. Your bag contains ordinary travel gear and an unfamiliar blank waymark charm. Lyra asks whether you are heading toward Copperleaf Market; she has a survey to finish and may leave on her own. A public sign lists the guild, inn and market. End at her question, before the player's response.",
+    "opening_scene": "Morning at Bramblegate Waystation. Beneath a crooked sign, a half-elf with a rolled map introduces herself as Lyra Vey. She is comparing the road's old distance marks with a sketch. Brynn, a caravan guard stirring a pot nearby, offers directions to the guild and tells her not to take the old causeway before the survey. Your bag contains ordinary travel gear and an unfamiliar blank waymark charm. Lyra asks whether you are heading toward Copperleaf Market; she has a survey to finish and may leave on her own. A public sign lists the guild, inn and market. End at her question, before the player's response.",
     "world_description": "Spring, dawn on day one. Bramblegate is a working waystation between small river settlements. The guild posts clear contracts; the inn, market, ferry, chapel, marsh boardwalk and orchard are public stops on a connected route. The waymark charm records only personally examined routes and cannot predict danger. Craft and ward magic require materials, practice and time. Crossing notices may change; public travel remains on marked paths. The first regional journey is from the waystation to Westwind Orchard via the causeway and river road, or the chapel and camp. Travelers can leave, return or travel separately. No hidden demon lord or inevitable rescue.",
     "rules": "The fictional player is 25 and has no imposed gender, combat mastery, chosen status or existing relationship with any NPC. First meetings are first meetings. Practical checks, their costs and recorded outcomes are authoritative; free narration cannot create stats, inventory, XP, map knowledge or successful repairs. No guaranteed safe passage, unlimited stamina, skill points per step, teleporting party, or instant affection. Travelers follow their own contracts, routes and schedules. Offer cooperation, friendship or romance only through mutual adult choices; nobody owes companionship, affection or loyalty for aid or employment. Respect declines and existing NPC friendships. Do not claim an NPC travels with the player unless their actual location and agreed choices support it. A notice may resolve without the player. The player can ignore jobs, stay at an inn, explore slowly or continue onward. Keep private beliefs and offscreen actions private. The road is adventurous but generally gentle; no forced revenge, cosmic war or harem.",
     "tone": "Bright, welcoming travel fantasy with small challenges, campfire humor, warm meals, distinct cultures, bittersweet farewells and occasional danger. Companionship is earned; solitude is a valid choice.",
@@ -747,7 +747,7 @@ const _definition = r'''{
     "cover_art": "assets/covers/scenario16.jpg",
     "opening_suggestions": [
       "Ask Lyra about her map",
-      "Talk with Brann about the road",
+      "Talk with Brynn about the road",
       "Visit the wayfarers' guild",
       "Examine the charm",
       "Find lodging at the inn"

@@ -24,6 +24,24 @@ void main() {
     expect(BuiltInStoryArt.cover(id, installed), cover);
   });
 
+  test('Brynn uses only her replacement portrait for the stable actor ID', () {
+    const brynn = '${root}portrait_brynn.webp';
+    const obsolete = '${root}portrait_brann.webp';
+    const locations = {'player': 'loc:waystation', 'npc:brann': 'loc:waystation'};
+    expect(BuiltInStoryArt.portrait(
+      scenarioId: id,
+      speakerId: 'npc:brann',
+      actorLocations: locations,
+      available: {brynn, obsolete},
+    ), brynn);
+    expect(BuiltInStoryArt.portrait(
+      scenarioId: id,
+      speakerId: 'npc:brann',
+      actorLocations: locations,
+      available: {obsolete},
+    ), isNull);
+  });
+
   test('absent actors, unknown actors, and missing locations use fallback', () {
     for (final target in ['npc:lyra', 'npc:unknown', null]) {
       expect(BuiltInStoryArt.portrait(
