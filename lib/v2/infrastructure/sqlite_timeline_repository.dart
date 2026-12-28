@@ -239,33 +239,50 @@ CREATE TABLE turns (
     return parent;
   }
 
-  /// Replay branch-local events from its immutable fork snapshot. For older
-  /// revisions, walk the ancestry; never consume the parent's later events.
+  /// Independently replay the inherited prefix and local events from genesis.
+  /// Fork snapshots are checked against the ledger, not trusted as authority.
+  /// Normal head reads use the projection; historical replay is intentionally
+  /// linear until checkpoint acceleration is introduced.
   Future<WorldState> _loadAt(
     DatabaseExecutor db, Map<String, Object?> start, int revision,
   ) async {
-    _checkRevision(start, revision);
     var row = start;
+    var through = revision;
     final visited = <String>{};
-    while (revision < (row['fork_revision'] as int)) {
-      if (!visited.add(row['id'] as String)) throw StateError('Timeline ancestry cycle');
+    final segments = <({Map<String, Object?> row, int through})>[];
+    while (true) {
+      _checkRevision(row, through);
+      if (!visited.add(row['id'] as String)) {
+        throw StateError('Timeline ancestry cycle');
+      }
+      final base = row['fork_revision'] as int;
+      if (through >= base) segments.add((row: row, through: through));
+      if (row['parent_id'] == null) break;
+      if (through > base) through = base;
       row = await _parent(db, row);
-      _checkRevision(row, revision);
     }
 
     var state = _snapshot(row, 'base_json');
-    var next = row['fork_revision'] as int;
-    for (final eventRow in await _localTurns(db, row, revision)) {
-      final turn = _decodeTurn(eventRow);
-      if (turn.expectedRevision != next) throw StateError('Gap in turn ledger');
-      state = reduceWorld(state, turn.events);
-      next++;
+    var next = 0;
+    for (final segment in segments.reversed) {
+      final branch = segment.row;
+      if (next != branch['fork_revision'] ||
+          canonicalJson(state.toJson()) != branch['base_json']) {
+        throw StateError('Fork checkpoint differs from inherited replay');
+      }
+      for (final eventRow in await _localTurns(db, branch, segment.through)) {
+        final turn = _decodeTurn(eventRow);
+        if (turn.expectedRevision != next) throw StateError('Gap in turn ledger');
+        state = reduceWorld(state, turn.events);
+        next++;
+      }
+      if (next != segment.through) throw StateError('Missing turn history');
+      if (next == branch['head_revision'] &&
+          canonicalJson(state.toJson()) != branch['head_json']) {
+        throw StateError('Head projection differs from replay');
+      }
     }
-    if (next != revision) throw StateError('Missing turn history');
-    if (revision == row['head_revision'] &&
-        canonicalJson(state.toJson()) != row['head_json']) {
-      throw StateError('Head projection differs from replay');
-    }
+    if (next != revision) throw StateError('Missing inherited turn history');
     return state;
   }
 
