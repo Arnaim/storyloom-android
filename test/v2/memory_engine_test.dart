@@ -113,6 +113,70 @@ void main() {
     expect(canonicalJson(data['longTermMemory']), contains('old-actor-link'));
   });
 
+  test('current intent wins over incidental scene vocabulary in a long archive', () {
+    final background = 'lantern gallery amber corridor stone arch';
+    final records = [
+      MemoryRecord(id: 'compass', kind: MemoryKind.semantic,
+        ownerId: 'player', text: 'The sapphire compass is in the locker.',
+        importance: 60, evidenceId: 'old-compass', revision: 1,
+        origin: MemoryOrigin.curated),
+      for (var i = 2; i <= 1001; i++)
+        MemoryRecord(id: 'episode-$i', kind: MemoryKind.episodic,
+          ownerId: 'player', text: '$background Account $i.',
+          importance: 70, evidenceId: 'old-$i', revision: i,
+          origin: MemoryOrigin.narration),
+      MemoryRecord(id: 'private', kind: MemoryKind.semantic,
+        ownerId: 'npc:ari', text: 'Sapphire compass PRIVATE_RECALL',
+        importance: 100, evidenceId: 'private', revision: 1,
+        origin: MemoryOrigin.curated, pinned: true),
+    ];
+    WorldState snapshot(Iterable<MemoryRecord> source) => WorldState.fromJson({
+      ...initial().toJson(),
+      'memories': {for (final record in source) record.id: record.toJson()},
+    });
+    List<String> ranked(WorldState state) => MemoryIndex(state, ownerId: 'player')
+        .rank(query: '$background sapphire compass',
+          priorityQuery: 'sapphire compass', revision: 1001, limit: 12)
+        .map((hit) => hit.record.id).toList();
+    final state = snapshot(records);
+    final result = ranked(state);
+    expect(result.first, 'compass');
+    expect(result, hasLength(12));
+    expect(result, isNot(contains('private')));
+    expect(ranked(snapshot(records.reversed)), result);
+    final action = PlayerAction.say('Where is the sapphire compass?');
+    final history = [TurnCommit(timelineId: 'root', requestId: 'background',
+      expectedRevision: 1000, action: 'Look around.', narration: background,
+      events: [])];
+    final data = prompt(state, intent('recall-many', 1001, action), history: history);
+    expect(canonicalJson(data['longTermMemory']), contains('old-compass'));
+    expect(canonicalJson(data), isNot(contains('PRIVATE_RECALL')));
+  });
+
+  test('tight context preserves the latest ending and a relevant older fact', () {
+    final before = initial();
+    final action = PlayerAction.say('Where is the sapphire compass?');
+    final base = intent('baseline', 0, action);
+    final planned = reduceWorld(before, planAction(before, action, 0));
+    final baseTokens = context.narration(intent: base, scenario: scenario,
+      before: before, planned: planned, history: []).estimatedInputTokens;
+    final state = reduceWorld(before, [
+      WorldEvent.recordMemory(MemoryRecord(id: 'old-compass',
+        kind: MemoryKind.semantic, ownerId: 'player',
+        text: 'The sapphire compass is in the locker.', importance: 95,
+        evidenceId: 'old', revision: 1, origin: MemoryOrigin.curated)),
+    ]);
+    final latest = TurnCommit(timelineId: 'root', requestId: 'latest',
+      expectedRevision: 39, action: 'Look around.',
+      narration: 'A door opens. ${List.filled(1700, 'x').join()} The lantern goes out.',
+      events: []);
+    final request = intent('small-recall', 40, action, budget: baseTokens + 450);
+    final data = prompt(state, request, history: [latest]);
+    expect(canonicalJson(data['recentTurns']), contains('The lantern goes out.'));
+    expect(canonicalJson(data['longTermMemory']), contains('old-compass'));
+    expect((data['action'] as Map)['text'], action.text);
+  });
+
   test('legacy memory JSON remains byte-compatible for prior timeline replay', () {
     final old = {
       'id': 'old', 'kind': 'episodic', 'ownerId': 'player',

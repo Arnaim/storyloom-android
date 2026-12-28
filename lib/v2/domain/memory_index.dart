@@ -108,6 +108,7 @@ final class MemoryIndex {
   /// Old memories are never evicted merely because newer records exist.
   List<MemoryHit> rank({
     required String query,
+    String priorityQuery = '',
     required int revision,
     Iterable<String> entities = const [],
     int recentEpisodeFloor = -1,
@@ -115,10 +116,14 @@ final class MemoryIndex {
   }) {
     if (revision < 0 || limit < 1) throw const FormatException('Invalid retrieval limits');
     final relevance = <String, int>{};
-    for (final term in memoryTerms(query)) {
+    // The current explicit action should not be drowned out by a long
+    // recent narration. Count each term once, with greater weight for intent.
+    final priorityTerms = memoryTerms(priorityQuery);
+    for (final term in {...priorityTerms, ...memoryTerms(query)}) {
       final posting = _terms[term];
       if (posting == null) continue;
-      final weight = 45 + (600 ~/ (posting.length + 1));
+      final weight = (45 + (600 ~/ (posting.length + 1))) *
+          (priorityTerms.contains(term) ? 4 : 1);
       for (final id in posting) {
         relevance.update(id, (score) => score + weight, ifAbsent: () => weight);
       }

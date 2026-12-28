@@ -123,7 +123,7 @@ ${rules is String ? rules : ''}
         if (kind != PlayerActionKind.rpg || planned.rpg != null) kind.name]..sort(),
       if (before.mode == ExperienceMode.character) 'conversationFocusId': focus,
       'action': action.toJson(),
-      if (target != null) 'dialogueTargetId': target,
+      'dialogueTargetId': ?target,
       'worldMinuteBefore': before.minute,
       'worldMinuteAfter': planned.minute,
       'playerLocationBefore': before.actorLocations['player'],
@@ -223,14 +223,14 @@ ${rules is String ? rules : ''}
     }
     final linked = <String>{
       ...mentionedMemoryEntities(scenario, query),
-      if (target != null) target,
-      if (focus != null) focus,
+      ?target,
+      ?focus,
       if (before.actorLocations['player'] != null) before.actorLocations['player']!,
       if (action.destinationId != null) action.destinationId!,
     };
     final index = MemoryIndex(before, ownerId: 'player');
-    final hits = index.rank(query: query, revision: intent.baseRevision,
-      entities: linked, limit: 36);
+    final hits = index.rank(query: query, priorityQuery: action.text,
+      revision: intent.baseRevision, entities: linked, limit: 36);
     final selectedMemories = <Map<String, Object?>>[];
     final selectedIds = <String>{};
     final coveredSources = <String>{};
@@ -279,7 +279,11 @@ ${rules is String ? rules : ''}
     }
 
     final recent = <Map<String, Object?>>[];
-    bool addRecent(TurnCommit turn, {int actionLimit = 500, int narrationLimit = 1200}) {
+    bool addRecent(TurnCommit turn, {
+      int actionLimit = 500,
+      int narrationLimit = 1200,
+      int? ceiling,
+    }) {
       final typed = turn.playerAction;
       recent.insert(0, {
         'turn': turn.expectedRevision + 1,
@@ -290,7 +294,9 @@ ${rules is String ? rules : ''}
         if (typed?.destinationId != null) 'destinationId': typed!.destinationId,
       });
       data['recentTurns'] = recent;
-      if (!fits()) {
+      final estimate = build().estimatedInputTokens;
+      if (estimate > intent.inputTokenBudget ||
+          (ceiling != null && estimate > ceiling)) {
         recent.removeAt(0);
         if (recent.isEmpty) data.remove('recentTurns');
         return false;
@@ -303,8 +309,21 @@ ${rules is String ? rules : ''}
     // Only suppress a duplicate episode when its recent turn actually fits.
     if (sceneHistory.isNotEmpty) {
       final latest = sceneHistory.last;
-      if (!addRecent(latest) &&
-          !addRecent(latest, actionLimit: 240, narrationLimit: 450)) {
+      final used = build().estimatedInputTokens;
+      final hasRelevantRecall = hits.any((hit) =>
+          !hit.requiredInContext && hit.relevant &&
+          !(hit.record.kind == MemoryKind.episodic &&
+            hit.record.origin == MemoryOrigin.narration &&
+            hit.record.evidenceId == 'turn:${latest.requestId}'));
+      // Keep room for a relevant old record instead of spending the entire
+      // remaining budget on the newest prose. If the reservation is too
+      // small, a compact latest beat still gets a final full-budget attempt.
+      final ceiling = hasRelevantRecall
+          ? used + (intent.inputTokenBudget - used) * 65 ~/ 100
+          : intent.inputTokenBudget;
+      if (!addRecent(latest, ceiling: ceiling) &&
+          !addRecent(latest, actionLimit: 240, narrationLimit: 450, ceiling: ceiling) &&
+          !addRecent(latest, actionLimit: 120, narrationLimit: 180, ceiling: ceiling)) {
         addRecent(latest, actionLimit: 120, narrationLimit: 180);
       }
     }
