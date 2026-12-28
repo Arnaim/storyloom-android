@@ -49,7 +49,7 @@ final class MemoryEngine {
     final text = 'Action: $speech\nNarration excerpt: $scene';
     final entities = mentionedMemoryEntities(scenario, text);
     final location = before.actorLocations['player'];
-    final entityIds = <String>{...entities, if (location != null) location};
+    final entityIds = <String>{...entities, ?location};
     records.add(MemoryRecord(
       id: 'episode:${intent.requestId}', kind: MemoryKind.episodic,
       ownerId: 'player', text: text, importance: action.kind == PlayerActionKind.opening ? 75 : 45,
