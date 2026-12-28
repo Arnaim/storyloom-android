@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../application/timeline_repository.dart';
+import '../application/turn_journal.dart';
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
@@ -9,11 +10,11 @@ import '../domain/world_state.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
 /// All writes use one transaction and a compare-and-set head revision.
-final class SqliteTimelineRepository implements TimelineRepository {
+final class SqliteTimelineRepository implements TimelineRepository, TurnJournal {
   SqliteTimelineRepository._(this._db);
 
   static const databaseName = 'storyloom_v2.db';
-  static const databaseVersion = 1;
+  static const databaseVersion = 2;
   final Database _db;
 
   static Future<SqliteTimelineRepository> open({
@@ -71,9 +72,14 @@ CREATE TABLE turns (
 ''');
           await db.execute('CREATE INDEX timelines_adventure ON timelines(adventure_id)');
           await db.execute('CREATE INDEX timelines_parent ON timelines(parent_id)');
+          await _createJournal(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
-          throw StateError('No migration from $oldVersion to $newVersion');
+          if (oldVersion == 1 && newVersion == 2) {
+            await _createJournal(db);
+          } else {
+            throw StateError('No migration from $oldVersion to $newVersion');
+          }
         },
         onDowngrade: (db, oldVersion, newVersion) async {
           throw StateError('Database downgrade is not supported');
@@ -81,6 +87,25 @@ CREATE TABLE turns (
       ),
     );
     return SqliteTimelineRepository._(db);
+  }
+
+  static Future<void> _createJournal(DatabaseExecutor db) async {
+    await db.execute('''
+CREATE TABLE turn_requests (
+  request_id TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL REFERENCES timelines(id) ON DELETE RESTRICT,
+  target_id TEXT NOT NULL,
+  intent_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','committed','failed','cancelled','interrupted')),
+  attempt INTEGER NOT NULL CHECK (attempt >= 1),
+  failure_code TEXT,
+  committed_revision INTEGER,
+  CHECK ((status = 'committed' AND committed_revision IS NOT NULL) OR
+         (status <> 'committed' AND committed_revision IS NULL))
+)
+''');
+    await db.execute("CREATE UNIQUE INDEX turn_requests_active_source ON turn_requests(source_id) WHERE status = 'pending'");
+    await db.execute("CREATE UNIQUE INDEX turn_requests_active_target ON turn_requests(target_id) WHERE status = 'pending'");
   }
 
   @override
@@ -318,9 +343,7 @@ CREATE TABLE turns (
         return List.unmodifiable(segments.reversed.expand((turns) => turns));
       });
 
-  @override
-  Future<CommitReceipt> commit(TurnCommit turn) =>
-      _db.transaction((tx) async {
+  Future<CommitReceipt> _commit(DatabaseExecutor tx, TurnCommit turn) async {
         final row = await _row(tx, turn.timelineId);
         final encoded = canonicalJson(turn.toJson());
         final duplicate = await tx.query('turns',
@@ -354,5 +377,192 @@ CREATE TABLE turns (
         if (updated != 1) throw RevisionConflict(current, current + 1);
         // Any exception above rolls back BOTH ledger and projection.
         return CommitReceipt(revision: revision, state: state, alreadyCommitted: false);
+  }
+
+  @override
+  Future<CommitReceipt> commit(TurnCommit turn) => _db.transaction((tx) async {
+    // Low-level M1 callers cannot bypass a staged request's ownership.
+    final active = await tx.query('turn_requests',
+      where: "status = 'pending' AND (source_id = ? OR target_id = ?)",
+      whereArgs: [turn.timelineId, turn.timelineId]);
+    if (active.isNotEmpty) throw const TurnBusy();
+    return _commit(tx, turn);
+  });
+
+  JournalEntry _journalEntry(Map<String, Object?> row) {
+    final intent = TurnIntent.fromJson(decodeObject(row['intent_json'] as String));
+    if (intent.requestId != row['request_id'] || intent.sourceId != row['source_id'] ||
+        intent.targetId != row['target_id']) {
+      throw StateError('Invalid request journal envelope');
+    }
+    return JournalEntry(intent: intent,
+      status: TurnStatus.values.byName(row['status'] as String),
+      attempt: row['attempt'] as int,
+      failureCode: row['failure_code'] as String?,
+      committedRevision: row['committed_revision'] as int?);
+  }
+
+  Future<JournalEntry?> _lookup(DatabaseExecutor tx, String requestId) async {
+    final rows = await tx.query('turn_requests',
+      where: 'request_id = ?', whereArgs: [requestId]);
+    return rows.isEmpty ? null : _journalEntry(rows.single);
+  }
+
+  @override
+  Future<JournalEntry?> lookup(String requestId) => _lookup(_db, requestId);
+
+  @override
+  Future<List<JournalEntry>> pending() async => List.unmodifiable(
+    (await _db.query('turn_requests', where: "status = 'pending'",
+      orderBy: 'request_id')).map(_journalEntry),
+  );
+
+  @override
+  Future<JournalEntry> stage(TurnIntent intent, {bool retry = false}) =>
+      _db.transaction((tx) async {
+        final encoded = canonicalJson(intent.toJson());
+        final existing = await _lookup(tx, intent.requestId);
+        if (existing != null) {
+          if (canonicalJson(existing.intent.toJson()) != encoded) {
+            throw RequestConflict(intent.requestId);
+          }
+          if (existing.status == TurnStatus.committed) return existing;
+          if (existing.status == TurnStatus.pending) throw const TurnBusy();
+          if (!retry) throw TurnNotRetryable(existing.status);
+        }
+        final source = await _row(tx, intent.sourceId);
+        final current = source['head_revision'] as int;
+        if (current != intent.expectedHead) {
+          throw RevisionConflict(intent.expectedHead, current);
+        }
+        _checkRevision(source, intent.baseRevision);
+        if (intent.branchId != null) {
+          final target = await tx.query('timelines',
+            where: 'id = ?', whereArgs: [intent.targetId]);
+          if (target.isNotEmpty) throw StateError('Branch ID already exists');
+        }
+        final active = await tx.query('turn_requests',
+          where: "status = 'pending' AND (source_id IN (?, ?) OR target_id IN (?, ?))",
+          whereArgs: [intent.sourceId, intent.targetId, intent.sourceId, intent.targetId]);
+        if (active.isNotEmpty) throw const TurnBusy();
+        if (existing == null) {
+          await tx.insert('turn_requests', {
+            'request_id': intent.requestId, 'source_id': intent.sourceId,
+            'target_id': intent.targetId, 'intent_json': encoded,
+            'status': TurnStatus.pending.name, 'attempt': 1,
+          });
+        } else {
+          await tx.update('turn_requests', {
+            'status': TurnStatus.pending.name, 'attempt': existing.attempt + 1,
+            'failure_code': null,
+          }, where: 'request_id = ?', whereArgs: [intent.requestId]);
+        }
+        return (await _lookup(tx, intent.requestId))!;
       });
+
+  @override
+  Future<JournalEntry> finishFailure(String requestId, int attempt,
+      TurnStatus status, String failureCode) => _db.transaction((tx) async {
+    if (status != TurnStatus.failed && status != TurnStatus.cancelled) {
+      throw ArgumentError('Invalid failure transition');
+    }
+    // Persist only application-owned diagnostic codes, not provider text.
+    if (!RegExp(r'^[A-Za-z0-9_.-]{1,80}$').hasMatch(failureCode)) {
+      throw ArgumentError('Invalid failure code');
+    }
+    final entry = await _lookup(tx, requestId);
+    if (entry == null) throw StateError('Request not staged');
+    if (entry.attempt != attempt) throw const TurnBusy();
+    if (entry.status != TurnStatus.pending) return entry;
+    await tx.update('turn_requests', {
+      'status': status.name, 'failure_code': failureCode,
+    }, where: 'request_id = ? AND attempt = ? AND status = ?',
+       whereArgs: [requestId, attempt, TurnStatus.pending.name]);
+    return (await _lookup(tx, requestId))!;
+  });
+
+  @override
+  Future<int> recoverInterrupted() => _db.transaction((tx) async {
+    return tx.update('turn_requests', {
+      'status': TurnStatus.interrupted.name, 'failure_code': 'processInterrupted',
+    }, where: "status = 'pending'");
+  });
+
+  Future<TurnOutcome> _outcome(DatabaseExecutor tx, JournalEntry entry) async {
+    if (entry.status != TurnStatus.committed || entry.committedRevision == null) {
+      throw StateError('Request is not committed');
+    }
+    final row = await _row(tx, entry.intent.targetId);
+    final turns = await tx.query('turns',
+      where: 'timeline_id = ? AND request_id = ? AND revision = ?',
+      whereArgs: [entry.intent.targetId, entry.intent.requestId, entry.committedRevision]);
+    if (turns.length != 1) throw StateError('Committed request has no turn');
+    final turn = _decodeTurn(turns.single);
+    return TurnOutcome(turn: turn,
+      state: await _loadAt(tx, row, entry.committedRevision!), alreadyCommitted: true);
+  }
+
+  @override
+  Future<TurnOutcome> committedOutcome(JournalEntry entry) =>
+      _db.transaction((tx) async {
+        final current = await _lookup(tx, entry.intent.requestId);
+        if (current == null ||
+            canonicalJson(current.intent.toJson()) != canonicalJson(entry.intent.toJson())) {
+          throw RequestConflict(entry.intent.requestId);
+        }
+        return _outcome(tx, current);
+      });
+
+  @override
+  Future<TurnOutcome> finalize(JournalEntry entry, TurnCommit turn,
+      {required void Function() checkCancellation}) => _db.transaction((tx) async {
+    final intent = entry.intent;
+    final current = await _lookup(tx, intent.requestId);
+    if (current == null ||
+        canonicalJson(current.intent.toJson()) != canonicalJson(intent.toJson())) {
+      throw RequestConflict(intent.requestId);
+    }
+    if (turn.timelineId != intent.targetId || turn.requestId != intent.requestId ||
+        turn.expectedRevision != intent.baseRevision ||
+        turn.action != intent.action.text ||
+        canonicalJson(turn.playerAction?.toJson()) != canonicalJson(intent.action.toJson())) {
+      throw RequestConflict(intent.requestId);
+    }
+    if (current.status == TurnStatus.committed) {
+      final prior = await _outcome(tx, current);
+      if (canonicalJson(prior.turn.toJson()) != canonicalJson(turn.toJson())) {
+        throw RequestConflict(intent.requestId);
+      }
+      return prior;
+    }
+    if (current.status != TurnStatus.pending || current.attempt != entry.attempt) {
+      throw const TurnBusy();
+    }
+    checkCancellation();
+    final source = await _row(tx, intent.sourceId);
+    final sourceHead = source['head_revision'] as int;
+    if (sourceHead != intent.expectedHead) {
+      throw RevisionConflict(intent.expectedHead, sourceHead);
+    }
+    // Regeneration and edits publish their new branch only in this transaction.
+    if (intent.branchId != null) {
+      final state = await _loadAt(tx, source, intent.baseRevision);
+      checkCancellation();
+      await _insertTimeline(tx, id: intent.targetId,
+        adventureId: source['adventure_id'] as String, parentId: intent.sourceId,
+        revision: intent.baseRevision, state: state);
+    }
+    final receipt = await _commit(tx, turn);
+    final updated = await tx.update('turn_requests', {
+      'status': TurnStatus.committed.name, 'committed_revision': receipt.revision,
+      'failure_code': null,
+    }, where: 'request_id = ? AND status = ? AND attempt = ?',
+       whereArgs: [intent.requestId, TurnStatus.pending.name, entry.attempt]);
+    if (updated != 1) throw const TurnBusy();
+    // Last cancellation observation before SQLite commits. Once commit begins,
+    // the accepted turn wins; the UI must not report it as cancelled.
+    checkCancellation();
+    return TurnOutcome(turn: turn, state: receipt.state,
+      alreadyCommitted: receipt.alreadyCommitted);
+  });
 }
