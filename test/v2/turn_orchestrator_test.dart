@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
 import 'package:storyloom/v2/application/character_engine.dart';
 import 'package:storyloom/v2/application/memory_engine.dart';
+import 'package:storyloom/v2/application/relationship_engine.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
 import 'package:storyloom/v2/application/turn_orchestrator.dart';
@@ -15,6 +16,7 @@ import 'package:storyloom/v2/domain/character_state.dart';
 import 'package:storyloom/v2/domain/json_value.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/social_models.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
 import 'package:storyloom/v2/domain/world_records.dart';
 import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
@@ -588,6 +590,97 @@ BEGIN SELECT RAISE(ABORT, 'injected failure'); END
       ])), throwsFormatException);
     expect((await repo.head('root')).state.characters[authored.id]?.mood, 0);
     expect((await repo.head('root')).revision, 1);
+  });
+
+  ScenarioDefinition socialFixture() => ScenarioDefinition(
+    id: 'social-integration', revision: 1, title: 'Social fixture',
+    rating: AudienceRating.general, rpgEnabled: false,
+    actors: [
+      ScenarioEntity(id: 'npc:ari', name: 'Ari', source: {'character': {
+        'ageYears': 25, 'initialLocationId': 'hall', 'public': {'personality': 'Patient.'},
+      }}),
+      ScenarioEntity(id: 'npc:bo', name: 'Bo', source: {'character': {
+        'ageYears': 26, 'initialLocationId': 'hall', 'public': {'personality': 'Curious.'},
+      }}),
+    ],
+    locations: [ScenarioEntity(id: 'hall', name: 'Hall', source: {})],
+    source: {'playerSocial': {'ageYears': 25}},
+  );
+
+  Future<void> createSocialTimeline() async {
+    await repo.create(timelineId: 'social', scenario: socialFixture(),
+      mode: ExperienceMode.livingWorld, playerName: 'Player', randomSeed: 9);
+    gateway.scripts.add(_reply('You arrive in the hall.'));
+    await engine.submit(intent('social-start', 0, timeline: 'social',
+      action: PlayerAction.move('hall')));
+  }
+
+  test('social state commits atomically and survives idempotent retries, restart and forks', () async {
+    const relationships = RelationshipEngine();
+    await createSocialTimeline();
+    final action = intent('social-thanks', 1, timeline: 'social',
+      action: PlayerAction.socialTo('npc:ari', SocialGesture.thank));
+    gateway.scripts.add(_reply('Ari acknowledges your thanks.'));
+    final result = await engine.submit(action);
+    final listener = relationships.edge(result.state, 'npc:ari', 'player')!;
+    expect(listener.dimensions['trust'], 26);
+    expect(relationships.edge(result.state, 'player', 'npc:ari')?.dimensions['trust'], 25);
+    expect(result.state.memories['social-gesture:social-thanks:npc:ari']?.kind,
+      MemoryKind.relationship);
+    expect(gateway.calls, hasLength(2));
+    expect(gateway.calls.last.messages.map((m) => m.text).join(), contains('relationshipGuidance'));
+    await reopen();
+    final duplicate = await engine.submit(action);
+    expect(duplicate.alreadyCommitted, isTrue);
+    expect(gateway.calls, isEmpty);
+    expect(canonicalJson(duplicate.state.toJson()), canonicalJson(result.state.toJson()));
+    final fork = await repo.fork(parentId: 'social', revision: 1, newTimelineId: 'social-alt');
+    expect(fork.state.relationships, isEmpty);
+    final restored = await repo.loadAt('social', 2);
+    expect(canonicalJson(restored.toJson()), canonicalJson(result.state.toJson()));
+  });
+
+  test('optional extraction persists a witnessed NPC encounter but rejects invented romance', () async {
+    const relationships = RelationshipEngine();
+    await createSocialTimeline();
+    gateway.scripts.addAll([
+      _reply('Bo helped Ari carry the box.'),
+      _reply('{"observations":[],"socialEvents":[{"from":"npc:ari","to":"npc:bo","signal":"help","quote":"Bo helped Ari carry the box."}]}'),
+    ]);
+    final result = await engine.submit(intent('social-witness', 1, timeline: 'social',
+      action: PlayerAction.continueStory(), extract: true));
+    expect(relationships.edge(result.state, 'npc:ari', 'npc:bo')?.social?.positiveExperiences, 1);
+    expect(relationships.edge(result.state, 'npc:bo', 'npc:ari'), isNull);
+    expect(result.state.memories['social-witness:social-witness:0']?.ownerId, 'npc:ari');
+    expect(gateway.calls, hasLength(3));
+    gateway.scripts.addAll([
+      _reply('Ari and Bo talk.'),
+      _reply('{"observations":[],"socialEvents":[{"from":"npc:ari","to":"npc:bo","signal":"expressInterest","quote":"Ari and Bo talk."}]}'),
+    ]);
+    await expectLater(engine.submit(intent('social-invalid', 2, timeline: 'social',
+      action: PlayerAction.continueStory(), extract: true)), throwsFormatException);
+    final restored = await repo.loadAt('social', 2);
+    expect(canonicalJson(restored.toJson()), canonicalJson(result.state.toJson()));
+    expect((await repo.head('social')).revision, 2);
+  });
+
+  test('forged social policy and player stance cannot bypass repository validation', () async {
+    await createSocialTimeline();
+    final wrong = WorldEvent.socialInteraction(SocialInteraction(
+      from: 'npc:ari', to: 'player', signal: SocialSignal.help,
+      revision: 2, evidenceId: 'turn:forged-policy',
+      policy: SocialPolicy(traits: SocialTraits(openness: 100),
+        compatibility: 100, romanceEligible: true),
+    ));
+    await expectLater(repo.commit(TurnCommit(timelineId: 'social', requestId: 'forged-policy',
+      expectedRevision: 1, action: 'x', narration: 'y', events: [wrong])), throwsFormatException);
+    final head = await repo.head('social');
+    final decline = const RelationshipEngine().interaction(socialFixture(), head.state,
+      from: 'player', to: 'npc:ari', signal: SocialSignal.declineInterest,
+      revision: 2, evidenceId: 'turn:forged-stance');
+    await expectLater(repo.commit(TurnCommit(timelineId: 'social', requestId: 'forged-stance',
+      expectedRevision: 1, action: 'x', narration: 'y', events: [decline])), throwsFormatException);
+    expect((await repo.head('social')).state.relationships, isEmpty);
   });
 
   test('schema 1 v2 database upgrades without changing existing committed turns', () async {
