@@ -283,6 +283,9 @@ final class AiProfile {
   }
 }
 
+/// Shared local heuristic, not provider-specific tokenization.
+int estimateAiMessageTokens(int utf8Bytes) => (utf8Bytes + 2) ~/ 3 + 8;
+
 final class AiMessage {
   AiMessage(this.role, String text)
     : text = requireText(text, 'message'),
@@ -360,7 +363,7 @@ final class AiRequest {
   /// Heuristic, not provider tokenization. No additional token-count API call.
   int get estimatedInputTokens => messages.fold(
     0,
-    (sum, message) => sum + (message.utf8Bytes + 2) ~/ 3 + 8,
+    (sum, message) => sum + estimateAiMessageTokens(message.utf8Bytes),
   );
 }
 

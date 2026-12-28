@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../application/ai_gateway.dart';
@@ -80,6 +81,7 @@ final class ReaderController extends ChangeNotifier {
   final Future<void> Function()? onCommitted;
 
   static const historyPageSize = 40;
+  static const draftRefreshInterval = Duration(milliseconds: 50);
 
   String _timelineId;
   TimelineHead? _head;
@@ -93,6 +95,8 @@ final class ReaderController extends ChangeNotifier {
   ReaderPhase _phase = ReaderPhase.loading;
   String? _problem;
   StringBuffer _draft = StringBuffer();
+  Timer? _draftRefresh;
+  bool _draftDirty = false;
   TurnIntent? _retryIntent;
   String? _activeRequestId;
   bool _cancelRequested = false;
@@ -415,6 +419,48 @@ final class ReaderController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  void _stopDraftRefresh() {
+    _draftRefresh?.cancel();
+    _draftRefresh = null;
+    _draftDirty = false;
+  }
+
+  void _clearDraft() {
+    _stopDraftRefresh();
+    _draft = StringBuffer();
+  }
+
+  // The first text appears immediately. Later bursts notify at most once
+  // per refresh interval, with a trailing update when the stream pauses.
+  // All actual deltas are still buffered; this changes only presentation.
+  void _appendDraft(String delta) {
+    if (delta.isEmpty || _disposed || _cancelRequested ||
+        _phase != ReaderPhase.drafting) {
+      return;
+    }
+    _draft.write(delta);
+    if (_draftRefresh != null) {
+      _draftDirty = true;
+      return;
+    }
+    _scheduleDraftRefresh();
+    _changed();
+  }
+
+  void _scheduleDraftRefresh() {
+    _draftRefresh = Timer(draftRefreshInterval, () {
+      _draftRefresh = null;
+      if (_disposed || _cancelRequested || _phase != ReaderPhase.drafting ||
+          !_draftDirty) {
+        _draftDirty = false;
+        return;
+      }
+      _draftDirty = false;
+      _scheduleDraftRefresh();
+      _changed();
+    });
+  }
+
   void _resetInspection() {
     _inspectedRevision = null;
     _inspectedState = null;
@@ -466,7 +512,7 @@ final class ReaderController extends ChangeNotifier {
             entry.intent.targetId == selected,
       );
       _resetInspection();
-      _draft = StringBuffer();
+      _clearDraft();
       final interrupted = (loaded[3] as List<JournalEntry>)
           .where(
             (entry) =>
@@ -736,6 +782,7 @@ final class ReaderController extends ChangeNotifier {
     final request = _activeRequestId;
     if (request != null) engine.cancel(request);
     _phase = ReaderPhase.cancelling;
+    _stopDraftRefresh();
     _changed();
     return true;
   }
@@ -757,7 +804,7 @@ final class ReaderController extends ChangeNotifier {
     final settings = _requestSettings();
     if (settings == null) return false;
     _phase = ReaderPhase.drafting;
-    _draft = StringBuffer();
+    _clearDraft();
     _problem = null;
     _retryIntent = null;
     _cancelRequested = false;
@@ -829,7 +876,7 @@ final class ReaderController extends ChangeNotifier {
   Future<bool> _run(TurnIntent intent, {bool retry = false}) async {
     _phase = ReaderPhase.drafting;
     _problem = null;
-    _draft = StringBuffer();
+    _clearDraft();
     _retryIntent = null;
     _cancelRequested = false;
     _activeRequestId = intent.requestId;
@@ -843,9 +890,7 @@ final class ReaderController extends ChangeNotifier {
         intent,
         retry: retry,
         onDraft: (delta) {
-          if (_disposed || _cancelRequested) return;
-          _draft.write(delta);
-          _changed();
+          if (_activeRequestId == intent.requestId) _appendDraft(delta);
         },
       );
       // Commit success wins even when cancellation arrived too late. Install
@@ -880,7 +925,7 @@ final class ReaderController extends ChangeNotifier {
       ]..sort((a, b) => a.id.compareTo(b.id));
       _branches = List.unmodifiable(references);
       _resetInspection();
-      _draft = StringBuffer();
+      _clearDraft();
       _phase = ReaderPhase.ready;
       _externalPending = false;
       _staleHead = false;
@@ -897,7 +942,7 @@ final class ReaderController extends ChangeNotifier {
       await _refreshSession();
       return true;
     } catch (failure) {
-      _draft = StringBuffer();
+      _clearDraft();
       _activeRequestId = null;
       final cancelled =
           _cancelRequested ||
@@ -939,6 +984,7 @@ final class ReaderController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _stopDraftRefresh();
     _readEpoch++;
     _cancelRequested = true;
     final request = _activeRequestId;

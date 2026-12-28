@@ -91,7 +91,9 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     _lastSceneRevision = revision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients ||
-          timeline != _reader.timelineId || revision != _reader.visibleRevision) return;
+          timeline != _reader.timelineId || revision != _reader.visibleRevision) {
+        return;
+      }
       _scroll.jumpTo(0);
     });
   }

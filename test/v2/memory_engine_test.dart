@@ -376,6 +376,31 @@ void main() {
     expect(memoryTerms('${List.filled(10000, 'x').join()} sentinel'), {'sentinel'});
   });
 
+  test('legacy observation projection packs distinct claims rather than repeated text', () {
+    final records = [
+      for (var i = 0; i < 20; i++)
+        KnowledgeRecord(id: 'repeated:$i', holderId: 'player',
+          claim: 'The cobalt key is in the cabinet.', source: 'turn:$i', confidence: 100),
+      KnowledgeRecord(id: 'alternative', holderId: 'player',
+        claim: 'The cobalt key is not in the cabinet.', source: 'old-report', confidence: 90),
+      KnowledgeRecord(id: 'other', holderId: 'player',
+        claim: 'The cabinet is locked.', source: 'old-observation', confidence: 70),
+    ];
+    final state = WorldState.fromJson({
+      ...initial().toJson(),
+      'knowledge': {for (final record in records) record.id: record.toJson()},
+    });
+    final request = intent('distinct-observations', 21,
+      PlayerAction.say('Check the cobalt key and cabinet.'));
+    final data = prompt(state, request);
+    expect(data['playerObservations'], [
+      'The cobalt key is in the cabinet.',
+      'The cobalt key is not in the cabinet.',
+      'The cabinet is locked.',
+    ]);
+    expect(state.knowledge, hasLength(records.length));
+  });
+
   test('large observation ranking preserves score order, ties, pins and owner privacy', () {
     final records = [
       for (var index = 0; index < 1000; index++) KnowledgeRecord(

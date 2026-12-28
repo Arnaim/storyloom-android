@@ -98,6 +98,81 @@ void main() {
     },
   );
 
+  test('stream bursts retain every character with bounded draft notifications', () async {
+    await reader.submit(PlayerAction.opening());
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    const chunks = 400;
+    final text = List.filled(chunks, '🧭').join();
+    var notifications = 0;
+    reader.addListener(() {
+      if (reader.phase == ReaderPhase.drafting) notifications++;
+    });
+    harness.gateway.onGenerate = (_, token) async* {
+      for (var i = 0; i < chunks; i++) {
+        token.check();
+        yield const AiDelta('🧭');
+      }
+      entered.complete();
+      await release.future;
+      yield AiCompleted(text: text, usage: const AiUsage(totalTokens: 20),
+        attempts: 1, estimatedInputTokens: 10);
+    };
+    final pending = reader.submit(PlayerAction.continueStory());
+    await entered.future;
+    expect(reader.draftText, text);
+    // The burst yields through microtasks; it must not cause one listener
+    // notification per delta. No host-dependent FPS timing threshold.
+    expect(notifications, lessThan(chunks ~/ 4));
+    final before = notifications;
+    await Future<void>.delayed(ReaderController.draftRefreshInterval * 3);
+    expect(notifications - before, lessThanOrEqualTo(2));
+    release.complete();
+    expect(await pending, isTrue);
+    expect(reader.acceptedNarration, text);
+    expect(reader.draftText, isEmpty);
+    final accepted = notifications;
+    await Future<void>.delayed(ReaderController.draftRefreshInterval * 2);
+    expect(notifications, accepted);
+    expect(harness.gateway.calls, hasLength(2));
+  });
+
+  test('cancelling a burst drops any queued draft refresh', () async {
+    await reader.submit(PlayerAction.opening());
+    final entered = Completer<void>();
+    final stopped = Completer<void>();
+    var lateDrafts = 0;
+    var cancelled = false;
+    reader.addListener(() {
+      if (cancelled && reader.phase == ReaderPhase.drafting) lateDrafts++;
+    });
+    harness.gateway.onGenerate = (_, token) async* {
+      final remove = token.onCancel(() {
+        if (!stopped.isCompleted) stopped.complete();
+      });
+      try {
+        yield const AiDelta('first');
+        yield const AiDelta('second');
+        entered.complete();
+        await stopped.future;
+        token.check();
+      } finally {
+        remove();
+      }
+    };
+    final pending = reader.submit(PlayerAction.continueStory());
+    await entered.future;
+    expect(reader.draftText, 'firstsecond');
+    cancelled = true;
+    expect(reader.cancel(), isTrue);
+    expect(await pending, isFalse);
+    expect(reader.draftText, isEmpty);
+    await Future<void>.delayed(ReaderController.draftRefreshInterval * 2);
+    expect(lateDrafts, 0);
+    expect(reader.head!.revision, 1);
+    expect(reader.canRetry, isTrue);
+  });
+
   test('streamed text is provisional, cancellation preserves the scene, and retry reuses the durable request', () async {
     await reader.submit(PlayerAction.opening());
     final before = canonicalJson(reader.head!.state.toJson());

@@ -11,6 +11,7 @@ import '../domain/world_records.dart';
 import '../domain/world_state.dart';
 import 'ai_gateway.dart';
 import 'character_engine.dart';
+import 'context_payload_budget.dart';
 import 'memory_engine.dart';
 import 'relationship_engine.dart';
 import 'timeline_repository.dart';
@@ -177,19 +178,13 @@ ${rules is String ? rules : ''}
       if (opening is String) data['openingGuide'] = opening;
     }
 
-    AiRequest build() => AiRequest(
-      id: intent.requestId, profile: intent.profile, task: AiTask.narration,
-      messages: [AiMessage(AiRole.system, system), AiMessage(AiRole.user, canonicalJson(data))],
-      inputTokenBudget: intent.inputTokenBudget, maxOutputTokens: intent.maxOutputTokens,
-      temperature: intent.temperature,
-    );
-    bool fits() => build().estimatedInputTokens <= intent.inputTokenBudget;
-    if (!fits()) throw const AiFailure(AiFailureKind.budget);
+    final systemMessage = AiMessage(AiRole.system, system);
+    final budget = ContextPayloadBudget(system: systemMessage,
+      inputTokenBudget: intent.inputTokenBudget, requiredFields: data);
 
     void optional(String key, Object? value) {
       if (value == null || value == '') return;
-      data[key] = value;
-      if (!fits()) data.remove(key);
+      budget.trySet(key, value);
     }
 
     // Build one owner-scoped index over the exact checkpoint being narrated.
@@ -217,10 +212,8 @@ ${rules is String ? rules : ''}
     final selectedActors = <Map<String, Object?>>[];
     bool addActor(Map<String, Object?> view) {
       selectedActors.add(view);
-      data['narratorCharacterProfiles'] = selectedActors;
-      if (fits()) return true;
+      if (budget.trySet('narratorCharacterProfiles', selectedActors)) return true;
       selectedActors.removeLast();
-      if (selectedActors.isEmpty) data.remove('narratorCharacterProfiles');
       return false;
     }
 
@@ -266,11 +259,8 @@ ${rules is String ? rules : ''}
         if (hit.conflicted) 'conflictingClaim': true,
         if (m.sourceMemoryIds.isNotEmpty) 'sourceMemories': m.sourceMemoryIds,
       });
-      data['longTermMemory'] = selectedMemories;
-      final estimate = build().estimatedInputTokens;
-      if (estimate > intent.inputTokenBudget || (ceiling != null && estimate > ceiling)) {
+      if (!budget.trySet('longTermMemory', selectedMemories, ceiling: ceiling)) {
         selectedMemories.removeLast();
-        if (selectedMemories.isEmpty) data.remove('longTermMemory');
         return false;
       }
       selectedIds.add(m.id);
@@ -302,12 +292,8 @@ ${rules is String ? rules : ''}
         if (typed?.targetActorId != null) 'targetActorId': typed!.targetActorId,
         if (typed?.destinationId != null) 'destinationId': typed!.destinationId,
       });
-      data['recentTurns'] = recent;
-      final estimate = build().estimatedInputTokens;
-      if (estimate > intent.inputTokenBudget ||
-          (ceiling != null && estimate > ceiling)) {
+      if (!budget.trySet('recentTurns', recent, ceiling: ceiling)) {
         recent.removeAt(0);
-        if (recent.isEmpty) data.remove('recentTurns');
         return false;
       }
       recentEvidence.add('turn:${turn.requestId}');
@@ -318,7 +304,7 @@ ${rules is String ? rules : ''}
     // Only suppress a duplicate episode when its recent turn actually fits.
     if (sceneHistory.isNotEmpty) {
       final latest = sceneHistory.last;
-      final used = build().estimatedInputTokens;
+      final used = budget.estimatedInputTokens;
       final hasRelevantRecall = hits.any((hit) =>
           !hit.requiredInContext && hit.relevant &&
           !(hit.record.kind == MemoryKind.episodic &&
@@ -344,7 +330,7 @@ ${rules is String ? rules : ''}
     }
     final sceneChanges = characters.localSceneChanges(before, planned);
     if (sceneChanges.isNotEmpty) optional('localSceneChanges', sceneChanges);
-    final baseline = build().estimatedInputTokens;
+    final baseline = budget.estimatedInputTokens;
     final memoryCeiling = baseline + ((intent.inputTokenBudget - baseline) * 45 ~/ 100);
     var optionalCount = 0;
     for (final hit in hits.where((h) => !h.requiredInContext)) {
@@ -381,13 +367,17 @@ ${rules is String ? rules : ''}
         return cmp != 0 ? cmp : a.record.id.compareTo(b.record.id);
       });
     final known = <String>[];
-    for (final candidate in observations.take(8)) {
+    final exactClaims = <String>{};
+    for (final candidate in observations) {
+      if (known.length >= 8) break;
       final record = candidate.record;
+      // This legacy projection contains text only, so repeating an identical
+      // full claim conveys no additional source information. Keep the ranked
+      // first instance. Do not merge merely similar or conflicting claims.
+      if (!exactClaims.add(record.claim)) continue;
       known.add(memoryExcerpt(record.claim, 360));
-      data['playerObservations'] = known;
-      if (!fits()) {
+      if (!budget.trySet('playerObservations', known)) {
         known.removeLast();
-        if (known.isEmpty) data.remove('playerObservations');
         break;
       }
     }
@@ -401,7 +391,19 @@ ${rules is String ? rules : ''}
       final value = scenario.source[key];
       if (value is String) optional(key, _bounded(value, 1200));
     }
-    return build();
+    final request = AiRequest(
+      id: intent.requestId, profile: intent.profile, task: AiTask.narration,
+      messages: [systemMessage, AiMessage(AiRole.user, budget.canonicalPayload)],
+      inputTokenBudget: intent.inputTokenBudget, maxOutputTokens: intent.maxOutputTokens,
+      temperature: intent.temperature,
+    );
+    // Always verify the final serialized request against the shared hard
+    // limits and estimator. Incremental accounting is never a safety bypass.
+    if (request.estimatedInputTokens != budget.estimatedInputTokens ||
+        request.estimatedInputTokens > intent.inputTokenBudget) {
+      throw const AiFailure(AiFailureKind.budget);
+    }
+    return request;
   }
 
   static String _bounded(String text, int limit) {
