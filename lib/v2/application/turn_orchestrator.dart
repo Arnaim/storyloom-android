@@ -5,6 +5,7 @@ import '../domain/world_event.dart';
 import 'ai_gateway.dart';
 import 'character_engine.dart';
 import 'memory_engine.dart';
+import 'relationship_engine.dart';
 import 'timeline_repository.dart';
 import 'turn_context.dart';
 import 'turn_journal.dart';
@@ -19,6 +20,7 @@ final class TurnOrchestrator {
     this.context = const TurnContextBuilder(),
     this.memory = const MemoryEngine(),
     this.characters = const CharacterEngine(),
+    this.relationships = const RelationshipEngine(),
   });
 
   final TimelineRepository timelines;
@@ -27,6 +29,7 @@ final class TurnOrchestrator {
   final TurnContextBuilder context;
   final MemoryEngine memory;
   final CharacterEngine characters;
+  final RelationshipEngine relationships;
   final Map<String, AiCancellation> _active = {};
   final Map<String, Completer<void>> _settled = {};
   bool _closing = false;
@@ -92,7 +95,10 @@ final class TurnOrchestrator {
       final afterAction = reduceWorld(initialized, playerEvents);
       final characterEvents = characters.planTurn(scenario, afterAction, intent);
       events.addAll(characterEvents);
-      final planned = reduceWorld(afterAction, characterEvents);
+      final characterPlanned = reduceWorld(afterAction, characterEvents);
+      final socialEvents = relationships.planTurn(scenario, characterPlanned, intent);
+      events.addAll(socialEvents);
+      final planned = reduceWorld(characterPlanned, socialEvents);
       final request = context.narration(intent: intent, scenario: scenario,
         before: before, planned: planned, history: history);
       final narration = await _generate(request, token, onDraft: onDraft);
@@ -100,11 +106,15 @@ final class TurnOrchestrator {
       final observationEvents = <WorldEvent>[];
       if (intent.extractObservations) {
         // Optional second call only. No implicit escalation or retry.
-        final analysisRequest = context.extraction(intent, narration.text);
+        final analysisRequest = context.extraction(intent, narration.text,
+          socialActors: relationships.observableActors(scenario, planned));
         final result = await _generate(analysisRequest, token);
         extraction = result;
         observationEvents.addAll(context.validateObservations(result.text, narration.text, intent.requestId));
         events.addAll(observationEvents);
+        events.addAll(relationships.validateProposals(
+          scenario: scenario, state: planned, intent: intent, narration: narration.text,
+          raw: context.socialProposals(result.text)));
       }
       // Capture only completed, accepted draft evidence. No additional AI
       // request; memory and narration share the same atomic finalization.
