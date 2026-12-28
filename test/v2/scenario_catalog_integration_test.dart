@@ -176,7 +176,7 @@ void main() {
       expect(await repo.scenarios.assetsForScenario(original.id, 1), isEmpty);
       if (const {
         'legacy:walking-path', 'legacy:arcanum-academy', 'legacy:entire-class-isekai',
-        'legacy:villainess-extra',
+        'legacy:villainess-extra', 'legacy:bullies-isekai',
       }.contains(original.id)) {
         expect(summaries.any((entry) => entry.id == original.id), isFalse);
         continue;
@@ -212,6 +212,12 @@ void main() {
     expect(villainessCard.title, 'The Extra in the Villainess Story');
     expect(villainessCard.actorCount, 16);
     expect(villainessCard.rpgConfigured, isTrue);
+    final bulliesCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:bullies-rebuilt',
+    );
+    expect(bulliesCard.title, 'My Bullies Got Isekaied Too!');
+    expect(bulliesCard.actorCount, 5);
+    expect(bulliesCard.rpgConfigured, isTrue);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
@@ -492,6 +498,90 @@ void main() {
     expect(checkpoint.actorLocations['player'], 'loc:archive');
     final exported = await repo.backups.exportAdventure('villainess');
     final restored = await repo.backups.restore(exported, newAdventureId: 'villainess-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  });
+
+
+  test('M14 Bullies rebuild supports adult independent survival and bounded relay clues', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:bullies-rebuilt');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 21);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(5));
+    expect(profiles.every((p) => (p.ageYears ?? 0) >= 20 &&
+        p.initialLocationId == 'loc:arrival' && p.goals.length == 2 &&
+        p.publicDescription.isNotEmpty && p.secrets.isNotEmpty), isTrue);
+    expect(scenario.locations, hasLength(9));
+    final world = WorldSimulationDefinition.fromScenario(scenario);
+    expect(world.routines, hasLength(5));
+    expect(world.tasks, hasLength(5));
+    expect(world.timedEvents, hasLength(5));
+    await adventure('bullies', scenario, adultOptIn: true);
+    final genesis = await repo.head('bullies');
+    final opening = PlayerAction.opening();
+    final plan = const LocalTurnPlanner().plan(
+      scenario: scenario, before: genesis.state, action: opening,
+      revision: 1, requestId: 'bullies-opening',
+    );
+    expect(plan.state.actorLocations['player'], 'loc:arrival');
+    for (final actor in profiles) {
+      expect(plan.state.actorLocations[actor.id], 'loc:arrival');
+    }
+    expect(plan.state.rpg!.resources['stamina'], 8);
+    expect(plan.state.rpg!.resources['focus'], 6);
+    expect(plan.state.rpg!.inventory['ration'], 2);
+    final request = const TurnContextBuilder().narration(
+      intent: TurnIntent(
+        requestId: 'bullies-opening', sourceId: 'bullies',
+        expectedHead: 0, action: opening,
+        profile: AiProfile(id: 'test-profile', provider: AiProvider.gemini,
+          model: 'gemini-test'),
+      ),
+      scenario: scenario, before: genesis.state, planned: plan.state,
+      history: const [],
+    );
+    expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+    expect(request.messages.last.text, isNot(contains(
+        'She considered messaging the player after graduation')));
+    await planned('bullies', 'bullies-start', opening);
+    await planned('bullies', 'speak-riko',
+        PlayerAction.sayTo('npc:riko', 'I need some space.'));
+    await planned('bullies', 'walk-gallery', PlayerAction.move('loc:gallery'));
+    await planned('bullies', 'walk-refuge', PlayerAction.move('loc:refuge'));
+    await planned('bullies', 'wait-shelter', PlayerAction.wait(25));
+    final shelter = (await repo.head('bullies')).state;
+    expect(shelter.facts['shelter-panel'], 'ready');
+    expect(shelter.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('bunks are separate')), isTrue);
+    await planned('bullies', 'refuge-gallery', PlayerAction.move('loc:gallery'));
+    await planned('bullies', 'walk-service', PlayerAction.move('loc:passage'));
+    await planned('bullies', 'walk-vault', PlayerAction.move('loc:vault'));
+    await planned('bullies', 'wait-locker', PlayerAction.wait(25));
+    final locker = (await repo.head('bullies')).state;
+    expect(locker.facts['reserve-panel'], 'ready');
+    await planned('bullies', 'dispense-ration', PlayerAction.check('dispense-ration'));
+    final supplied = (await repo.head('bullies')).state;
+    expect(supplied.facts['ration-dispense'], isIn(['success', 'attempted']));
+    expect(supplied.rpg!.attempts['dispense-ration'], 1);
+    expect(supplied.rpg!.resources['focus'], 5);
+    expect(supplied.rpg!.inventory['ration'],
+        supplied.facts['ration-dispense'] == 'success' ? 3 : 2);
+    await planned('bullies', 'vault-service', PlayerAction.move('loc:passage'));
+    await planned('bullies', 'walk-relay', PlayerAction.move('loc:relay'));
+    await planned('bullies', 'wait-beacon', PlayerAction.wait(60));
+    final landing = (await repo.head('bullies')).state;
+    expect(landing.facts['relay-panel'], 'ready');
+    expect(landing.knowledge.values.any((k) => k.holderId == 'player' &&
+        k.claim.contains('No return route has been established')), isTrue);
+    await planned('bullies', 'beacon-test', PlayerAction.check('beacon-test'));
+    final checkpoint = (await repo.head('bullies')).state;
+    expect(checkpoint.actorLocations['player'], 'loc:relay');
+    expect(checkpoint.facts['beacon-result'], isIn(['success', 'attempted']));
+    expect(checkpoint.rpg!.resources['stamina'], 7);
+    expect(checkpoint.rpg!.resources['focus'], 3);
+    final exported = await repo.backups.exportAdventure('bullies');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'bullies-restored');
     expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
         canonicalJson(checkpoint.toJson()));
   });
