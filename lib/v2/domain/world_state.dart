@@ -1,3 +1,4 @@
+import 'character_state.dart';
 import 'json_value.dart';
 import 'scenario_definition.dart';
 import 'world_records.dart';
@@ -17,6 +18,7 @@ final class WorldState {
     required int randomState,
     required Set<String> locationIds,
     required Map<String, String?> actorLocations,
+    Map<String, CharacterState> characters = const {},
     Map<String, String> facts = const {},
     Map<String, RelationshipState> relationships = const {},
     Map<String, KnowledgeRecord> knowledge = const {},
@@ -29,6 +31,7 @@ final class WorldState {
        randomState = requireInt(randomState, 'random state', min: 1),
        locationIds = Set.unmodifiable(locationIds),
        actorLocations = Map.unmodifiable(actorLocations),
+       characters = Map.unmodifiable(characters),
        facts = Map.unmodifiable(facts),
        relationships = Map.unmodifiable(relationships),
        knowledge = Map.unmodifiable(knowledge),
@@ -52,6 +55,13 @@ final class WorldState {
         throw FormatException('Unknown location: ${entry.value}');
       }
     }
+    for (final entry in this.characters.entries) {
+      final character = entry.value;
+      if (entry.key != character.actorId || !hasActor(entry.key) ||
+          entry.key == 'player' || character.lastMinute > minute) {
+        throw const FormatException('Invalid dynamic character reference');
+      }
+    }
     for (final entry in this.facts.entries) {
       requireText(entry.key, 'fact ID');
       requireText(entry.value, 'fact text');
@@ -66,6 +76,7 @@ final class WorldState {
       if (entry.key != entry.value.id || !hasActor(entry.value.holderId)) {
         throw const FormatException('Invalid knowledge reference');
       }
+      knowledgeRoot(entry.value, this.knowledge);
     }
     for (final entry in this.memories.entries) {
       final memory = entry.value;
@@ -110,6 +121,7 @@ final class WorldState {
   final int randomState;
   final Set<String> locationIds;
   final Map<String, String?> actorLocations;
+  final Map<String, CharacterState> characters;
   final Map<String, String> facts;
   final Map<String, RelationshipState> relationships;
   final Map<String, KnowledgeRecord> knowledge;
@@ -149,6 +161,8 @@ final class WorldState {
     'playerName': playerName, 'minute': minute, 'randomState': randomState,
     'locationIds': locationIds.toList()..sort(),
     'actorLocations': actorLocations, 'facts': facts,
+    if (characters.isNotEmpty)
+      'characters': characters.map((key, value) => MapEntry(key, value.toJson())),
     'relationships': relationships.map((key, value) => MapEntry(key, value.toJson())),
     'knowledge': knowledge.map((key, value) => MapEntry(key, value.toJson())),
     'memories': memories.map((key, value) => MapEntry(key, value.toJson())),
@@ -175,6 +189,9 @@ final class WorldState {
           .map((e) => requireText(e, 'location ID')).toSet(),
       actorLocations: jsonObject(json['actorLocations']).map(
         (key, value) => MapEntry(key, optionalText(value, 'actor location')),
+      ),
+      characters: jsonObject(json['characters'] ?? const {}).map(
+        (key, value) => MapEntry(key, CharacterState.fromJson(value)),
       ),
       facts: jsonObject(json['facts']).map(
         (key, value) => MapEntry(key, requireText(value, 'fact')),
