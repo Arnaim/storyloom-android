@@ -5,17 +5,28 @@ enum PlayerActionKind { opening, say, act, continueStory, wait, move }
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
 final class PlayerAction {
-  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId);
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId});
 
   final PlayerActionKind kind;
   final String text;
   final int? minutes;
   final String? destinationId;
+  final String? targetActorId;
 
   factory PlayerAction.opening() =>
       PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
   factory PlayerAction.say(String text) =>
       PlayerAction._(PlayerActionKind.say, _text(text), null, null);
+  /// Explicit directed dialogue. A mentioned name in prose is not evidence
+  /// that the named actor heard the utterance.
+  factory PlayerAction.sayTo(String actorId, String text) {
+    final id = requireText(actorId, 'target actor');
+    if (id == 'player' || id.length > 512) {
+      throw const FormatException('Invalid dialogue target');
+    }
+    return PlayerAction._(PlayerActionKind.say, _text(text), null, null, targetActorId: id);
+  }
+
   factory PlayerAction.act(String text) =>
       PlayerAction._(PlayerActionKind.act, _text(text), null, null);
   factory PlayerAction.continueStory() =>
@@ -44,6 +55,7 @@ final class PlayerAction {
     'kind': kind.name, 'text': text,
     if (minutes != null) 'minutes': minutes,
     if (destinationId != null) 'destinationId': destinationId,
+    if (targetActorId != null) 'targetActorId': targetActorId,
   };
 
   factory PlayerAction.fromJson(Object? value) {
@@ -51,7 +63,10 @@ final class PlayerAction {
     final kind = PlayerActionKind.values.byName(requireText(data['kind'], 'action kind'));
     final action = switch (kind) {
       PlayerActionKind.opening => PlayerAction.opening(),
-      PlayerActionKind.say => PlayerAction.say(requireText(data['text'], 'speech')),
+      PlayerActionKind.say => data['targetActorId'] == null
+          ? PlayerAction.say(requireText(data['text'], 'speech'))
+          : PlayerAction.sayTo(requireText(data['targetActorId'], 'target actor'),
+              requireText(data['text'], 'speech')),
       PlayerActionKind.act => PlayerAction.act(requireText(data['text'], 'action')),
       PlayerActionKind.continueStory => PlayerAction.continueStory(),
       PlayerActionKind.wait => PlayerAction.wait(requireInt(data['minutes'], 'minutes', min: 1)),
