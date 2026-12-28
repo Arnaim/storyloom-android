@@ -75,6 +75,7 @@ flutter:
     - assets/covers/
     - assets/branding/
     - assets/storyloom_v2/unhurried/
+    - assets/storyloom_v2/arcanum/
 
   fonts:
     - family: HankenGrotesk

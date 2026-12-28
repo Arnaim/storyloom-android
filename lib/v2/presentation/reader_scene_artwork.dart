@@ -37,7 +37,7 @@ class ReaderSceneArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (scenarioId != BuiltInStoryArt.unhurried) {
+    if (!BuiltInStoryArt.supports(scenarioId)) {
       return const SizedBox.shrink();
     }
     return FutureBuilder<Set<String>>(
@@ -136,7 +136,7 @@ class BuiltInCoverOverride extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (scenarioId != BuiltInStoryArt.unhurried) return fallback;
+    if (!BuiltInStoryArt.supports(scenarioId)) return fallback;
     return FutureBuilder<Set<String>>(
       future: StoryArtBundle.available,
       builder: (_, snapshot) {
