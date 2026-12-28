@@ -4,6 +4,7 @@ import '../domain/player_action.dart';
 import 'material_compat.dart';
 import 'reader_controller.dart';
 import 'reader_views.dart';
+import 'reader_scene_artwork.dart';
 import 'settings_page.dart';
 import 'storyloom_session.dart';
 
@@ -179,6 +180,22 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     return null;
   }
 
+  String? get _sceneSpeaker {
+    final state = _reader.visibleState;
+    if (state == null) return null;
+    final candidate = !_reader.isHistorical &&
+            _effectiveKind == PlayerActionKind.say &&
+            _reader.dialogueTargets.any((actor) => actor.id == _listener)
+        ? _listener
+        : _reader.visibleTurn?.playerAction?.targetActorId;
+    final location = state.actorLocations['player'];
+    return candidate != null &&
+            location != null &&
+            state.actorLocations[candidate] == location
+        ? candidate
+        : null;
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty || !_reader.canAct || !_reader.hasProfile) return;
@@ -337,6 +354,16 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                               ),
                             ],
+                            if (_reader.visibleState case final state?)
+                              ReaderSceneArtwork(
+                                scenarioId: state.scenarioId,
+                                locationName: _reader.locationName,
+                                actorLocations: state.actorLocations,
+                                speakerId: _sceneSpeaker,
+                                speakerName: _sceneSpeaker == null
+                                    ? null
+                                    : _reader.actorName(_sceneSpeaker!),
+                              ),
                             const SizedBox(height: 24),
                             if (_reader.acceptedNarration.isNotEmpty)
                               SelectableText(

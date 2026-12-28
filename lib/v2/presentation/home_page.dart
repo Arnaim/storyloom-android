@@ -819,6 +819,7 @@ class _ScenarioCardState extends State<_ScenarioCard> {
                       future: _assets,
                       builder: (_, snapshot) => ScenarioArtworkImage(
                         reference: entry.coverArt,
+                        scenarioId: entry.id,
                         assets: snapshot.data ?? const [],
                         height: 160,
                       ),

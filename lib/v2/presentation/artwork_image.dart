@@ -1,5 +1,6 @@
 import '../domain/scenario_assets.dart';
 import 'material_compat.dart';
+import 'reader_scene_artwork.dart';
 
 /// Only bundled assets or explicitly supplied bytes can be rendered. No file
 /// path, URL, or imported data URI is passed to an image provider.
@@ -7,12 +8,14 @@ class ScenarioArtworkImage extends StatelessWidget {
   const ScenarioArtworkImage({
     super.key,
     this.reference,
+    this.scenarioId,
     this.assets = const [],
     this.height,
     this.fit = BoxFit.cover,
   });
 
   final String? reference;
+  final String? scenarioId;
   final Iterable<ScenarioAsset> assets;
   final double? height;
   final BoxFit fit;
@@ -30,6 +33,16 @@ class ScenarioArtworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fallback = _referenceImage(context);
+    final id = scenarioId;
+    return id == null
+        ? fallback
+        : BuiltInCoverOverride(
+            scenarioId: id, fallback: fallback, height: height, fit: fit,
+          );
+  }
+
+  Widget _referenceImage(BuildContext context) {
     final ref = reference;
     if (ref == null || ref.isEmpty) return _fallback(context);
     final bundled = ScenarioArtwork.resolveBundled(ref);

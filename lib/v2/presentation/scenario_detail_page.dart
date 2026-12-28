@@ -325,6 +325,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                       borderRadius: BorderRadius.circular(20),
                       child: ScenarioArtworkImage(
                         reference: summary.coverArt,
+                        scenarioId: summary.id,
                         assets: _assets,
                         height: 220,
                       ),
