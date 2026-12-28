@@ -18,6 +18,8 @@ jobs:
   baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      android_ready: ${{ steps.verify-android.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +61,7 @@ jobs:
       - name: Android debug build
         run: flutter build apk --debug
       - name: Verify v2 identity and Android privacy policy
+        id: verify-android
         run: |
           python3 - <<'PY'
           import os
@@ -116,10 +119,23 @@ jobs:
           path: build/m13-beta/
           if-no-files-found: error
           retention-days: 14
+      - name: Retain failed build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: storyloom-v2-m13-build-diagnostics-${{ github.sha }}
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/m13-beta/Storyloom_v2_M13_apksigner.txt
+          if-no-files-found: warn
+          retention-days: 14
 
   android-native:
     name: Android native API ${{ matrix.api }}
     needs: baseline
+    # Receipt formatting must not prevent native tests after the app gates pass.
+    # The baseline job still fails if its beta packaging or signature gate fails.
+    if: ${{ always() && !cancelled() && needs.baseline.outputs.android_ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

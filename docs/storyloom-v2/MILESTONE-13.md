@@ -47,6 +47,12 @@ future production certificate; an in-place upgrade is not promised. Export
 adventure backups privately before changing builds. Report signature conflicts
 without clearing data as a workaround.
 
+The receipt hashes the DER bytes of the public certificate emitted by a
+successful `apksigner verify --print-certs-pem` operation, avoiding assumptions
+about human-readable signer labels. Unsupported output or more than one distinct
+certificate fails packaging. A bounded diagnostic and the failed build are
+retained for investigation; failed packaging is not a successful beta delivery.
+
 ## Native compatibility corrections
 
 ### Documents saved by the app must remain selectable
@@ -88,6 +94,9 @@ compiled privacy-policy verification. It also strictly analyzes
 **API 24** and **API 35**. The Android emulator action and artifact-upload action
 are pinned to reviewed commit IDs. Each native job has a finite timeout and
 retains its synthetic test evidence. A failing native target fails its job.
+Native jobs can proceed after analysis, tests, Android compilation and compiled
+privacy checks pass even if the later receipt step fails. The workflow as a whole
+still fails when packaging or signature verification fails.
 
 The Flutter SDK remains pinned to **3.50.4**, with JDK **17**. The only new direct
 development dependency is `integration_test` from that SDK; the lockfile records

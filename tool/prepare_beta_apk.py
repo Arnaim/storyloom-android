@@ -5,6 +5,8 @@ jobs record those results separately. No signing key is copied into the output.
 """
 
 import argparse
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -20,50 +22,77 @@ def checked_output(arguments):
 
 
 def _certificate_error(reason, output):
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    metadata = [line for line in lines if re.match(r"(?:Signer\b|Number of signers:)", line)]
-    # Escape control characters and bound diagnostics; never dump the full output.
-    sample = json.dumps([line[:160] for line in (metadata or lines)[:3]])[:600]
+    # Keep all labels visible. Escape control characters and bound the CI message;
+    # the complete public verifier output is saved separately before parsing.
+    sample = json.dumps(output, ensure_ascii=True)
+    if len(sample) > 4000:
+        sample = sample[:4000] + "... [truncated; see saved apksigner output]"
     return ValueError(
         f"The APK signing certificate could not be inspected: {reason}. "
-        f"apksigner output: {len(lines)} lines; sample={sample}"
+        f"apksigner output: {len(output.splitlines())} lines; output={sample}"
     )
 
 
 def parse_signer_certificate_sha256(output):
-    """Read one distinct certificate from already-successful apksigner output."""
-    # AOSP ApkSignerTool.verify uses SDK-range labels for v3.1 and #N otherwise.
-    # A source-stamp certificate and the public-key digest are different records.
-    label = (
-        r"Signer (?:#[1-9][0-9]*|\(minSdkVersion=[0-9]+"
-        r"(?: \(dev release=true\))?, maxSdkVersion=[0-9]+\))"
-    )
-    certificate_line = re.compile(label + r" certificate SHA-256 digest:[ \t]*(.*)")
-    digest_format = re.compile(r"(?:[0-9a-fA-F]{64}|(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2})")
-    digests = set()
+    """Hash the sole distinct DER certificate from successful PEM verification."""
+    # AOSP --print-certs-pem prints cert.getEncoded() as base64 between these
+    # delimiters. Verification belongs to apksigner, not to this text parser.
+    certificates = set()
+    body = None
     for line in output.splitlines():
         line = line.strip()
-        if not re.match(r"Signer\b.*\bcertificate\b.*\bSHA-?256\b", line, re.IGNORECASE):
-            continue
-        match = certificate_line.fullmatch(line)
-        if match is None:
-            raise _certificate_error("unsupported signer certificate label", output)
-        digest = match.group(1).strip(" \t")
-        if digest_format.fullmatch(digest) is None:
-            raise _certificate_error("signer SHA-256 must contain exactly 32 hex bytes", output)
-        digests.add(digest.replace(":", "").lower())
-    if not digests:
-        raise _certificate_error("no supported signer SHA-256 certificate record", output)
-    if len(digests) != 1:
-        raise _certificate_error("multiple distinct signer certificates", output)
-    return next(iter(digests))
+        if line == "-----BEGIN CERTIFICATE-----":
+            if body is not None:
+                raise _certificate_error("nested PEM certificate", output)
+            body = []
+        elif line == "-----END CERTIFICATE-----":
+            if body is None:
+                raise _certificate_error("unmatched PEM certificate end", output)
+            encoded = "".join(body)
+            try:
+                certificate = base64.b64decode(encoded, validate=True)
+            except (binascii.Error, ValueError):
+                raise _certificate_error("invalid certificate base64", output) from None
+            if not certificate or base64.b64encode(certificate).decode("ascii") != encoded:
+                raise _certificate_error("empty or noncanonical certificate base64", output)
+            certificates.add(certificate)
+            body = None
+        elif "-----BEGIN" in line or "-----END" in line:
+            raise _certificate_error("unsupported or malformed PEM delimiter", output)
+        elif body is not None:
+            if re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", line) is None:
+                raise _certificate_error("invalid certificate base64 line", output)
+            body.append(line)
+    if body is not None:
+        raise _certificate_error("unterminated PEM certificate", output)
+    if not certificates:
+        raise _certificate_error("no PEM certificate in verifier output", output)
+    if len(certificates) != 1:
+        raise _certificate_error("multiple distinct certificates in verifier output", output)
+    return hashlib.sha256(next(iter(certificates))).hexdigest()
 
 
-def verified_signer_certificate_sha256(apksigner, apk):
+def verified_signer_certificate_sha256(apksigner, apk, *, public_output_path=None):
     # check_output must succeed before any parsed metadata can enter the receipt.
-    signature = checked_output([
-        str(apksigner), "verify", "--verbose", "--print-certs", str(apk),
-    ])
+    # --print-certs-pem also enables --print-certs in the official CLI parser.
+    arguments = [str(apksigner), "verify", "--verbose", "--print-certs-pem", str(apk)]
+
+    def save_output(output):
+        if public_output_path is not None:
+            if isinstance(output, bytes):
+                output = output.decode("utf-8", errors="replace")
+            public_output_path.parent.mkdir(parents=True, exist_ok=True)
+            public_output_path.write_text(output or "", encoding="utf-8")
+
+    try:
+        signature = subprocess.check_output(
+            arguments, text=True, encoding="utf-8", errors="replace",
+            stderr=subprocess.STDOUT, timeout=60,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        save_output(error.output)
+        raise
+    save_output(signature)
     return parse_signer_certificate_sha256(signature)
 
 
@@ -96,7 +125,10 @@ def main():
     if minimum.group(1) != "24" or "application-label:'Storyloom v2'" not in badging:
         raise SystemExit("The beta label or minimum Android version changed.")
     try:
-        certificate = verified_signer_certificate_sha256(aapt.with_name("apksigner"), args.apk)
+        certificate = verified_signer_certificate_sha256(
+            aapt.with_name("apksigner"), args.apk,
+            public_output_path=args.destination / "Storyloom_v2_M13_apksigner.txt",
+        )
     except ValueError as error:
         raise SystemExit(str(error)) from None
     with zipfile.ZipFile(args.apk) as archive:
