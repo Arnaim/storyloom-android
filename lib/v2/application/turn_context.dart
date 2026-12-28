@@ -1,6 +1,7 @@
 import '../domain/character_profile.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
+import '../domain/narrative_director.dart';
 import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
@@ -16,6 +17,7 @@ import 'turn_journal.dart';
 /// M3's small deterministic action planner. Autonomous activities, movement
 /// rules and RPG simulation will be provided by the later engines.
 List<WorldEvent> planAction(WorldState state, PlayerAction action, int revision) {
+  if (action.arcChoice != null) return const [];
   if (action.kind == PlayerActionKind.opening) {
     if (revision != 0) throw const FormatException('Opening is only valid at genesis');
     return const [];
@@ -41,9 +43,11 @@ List<WorldEvent> planAction(WorldState state, PlayerAction action, int revision)
 /// truncated. Actor views are scoped, not a shared omniscient knowledge pool.
 final class TurnContextBuilder {
   const TurnContextBuilder({this.characters = const CharacterEngine(),
-    this.relationships = const RelationshipEngine()});
+    this.relationships = const RelationshipEngine(),
+    this.director = const NarrativeDirector()});
   final CharacterEngine characters;
   final RelationshipEngine relationships;
+  final NarrativeDirector director;
 
   AiRequest narration({
     required TurnIntent intent,
@@ -59,7 +63,10 @@ final class TurnContextBuilder {
 You narrate interactive fiction in Storyloom. Continue the current scene with
 natural prose and distinct dialogue. Respect the player's explicit action type.
 Never decide the player's thoughts, speech, consent, choices, or additional
-actions. Narrate consequences, not a forced plot. Do not invent knowledge for
+actions. Narrate consequences, not a forced plot. Narrative director guidance is optional
+portrayal direction, never an order to take an action or accept an objective.
+Allow the player to ignore opportunities; do not repeat a deferred hook or
+invent a resolution, defeat, revelation, or time skip. Do not invent knowledge for
 characters or reveal hidden information. Each actor has only their own beliefs;
 reader-visible narration and another actor's beliefs are not shared knowledge.
 Do not treat an unconfirmed presence as proof of an encounter. Respect each
@@ -99,6 +106,9 @@ ${rules is String ? rules : ''}
       'cast': [for (final actor in actorProfiles)
         {'id': actor.id, 'name': actor.name, 'ageBand': actor.ageBand.name}],
     };
+    final guidance = director.guidance(scenario, planned);
+    if (guidance.isNotEmpty) data['narrativeDirection'] = guidance;
+    final sceneHistory = history.where((turn) => turn.playerAction?.arcChoice == null).toList();
     if (action.kind == PlayerActionKind.opening) {
       final opening = scenario.source['opening_scene'];
       if (opening is String) data['openingGuide'] = opening;
@@ -123,7 +133,7 @@ ${rules is String ? rules : ''}
     // Current intent and a small recent scene window supply retrieval terms.
     final query = [
       action.text,
-      for (final turn in history.reversed.take(2))
+      for (final turn in sceneHistory.reversed.take(2))
         memoryExcerpt(turn.narration, 600),
     ].join(' ');
     final target = characters.dialogueTarget(planned, action);
@@ -210,7 +220,7 @@ ${rules is String ? rules : ''}
     }
 
     // Reserve room for the current scene before packing optional memories.
-    if (history.isNotEmpty) addRecent(history.last);
+    if (sceneHistory.isNotEmpty) addRecent(sceneHistory.last);
     final baseline = build().estimatedInputTokens;
     final memoryCeiling = baseline + ((intent.inputTokenBudget - baseline) * 45 ~/ 100);
     var optionalCount = 0;
@@ -219,7 +229,7 @@ ${rules is String ? rules : ''}
       // Relevant promises and rare-term matches compete before generic recency.
       if (addMemory(hit, ceiling: memoryCeiling)) optionalCount++;
     }
-    for (final turn in history.reversed.skip(1).take(7)) {
+    for (final turn in sceneHistory.reversed.skip(1).take(7)) {
       if (!addRecent(turn)) break;
     }
 
