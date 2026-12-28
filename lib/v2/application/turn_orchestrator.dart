@@ -71,8 +71,16 @@ final class TurnOrchestrator {
       staged = entry;
       token.check();
       final scenario = await timelines.scenarioFor(intent.sourceId);
-      final before = await timelines.loadAt(intent.sourceId, intent.baseRevision);
-      final history = await timelines.history(intent.sourceId, throughRevision: intent.baseRevision);
+      final head = await timelines.head(intent.sourceId);
+      if (head.revision != intent.expectedHead) {
+        throw RevisionConflict(intent.expectedHead, head.revision);
+      }
+      // Stage holds source ownership. Normal turns use the canonical
+      // materialized head; historical rewrites still verify full replay.
+      final before = intent.branchId == null
+          ? head.state : await timelines.loadAt(intent.sourceId, intent.baseRevision);
+      final history = await timelines.history(intent.sourceId,
+        throughRevision: intent.baseRevision, limit: 8);
       token.check();
       final events = planAction(before, intent.action, intent.baseRevision).toList();
       final planned = reduceWorld(before, events);
@@ -188,7 +196,7 @@ final class TurnOrchestrator {
     if (replaceRevision < 1 || replaceRevision > expectedHead) {
       throw const FormatException('Invalid revision to replace');
     }
-    final history = await timelines.history(sourceId, throughRevision: replaceRevision);
+    final history = await timelines.history(sourceId, throughRevision: replaceRevision, limit: 1);
     final previous = history.last;
     final action = editedAction ?? previous.playerAction;
     if (action == null) throw const FormatException('Turn has no structured player action');
