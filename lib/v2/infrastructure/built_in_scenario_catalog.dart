@@ -5,6 +5,7 @@ import 'built_ins/analog_heart_rebuilt.dart';
 import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/bullies_rebuilt.dart';
 import 'built_ins/ellen_rebuilt.dart';
+import 'built_ins/gameplay_revisions.dart';
 import 'built_ins/hollow_crown_rebuilt.dart';
 import 'built_ins/last_light_rebuilt.dart';
 import 'built_ins/ninth_hour_rebuilt.dart';
@@ -21,7 +22,7 @@ import 'legacy_scenario_catalog.dart';
 /// The rebuilt editions use fresh identities; old editions remain readable
 /// but are not offered as new adventures once replaced.
 final class BuiltInScenarioCatalog {
-  static final List<ScenarioDefinition> _definitions = List.unmodifiable([
+  static final List<ScenarioDefinition> _originals = List.unmodifiable([
     ...LegacyScenarioCatalog().load(),
     unhurriedScenario(),
     unhurriedRoadScenario(),
@@ -40,15 +41,31 @@ final class BuiltInScenarioCatalog {
     onlyHumanBeyondBorderScenario(),
   ]);
 
-  static final Map<String, String> _canonical = {
+  static final List<ScenarioDefinition> _definitions = List.unmodifiable([
+    ..._originals,
+    ...gameplayRevisions(_originals),
+  ]);
+
+  static final Map<(String, int), String> _canonical = {
     for (final definition in _definitions)
-      definition.id: canonicalJson(definition.toJson()),
+      (definition.id, definition.revision): canonicalJson(definition.toJson()),
   };
 
-  static List<ScenarioDefinition> load() => _definitions;
+  /// All canonical editions, in ascending order per identity, for installation
+  /// and trusted historical restore. Never use this as a discovery list.
+  static List<ScenarioDefinition> allRevisions() => _definitions;
+
+  /// Exactly one latest edition per identity. Retired IDs remain available
+  /// for existing adventures and are filtered by the discovery layer.
+  static final List<ScenarioDefinition> _latest = List.unmodifiable({
+    for (final definition in _definitions) definition.id: definition,
+  }.values);
+
+  static List<ScenarioDefinition> load() => _latest;
 
   static bool matches(ScenarioDefinition definition) =>
-      _canonical[definition.id] == canonicalJson(definition.toJson());
+      _canonical[(definition.id, definition.revision)] ==
+          canonicalJson(definition.toJson());
 
   static const _retired = {
     'legacy:walking-path',

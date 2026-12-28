@@ -20,6 +20,7 @@ import 'package:storyloom/v2/domain/scenario_package.dart';
 import 'package:storyloom/v2/domain/simulation_models.dart';
 import 'package:storyloom/v2/domain/social_policy.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
+import 'package:storyloom/v2/infrastructure/built_in_scenario_catalog.dart';
 import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
 import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
 
@@ -254,9 +255,52 @@ void main() {
   });
 
 
+  test('M14F editions install without rewriting an existing revision-one adventure', () async {
+    final original = BuiltInScenarioCatalog.allRevisions().firstWhere(
+      (definition) => definition.id == 'legacy:unhurried-road' && definition.revision == 1);
+    await adventure('old-gameplay', original);
+    await planned('old-gameplay', 'old-opening', PlayerAction.opening());
+    final snapshot = canonicalJson((await repo.head('old-gameplay')).state.toJson());
+    final oldBackup = await repo.backups.exportAdventure('old-gameplay');
+    await repo.scenarios.installBuiltIns();
+    await repo.scenarios.installBuiltIns();
+    final summaries = await repo.scenarios.listScenarios();
+    expect(summaries, hasLength(14));
+    for (final card in summaries) {
+      expect((await repo.scenarios.getScenario(card.id)).revision, 2);
+      expect(await repo.scenarios.listScenarioRevisions(card.id), [1, 2]);
+    }
+    expect((await repo.scenarioFor('old-gameplay')).revision, 1);
+    expect(canonicalJson((await repo.head('old-gameplay')).state.toJson()), snapshot);
+    expect(canonicalJson((await repo.scenarios.getScenario(original.id, revision: 1)).toJson()),
+      canonicalJson(original.toJson()));
+    final restored = await repo.backups.restore(oldBackup, newAdventureId: 'old-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()), snapshot);
+    final latest = await repo.scenarios.getScenario(original.id);
+    await adventure('new-gameplay', latest);
+    await planned('new-gameplay', 'new-opening', PlayerAction.opening());
+    expect((await repo.scenarioFor('new-gameplay')).revision, 2);
+    expect((await repo.head('new-gameplay')).state.rpg!.inventory['m14f-provisions'], 1);
+    await reopen();
+    expect((await repo.scenarioFor('old-gameplay')).revision, 1);
+    expect((await repo.scenarioFor('new-gameplay')).revision, 2);
+  });
+
+  test('installer backfills canonical historical edition when revision two arrived first', () async {
+    final latest = BuiltInScenarioCatalog.load().firstWhere(
+      (definition) => definition.id == 'legacy:unhurried-road');
+    // A trusted backup/create path can register revision two before install.
+    await adventure('new-before-install', latest);
+    expect(await repo.scenarios.listScenarioRevisions(latest.id), [2]);
+    await repo.scenarios.installBuiltIns();
+    expect(await repo.scenarios.listScenarioRevisions(latest.id), [1, 2]);
+    expect((await repo.scenarios.getScenario(latest.id)).revision, 2);
+    expect((await repo.scenarioFor('new-before-install')).revision, 2);
+  });
+
   test('M14 Unhurried edition has playable placements, routines, age boundaries and backup', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:second-life-unhurried');
+    final scenario = await repo.scenarios.getScenario('legacy:second-life-unhurried', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 25);
     expect(scenario.actors, hasLength(10));
     final profiles = scenarioCharacters(scenario);
@@ -301,7 +345,7 @@ void main() {
 
   test('M14 traveling edition has a coherent cast and playable guild opening', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:unhurried-road');
+    final scenario = await repo.scenarios.getScenario('legacy:unhurried-road', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 25);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(10));
@@ -336,7 +380,7 @@ void main() {
 
   test('M14 Arcanum rebuild has safe junior profiles and authored assessment checks', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:arcanum-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:arcanum-rebuilt', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 19);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(13));
@@ -379,7 +423,7 @@ void main() {
 
   test('M14 Summoned Together boots all 32 students with bounded opening context and independent choices', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:summoned-together');
+    final scenario = await repo.scenarios.getScenario('legacy:summoned-together', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 18);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(37));
@@ -453,7 +497,7 @@ void main() {
 
   test('M14 Villainess rebuild gives an ordinary noble bounded independent work and public evidence', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:villainess-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:villainess-rebuilt', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 19);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(16));
@@ -534,7 +578,7 @@ void main() {
 
   test('M14 Bullies rebuild supports adult independent survival and bounded relay clues', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:bullies-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:bullies-rebuilt', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 21);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(5));
@@ -618,7 +662,7 @@ void main() {
 
   test('M14 Tower has three settled floors, exclusive sponsorship and gated grade assessment', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:tower-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:tower-rebuilt', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 22);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(15));
@@ -704,7 +748,7 @@ void main() {
 
   test('M14 Hollow Crown has coherent adult succession, independent preferences and evidence-gated referral', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:hollow-crown-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:hollow-crown-rebuilt', revision: 1);
     expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 24);
     final profiles = scenarioCharacters(scenario);
     expect(profiles, hasLength(16));
@@ -845,7 +889,7 @@ void main() {
       ('legacy:analog-heart-rebuilt', 24, 14, 11, 10, 8, 'loc:station'),
       ('legacy:last-light-rebuilt', 23, 11, 13, 9, 9, 'loc:entrance'),
     ]) {
-      final scenario = await repo.scenarios.getScenario(expected.$1);
+      final scenario = await repo.scenarios.getScenario(expected.$1, revision: 1);
       expect(jsonObject(scenario.source['playerSocial'])['ageYears'], expected.$2);
       final profiles = scenarioCharacters(scenario);
       expect(profiles, hasLength(expected.$3));
@@ -892,7 +936,7 @@ void main() {
 
   test('M14 Ninth Hour records three separate nights and mutually exclusive archival requests', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:ninth-hour-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:ninth-hour-rebuilt', revision: 1);
     await adventure('ninth', scenario, adultOptIn: true);
     await planned('ninth', 'open-ninth', PlayerAction.opening());
     await advanceTo('ninth', 2);
@@ -927,7 +971,7 @@ void main() {
 
   test('M14 ELLEN verifies bounded recovery, local communication and independent authority', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:ellen-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:ellen-rebuilt', revision: 1);
     await adventure('ellen', scenario, adultOptIn: true);
     await planned('ellen', 'open-ellen', PlayerAction.opening());
     final social = SocialPolicyResolver(scenario);
@@ -966,7 +1010,7 @@ void main() {
 
   test('M14 Analog Heart records voluntary public evidence and relief independently of relationships', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:analog-heart-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:analog-heart-rebuilt', revision: 1);
     await adventure('analog', scenario, adultOptIn: true);
     await planned('analog', 'open-analog', PlayerAction.opening());
     await planned('analog', 'ask-mira', PlayerAction.sayTo('npc:mira', 'What information do you want?'));
@@ -1000,7 +1044,7 @@ void main() {
 
   test('M14 Last Light supports independent supplies, bounded danger and a verified local relay', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:last-light-rebuilt');
+    final scenario = await repo.scenarios.getScenario('legacy:last-light-rebuilt', revision: 1);
     final social = SocialPolicyResolver(scenario);
     expect(social.forPair('player', 'npc:mika').romanceEligible, isFalse);
     await adventure('last-light', scenario, adultOptIn: true);
@@ -1054,7 +1098,7 @@ void main() {
       ('legacy:ones-they-cast-aside', 25, 11, 12, 10, 9, 'loc:hearth'),
       ('legacy:only-human-beyond-border', 24, 11, 12, 10, 9, 'loc:gate'),
     ]) {
-      final scenario = await repo.scenarios.getScenario(expected.$1);
+      final scenario = await repo.scenarios.getScenario(expected.$1, revision: 1);
       expect(jsonObject(scenario.source['playerSocial'])['ageYears'], expected.$2);
       final profiles = scenarioCharacters(scenario);
       expect(profiles, hasLength(expected.$3));
@@ -1098,7 +1142,7 @@ void main() {
 
   test('M14B boarding house supports optional rent, paid work and bounded guild progress', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:adventurers-under-one-roof');
+    final scenario = await repo.scenarios.getScenario('legacy:adventurers-under-one-roof', revision: 1);
     await adventure('house', scenario, adultOptIn: true);
     await planned('house', 'open-house', PlayerAction.opening());
     await planned('house', 'ask-marit', PlayerAction.sayTo('npc:marit', 'What are the room terms?'));
@@ -1140,7 +1184,7 @@ void main() {
 
   test('M14B revenge evidence route restores local standing without compulsory company membership', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:ones-they-cast-aside');
+    final scenario = await repo.scenarios.getScenario('legacy:ones-they-cast-aside', revision: 1);
     await adventure('cast-aside', scenario, adultOptIn: true);
     await planned('cast-aside', 'open-cast-aside', PlayerAction.opening());
     await planned('cast-aside', 'speak-isara', PlayerAction.sayTo('npc:isara', 'What work is available?'));
@@ -1175,7 +1219,7 @@ void main() {
 
   test('M14B revenge challenge and independent routes have distinct canonical outcomes', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:ones-they-cast-aside');
+    final scenario = await repo.scenarios.getScenario('legacy:ones-they-cast-aside', revision: 1);
     await adventure('challenge', scenario, adultOptIn: true);
     await planned('challenge', 'open-challenge', PlayerAction.opening());
     await walk('challenge', ['yard']);
@@ -1205,7 +1249,7 @@ void main() {
 
   test('M14B border story records independent guest life, local residence and gate evidence', () async {
     await repo.scenarios.installBuiltIns();
-    final scenario = await repo.scenarios.getScenario('legacy:only-human-beyond-border');
+    final scenario = await repo.scenarios.getScenario('legacy:only-human-beyond-border', revision: 1);
     final social = SocialPolicyResolver(scenario);
     expect(social.forPair('player', 'npc:sylune').romanceEligible, isTrue);
     expect(social.forPair('player', 'npc:dharan').romanceEligible, isFalse);

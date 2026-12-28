@@ -88,13 +88,18 @@ CREATE TABLE IF NOT EXISTS scenario_draft_assets (
   /// Installs trusted legacy and rebuilt definitions atomically and idempotently.
   /// This never replaces an existing revision, even in the reserved namespace.
   Future<void> installBuiltIns() => _db.transaction((tx) async {
-    for (final definition in BuiltInScenarioCatalog.load()) {
+    for (final definition in BuiltInScenarioCatalog.allRevisions()) {
+      final heads = await tx.query('scenario_catalog',
+        columns: ['latest_revision'], where: 'scenario_id = ?',
+        whereArgs: [definition.id]);
+      final latest = heads.isEmpty ? 0 : heads.single['latest_revision'] as int;
       await _publish(
         tx,
         definition: definition,
-        expectedLatestRevision: 0,
+        expectedLatestRevision: latest,
         origin: ScenarioOrigin.builtIn,
         assets: const [],
+        allowHistoricalBuiltIn: true,
       );
     }
   });
@@ -338,6 +343,7 @@ WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
     required int expectedLatestRevision,
     required ScenarioOrigin origin,
     required List<ScenarioAsset> assets,
+    bool allowHistoricalBuiltIn = false,
   }) async {
     requireInt(expectedLatestRevision, 'expected scenario revision');
     _validator.validate(definition);
@@ -381,9 +387,14 @@ WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
     if (latest != expectedLatestRevision) {
       throw ScenarioRevisionConflict(expectedLatestRevision, latest);
     }
-    if (definition.revision <= latest ||
+    // A restored newer bundled backup may predate local installation of an
+    // older edition. Only the trusted installer can fill that missing exact
+    // canonical revision, without changing the current discovery head.
+    final backfill = allowHistoricalBuiltIn && isBuiltIn &&
+        origin == ScenarioOrigin.builtIn && definition.revision < latest;
+    if (!backfill && (definition.revision <= latest ||
         origin != ScenarioOrigin.imported &&
-            definition.revision != latest + 1) {
+            definition.revision != latest + 1)) {
       throw const FormatException('Invalid new scenario revision');
     }
     await _putAssets(tx, definition.id, resolved);
@@ -399,6 +410,7 @@ WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
         'asset_id': asset.id,
       });
     }
+    if (backfill) return ScenarioPublication(definition: definition, alreadyStored: false);
     final values = {
       'latest_revision': definition.revision,
       'origin': (isBuiltIn ? ScenarioOrigin.builtIn : origin).name,
