@@ -197,7 +197,7 @@ final class CharacterEngine {
   }
 
   ActorPerspective perspective(ScenarioDefinition scenario, WorldState state, String actorId,
-      {String query = '', int revision = 0}) {
+      {String query = '', required int revision}) {
     final profile = scenarioCharacters(scenario).where((p) => p.id == actorId).firstOrNull;
     final actor = state.characters[actorId];
     if (profile == null || actor == null) throw const FormatException('Unknown actor perspective');
