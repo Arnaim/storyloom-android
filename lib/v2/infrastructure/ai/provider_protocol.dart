@@ -99,8 +99,10 @@ AiFailure statusFailure(int status, Map<String, String> headers) {
   }
   if (status == 401) return AiFailure(AiFailureKind.authentication, status: status);
   if (status == 403) return AiFailure(AiFailureKind.permission, status: status);
-  if (status == 429) return AiFailure(AiFailureKind.rateLimited, status: status,
-    retryAfter: retryAfter, retryable: true);
+  if (status == 429) {
+    return AiFailure(AiFailureKind.rateLimited, status: status,
+      retryAfter: retryAfter, retryable: true);
+  }
   if (status == 404 || status == 405 || status == 501) {
     return AiFailure(AiFailureKind.unsupported, status: status);
   }
