@@ -99,7 +99,7 @@ final class CharacterEngine {
   }
 
   List<CharacterInitiative> initiatives(ScenarioDefinition scenario, WorldState state,
-      {int limit = 8}) {
+      {int limit = 8, bool includeActive = true}) {
     if (limit < 1 || limit > 64) throw const FormatException('Invalid initiative limit');
     final candidates = <CharacterInitiative>[];
     for (final profile in scenarioCharacters(scenario)) {
@@ -111,7 +111,9 @@ final class CharacterEngine {
             progress.status != GoalStatus.active)) {
           continue;
         }
-        if (actor.activeGoalId != null && actor.activeGoalId != goal.id) continue;
+        if (actor.activeGoalId != null && (!includeActive || actor.activeGoalId != goal.id)) {
+          continue;
+        }
         candidates.add(CharacterInitiative(actorId: profile.id, goal: goal,
           activity: goal.activity,
           score: goal.priority * 2 + actor.energy ~/ 5 - actor.tension ~/ 5 +
@@ -158,7 +160,7 @@ final class CharacterEngine {
       // At most four new goal activations per accepted turn. Existing active
       // goals are not advanced or penalized for lack of player attention.
       var activated = 0;
-      for (final candidate in initiatives(scenario, planned, limit: 64)) {
+      for (final candidate in initiatives(scenario, planned, limit: 4, includeActive: false)) {
         if (activated >= 4) break;
         final actor = planned.characters[candidate.actorId]!;
         if (actor.activeGoalId != null) continue;
@@ -240,6 +242,7 @@ final class CharacterEngine {
       final legacy = entity.source['character'] == null;
       final personality = legacy ? profile.personality : profile.publicPersonality;
       final speech = legacy ? profile.speechStyle : profile.publicSpeechStyle;
+      final profession = legacy ? profile.profession : profile.publicProfession;
       final publicGoal = profile.goals.where((g) => g.isPublic && g.id == actor?.activeGoalId)
           .firstOrNull;
       final beliefs = state.knowledge.values.where((k) => k.holderId == profile.id &&
@@ -252,7 +255,7 @@ final class CharacterEngine {
         'id': profile.id, 'name': profile.name, 'ageBand': profile.ageBand.name,
         if (profile.publicDescription.isNotEmpty)
           'description': memoryExcerpt(profile.publicDescription, 400),
-        if (profile.profession.isNotEmpty) 'role': memoryExcerpt(profile.profession, 120),
+        if (profession.isNotEmpty) 'role': memoryExcerpt(profession, 120),
         if (personality.isNotEmpty) 'portrayalGuidance': memoryExcerpt(personality, 500),
         if (speech.isNotEmpty) 'speechStyle': memoryExcerpt(speech, 400),
         'presence': playerLocation != null && state.actorLocations[profile.id] == playerLocation
