@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/character_engine.dart';
 import 'package:storyloom/v2/application/memory_engine.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
 import 'package:storyloom/v2/application/turn_orchestrator.dart';
+import 'package:storyloom/v2/domain/character_profile.dart';
+import 'package:storyloom/v2/domain/character_state.dart';
 import 'package:storyloom/v2/domain/json_value.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
@@ -485,6 +488,106 @@ BEGIN SELECT RAISE(ABORT, 'injected failure'); END
       requestId: 'wrong-revision', expectedRevision: 2, action: 'Edit', narration: 'Recorded.',
       events: [invalid])), throwsFormatException);
     expect((await repo.head('correction')).revision, 2);
+  });
+
+  test('character initialization and directed dialogue commit once and replay independently', () async {
+    final authored = ScenarioDefinition(id: 'character-revision', revision: 1,
+      title: 'Character scenario', rating: AudienceRating.general, rpgEnabled: false,
+      actors: [
+        ScenarioEntity(id: 'npc:ari', name: 'Ari', source: {
+          'character': {'ageYears': 25, 'initialLocationId': 'location:hall',
+            'public': {'personality': 'Patient.'},
+            'knowledge': ['Ari knows the road.'], 'secrets': ['ARI_SECRET_123'],
+            'goals': [{'id': 'study', 'objective': 'Study the archive', 'priority': 80}]},
+        }),
+        ScenarioEntity(id: 'npc:bo', name: 'Bo', source: {
+          'character': {'ageYears': 27, 'initialLocationId': 'location:garden',
+            'public': {'personality': 'Curious.'}, 'secrets': ['BO_SECRET_456']},
+        }),
+      ],
+      locations: [
+        ScenarioEntity(id: 'location:hall', name: 'Hall', source: {}),
+        ScenarioEntity(id: 'location:garden', name: 'Garden', source: {}),
+      ], source: {'rules': 'Respect the player.'});
+    await repo.create(timelineId: 'cast', scenario: authored, mode: ExperienceMode.livingWorld,
+      playerName: 'Player', randomSeed: 8);
+    gateway.scripts.addAll([_reply('You arrive at the hall.'), _reply('Ari nods.')]);
+    final move = await engine.submit(intent('cast-move', 0, timeline: 'cast',
+      action: PlayerAction.move('location:hall')));
+    expect(move.state.characters, hasLength(2));
+    expect(move.state.characters['npc:ari']?.activeGoalId, 'study');
+    expect(move.state.knowledge.values.where((k) => k.isSecret), hasLength(2));
+    expect(move.state.knowledge.values.where((k) => k.holderId == 'player'), isEmpty);
+    final speech = intent('cast-talk', 1, timeline: 'cast',
+      action: PlayerAction.sayTo('npc:ari', 'The amber door is locked.'));
+    final heard = await engine.submit(speech);
+    expect(heard.state.characters['npc:ari']?.activity, CharacterActivity.converse);
+    expect(heard.state.knowledge['speech:cast-talk:npc:ari']?.claim, 'The amber door is locked.');
+    expect(heard.state.knowledge.containsKey('speech:cast-talk:npc:bo'), isFalse);
+    expect(heard.state.memories['heard:cast-talk:npc:ari']?.ownerId, 'npc:ari');
+    final prompt = gateway.calls.last.messages.map((m) => m.text).join();
+    expect(prompt, contains('Patient.'));
+    expect(prompt, isNot(contains('ARI_SECRET_123')));
+    expect(prompt, isNot(contains('BO_SECRET_456')));
+    expect(gateway.calls, hasLength(2));
+    await reopen();
+    final duplicate = await engine.submit(speech);
+    expect(duplicate.alreadyCommitted, isTrue);
+    expect(gateway.calls, isEmpty);
+    expect(canonicalJson(duplicate.state.toJson()), canonicalJson(heard.state.toJson()));
+    final alternate = await repo.fork(parentId: 'cast', revision: 1, newTimelineId: 'cast-alt');
+    expect(alternate.state.knowledge.containsKey('speech:cast-talk:npc:ari'), isFalse);
+    expect(alternate.state.characters['npc:ari']?.activity, CharacterActivity.idle);
+    final original = await repo.loadAt('cast', 2);
+    expect(original.knowledge['speech:cast-talk:npc:ari']?.claim, 'The amber door is locked.');
+    final view = const CharacterEngine().perspective(authored, original, 'npc:ari',
+      query: 'amber door', revision: 2);
+    expect(view.beliefs.map((k) => k.claim), contains('ARI_SECRET_123'));
+    expect(view.beliefs.map((k) => k.claim), isNot(contains('BO_SECRET_456')));
+    expect(view.memories.map((m) => m.record.id), contains('heard:cast-talk:npc:ari'));
+    await expectLater(engine.submit(intent('cast-remote', 2, timeline: 'cast',
+      action: PlayerAction.sayTo('npc:bo', 'Hello.'))), throwsFormatException);
+    expect(gateway.calls, isEmpty);
+    expect((await repo.head('cast')).revision, 2);
+  });
+
+  test('failed first generation does not persist seeded characters or secrets', () async {
+    gateway.scripts.add((_, _) async* {
+      yield const AiDelta('Unfinished.');
+      throw const AiFailure(AiFailureKind.network);
+    });
+    await expectLater(engine.submit(intent('first-failed', 0)), throwsA(_failure(AiFailureKind.network)));
+    final before = (await repo.head('root')).state;
+    expect(before.characters, isEmpty);
+    expect(before.knowledge, isEmpty);
+    expect(await repo.history('root'), isEmpty);
+    gateway.scripts.add(_reply('A completed opening.'));
+    await engine.submit(intent('first-failed', 0), retry: true);
+    expect((await repo.head('root')).state.characters, hasLength(scenario.actors.length));
+  });
+
+  test('repository rejects forged character initialization and incorrect event revision', () async {
+    final head = await repo.head('root');
+    final authored = scenarioCharacters(scenario).first;
+    final valid = CharacterState.initial(authored, 1, head.state.minute,
+      'scenario:${scenario.id}:${scenario.revision}:${authored.id}');
+    final forged = CharacterState(actorId: authored.id, activity: CharacterActivity.idle,
+      mood: 0, tension: 0, energy: 100, goals: {
+        'fake-goal': CharacterGoalState(id: 'fake-goal', status: GoalStatus.available, progress: 0),
+      }, lastRevision: 1, lastMinute: 0, evidenceId: valid.evidenceId);
+    await expectLater(repo.commit(TurnCommit(timelineId: 'root', requestId: 'forged',
+      expectedRevision: 0, action: 'x', narration: 'y', events: [
+        WorldEvent.initializeCharacter(forged),
+      ])), throwsFormatException);
+    expect((await repo.head('root')).state.characters, isEmpty);
+    gateway.scripts.add(_reply('Ready.'));
+    await engine.submit(intent('initialize', 0));
+    await expectLater(repo.commit(TurnCommit(timelineId: 'root', requestId: 'bad-revision',
+      expectedRevision: 1, action: 'x', narration: 'y', events: [
+        WorldEvent.characterSignal(authored.id, CharacterSignal.achievement, 99, 'bad'),
+      ])), throwsFormatException);
+    expect((await repo.head('root')).state.characters[authored.id]?.mood, 0);
+    expect((await repo.head('root')).revision, 1);
   });
 
   test('schema 1 v2 database upgrades without changing existing committed turns', () async {
