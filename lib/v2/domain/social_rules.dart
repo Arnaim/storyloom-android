@@ -39,6 +39,7 @@ RelationshipState applySocialInteraction({
   var positiveExperiences = old?.positiveExperiences ?? 0;
 
   void add(String dimension, int delta, {int cap = 100}) {
+    if (delta == 0) return;
     final before = values[dimension]!;
     final upper = delta > 0 && before > cap ? before : cap;
     values[dimension] = _bounded(before + delta, 0, upper);
@@ -50,8 +51,10 @@ RelationshipState applySocialInteraction({
     familiarityMinute = minute;
   }
 
-  bool positiveAllowed(int spacing) =>
-      lastPositive == null || minute - lastPositive! >= spacing;
+  bool positiveAllowed(int spacing) {
+    final previousMinute = lastPositive;
+    return previousMinute == null || minute - previousMinute >= spacing;
+  }
   void words({int trust = 0, int affection = 0, int respect = 0, int apology = 0}) {
     if (!positiveAllowed(15)) return;
     add('trust', trust, cap: 45);
@@ -159,6 +162,7 @@ String relationshipTone(RelationshipState edge) {
   if (value('fear') >= 35) return 'apprehensive';
   if (value('resentment') >= 35 || value('trust') < 15) return 'distrustful';
   if (value('rivalry') >= 25) return 'competitive';
+  if (value('jealousy') >= 20) return 'guarded and tense';
   if (value('trust') >= 55 && value('affection') >= 35) return 'close and trusting';
   if (value('trust') >= 40 && value('respect') >= 35) return 'respectful and developing trust';
   if (value('familiarity') >= 10) return 'familiar';
