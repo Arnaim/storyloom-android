@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../domain/player_action.dart';
 import '../domain/world_event.dart';
 import 'ai_gateway.dart';
@@ -20,6 +22,8 @@ final class TurnOrchestrator {
   final AiGateway gateway;
   final TurnContextBuilder context;
   final Map<String, AiCancellation> _active = {};
+  final Map<String, Completer<void>> _settled = {};
+  bool _closing = false;
 
   bool cancel(String requestId) {
     final token = _active[requestId];
@@ -34,15 +38,27 @@ final class TurnOrchestrator {
     }
   }
 
+  /// Stop accepting work, cancel all drafts and wait for journal settlement
+  /// before the owner closes the database. Requires a cooperative gateway.
+  Future<void> shutdown() async {
+    _closing = true;
+    final outstanding = _settled.values.map((done) => done.future).toList();
+    cancelAll();
+    await Future.wait(outstanding);
+  }
+
   /// No automatic resubmission after crash. UI may inspect/retry the exact
   /// durable intent with retry:true, or explicitly start a new request.
   Future<TurnOutcome> submit(TurnIntent intent, {
     bool retry = false,
     void Function(String delta)? onDraft,
   }) async {
+    if (_closing) throw StateError('Orchestrator is shutting down');
     if (_active.containsKey(intent.requestId)) throw const TurnBusy();
     final token = AiCancellation();
     _active[intent.requestId] = token;
+    final settled = Completer<void>();
+    _settled[intent.requestId] = settled;
     JournalEntry? staged;
     try {
       final entry = await journal.stage(intent, retry: retry);
@@ -100,6 +116,8 @@ final class TurnOrchestrator {
     } finally {
       token.cancel();
       _active.remove(intent.requestId);
+      _settled.remove(intent.requestId);
+      settled.complete();
     }
   }
 
