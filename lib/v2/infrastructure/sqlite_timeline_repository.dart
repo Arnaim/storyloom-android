@@ -513,6 +513,12 @@ CREATE TABLE turn_requests (
     // A completed narration may add scoped evidence, never retroactive world
     // effects or a fabricated scheduler observation after narrative planning.
     for (final event in turn.events.skip(count)) {
+      if (previous.mode == ExperienceMode.character &&
+          event.kind == WorldEventKind.socialInteraction) {
+        // Direct player conversation already belongs to the required prefix.
+        // Character mode never accepts a separate NPC social extraction.
+        throw const FormatException('Character mode cannot append social encounters');
+      }
       if (!const {WorldEventKind.recordKnowledge, WorldEventKind.recordMemory,
         WorldEventKind.socialInteraction}.contains(event.kind) || reserved(event)) {
         throw const FormatException('Unexpected event after narrative planning');

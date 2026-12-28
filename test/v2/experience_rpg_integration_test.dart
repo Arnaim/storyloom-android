@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
 import 'package:storyloom/v2/application/local_turn_planner.dart';
 import 'package:storyloom/v2/application/memory_engine.dart';
+import 'package:storyloom/v2/application/relationship_engine.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
 import 'package:storyloom/v2/application/turn_orchestrator.dart';
@@ -15,6 +16,7 @@ import 'package:storyloom/v2/domain/narrative_models.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/rpg_models.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/social_models.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
 import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
 import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
@@ -677,6 +679,91 @@ void main() {
       expect(result.state.actorLocations['player'], 'hall');
       expect(result.state.rpg?.lastOutcome?.roll, 8);
       expect(result.state.memories['player-note']?.pinned, isTrue);
+      expect(gateway.calls, hasLength(1));
+    },
+  );
+
+  test(
+    'SQLite rejects an appended NPC encounter in a focused Character turn',
+    () async {
+      final template = _scenario(
+        id: 'focused-social',
+        enabled: false,
+        configured: false,
+        experience: {'entryLocationId': 'hall', 'focusActorId': 'guide'},
+      );
+      final focused = ScenarioDefinition(
+        id: template.id,
+        revision: 1,
+        title: template.title,
+        rating: template.rating,
+        rpgEnabled: false,
+        locations: template.locations,
+        source: template.source,
+        actors: [
+          ...template.actors,
+          ScenarioEntity(
+            id: 'helper',
+            name: 'Bo',
+            source: {
+              'character': {'initialLocationId': 'hall'},
+            },
+          ),
+        ],
+      );
+      await repo.create(
+        timelineId: 'focused-social',
+        scenario: focused,
+        mode: ExperienceMode.character,
+        playerName: 'Player',
+        randomSeed: 1,
+      );
+      gateway.scripts.add(_reply('Ari listens quietly.'));
+      final opening = await engine.submit(
+        intent(
+          'focused-start',
+          0,
+          PlayerAction.opening(),
+          timeline: 'focused-social',
+        ),
+      );
+      final action = PlayerAction.wait(1);
+      const id = 'appended-encounter';
+      final plan = const LocalTurnPlanner().plan(
+        scenario: focused,
+        before: opening.state,
+        action: action,
+        revision: 2,
+        requestId: id,
+      );
+      final encounter = const RelationshipEngine().interaction(
+        focused,
+        plan.state,
+        from: 'guide',
+        to: 'helper',
+        signal: SocialSignal.conversation,
+        revision: 2,
+        evidenceId: 'turn:$id',
+      );
+      await expectLater(
+        repo.commit(
+          TurnCommit(
+            timelineId: 'focused-social',
+            requestId: id,
+            expectedRevision: 1,
+            action: action.text,
+            playerAction: action,
+            narration: 'An unplanned encounter.',
+            events: [...plan.events, encounter],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        canonicalJson((await repo.head('focused-social')).state.toJson()),
+        canonicalJson(opening.state.toJson()),
+      );
+      expect(await repo.history('focused-social'), hasLength(1));
       expect(gateway.calls, hasLength(1));
     },
   );

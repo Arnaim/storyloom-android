@@ -73,7 +73,7 @@ The gameplay random sequence uses `next = (seed * 16807) % 2147483647`, mapping 
 
 The shared `LocalTurnPlanner` now validates the mode and rules, initializes characters/entry/RPG data when needed, applies the explicit action and RPG result, plans directed social effects, executes the mode's bounded simulation, then advances the narrative director. The orchestrator requests narration only after this pure plan succeeds. SQLite independently recomputes and compares the full ordered local prefix before committing it with narration and observations.
 
-Missing, altered, reordered, duplicated or appended mechanical events are rejected. Raw legacy commits cannot write a new RPG projection or rewrite a managed random stream. For scenarios with new experience or RPG rules, raw gameplay events are rejected even before initialization; existing local memory curation remains available. Untyped compatibility behavior for older unconfigured scenarios is retained. An optional observation response can add only its existing allowlisted evidence; a model-provided RPG patch invalidates the draft.
+Missing, altered, reordered, duplicated or appended mechanical events are rejected. Character mode also rejects social events appended after the required local prefix; legitimate player conversation effects are already in that prefix. This closes a low-level commit bypass independently of the orchestrator's extraction policy. Raw legacy commits cannot write a new RPG projection or rewrite a managed random stream. For scenarios with new experience or RPG rules, raw gameplay events are rejected even before initialization; existing local memory curation remains available. Untyped compatibility behavior for older unconfigured scenarios is retained. An optional observation response can add only its existing allowlisted evidence; a model-provided RPG patch invalidates the draft.
 
 Failure, cancellation, invalid extraction or an insufficient required-context budget leave location, time, inventory, attempts, facts and RNG unchanged. Explicit retry starts from the same committed seed and obtains the same mechanical outcome. Committed request IDs are idempotent. Forks inherit the selected checkpoint's rules and state, then spend resources and advance their own stream independently. Historical replay reduces stored events without running new rules or calling a model.
 
@@ -135,11 +135,11 @@ For a new scenario revision with `rpgEnabled: true`, locations `hall` and `vault
 
 ## Verification
 
-Local verification used Flutter 3.50.4 and Dart 3.14.4. The full `flutter test --no-pub --reporter expanded` suite passed with **173 tests**, including **44 new M9 tests**: 13 policy tests, seven mode integration tests, 14 RPG unit tests and ten SQLite/orchestrator integration tests.
+Local verification used Flutter 3.50.4 and Dart 3.14.4. The full `flutter test --no-pub --reporter expanded` suite passed with **174 tests**, including **45 new M9 tests**: 13 policy tests, seven mode integration tests, 14 RPG unit tests and eleven SQLite/orchestrator integration tests. The additional Character-mode storage regression was confirmed to fail before its guard was added and passes with the fix.
 
 | Local gate | Result |
 | --- | --- |
-| Full Flutter suite, including legacy and widget tests | 173 passed |
+| Full Flutter suite, including legacy and widget tests | 174 passed |
 | Strict analysis of all v2 source and tests | Passed with no issues |
 | Repository-wide analysis | Passed; the same 11 legacy informational lints remain |
 | Exact baseline preservation of seed stories, theme, covers, branding and fonts | Passed |
