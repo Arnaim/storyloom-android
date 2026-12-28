@@ -19,6 +19,54 @@ def checked_output(arguments):
     return subprocess.check_output(arguments, text=True, timeout=60)
 
 
+def _certificate_error(reason, output):
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    metadata = [line for line in lines if re.match(r"(?:Signer\b|Number of signers:)", line)]
+    # Escape control characters and bound diagnostics; never dump the full output.
+    sample = json.dumps([line[:160] for line in (metadata or lines)[:3]])[:600]
+    return ValueError(
+        f"The APK signing certificate could not be inspected: {reason}. "
+        f"apksigner output: {len(lines)} lines; sample={sample}"
+    )
+
+
+def parse_signer_certificate_sha256(output):
+    """Read one distinct certificate from already-successful apksigner output."""
+    # AOSP ApkSignerTool.verify uses SDK-range labels for v3.1 and #N otherwise.
+    # A source-stamp certificate and the public-key digest are different records.
+    label = (
+        r"Signer (?:#[1-9][0-9]*|\(minSdkVersion=[0-9]+"
+        r"(?: \(dev release=true\))?, maxSdkVersion=[0-9]+\))"
+    )
+    certificate_line = re.compile(label + r" certificate SHA-256 digest:[ \t]*(.*)")
+    digest_format = re.compile(r"(?:[0-9a-fA-F]{64}|(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2})")
+    digests = set()
+    for line in output.splitlines():
+        line = line.strip()
+        if not re.match(r"Signer\b.*\bcertificate\b.*\bSHA-?256\b", line, re.IGNORECASE):
+            continue
+        match = certificate_line.fullmatch(line)
+        if match is None:
+            raise _certificate_error("unsupported signer certificate label", output)
+        digest = match.group(1).strip(" \t")
+        if digest_format.fullmatch(digest) is None:
+            raise _certificate_error("signer SHA-256 must contain exactly 32 hex bytes", output)
+        digests.add(digest.replace(":", "").lower())
+    if not digests:
+        raise _certificate_error("no supported signer SHA-256 certificate record", output)
+    if len(digests) != 1:
+        raise _certificate_error("multiple distinct signer certificates", output)
+    return next(iter(digests))
+
+
+def verified_signer_certificate_sha256(apksigner, apk):
+    # check_output must succeed before any parsed metadata can enter the receipt.
+    signature = checked_output([
+        str(apksigner), "verify", "--verbose", "--print-certs", str(apk),
+    ])
+    return parse_signer_certificate_sha256(signature)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path, required=True)
@@ -47,13 +95,10 @@ def main():
         raise SystemExit("The beta identity/version does not match M13.")
     if minimum.group(1) != "24" or "application-label:'Storyloom v2'" not in badging:
         raise SystemExit("The beta label or minimum Android version changed.")
-    signature = checked_output([
-        str(aapt.with_name("apksigner")), "verify", "--verbose", "--print-certs",
-        str(args.apk),
-    ])
-    certificate = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-f]+)", signature)
-    if certificate is None:
-        raise SystemExit("The APK signing certificate could not be inspected.")
+    try:
+        certificate = verified_signer_certificate_sha256(aapt.with_name("apksigner"), args.apk)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     with zipfile.ZipFile(args.apk) as archive:
         abis = sorted({
             name.split("/")[1] for name in archive.namelist()
@@ -79,7 +124,7 @@ def main():
         "bytes": delivered.stat().st_size,
         "sha256": digest,
         "native_abis": abis,
-        "signer_certificate_sha256": certificate.group(1),
+        "signer_certificate_sha256": certificate,
         "acceptance": "Check the native jobs for this exact commit; packaging alone is not device acceptance.",
         "upgrade_note": "A later beta or production release may use a different certificate. Back up adventures before changing builds; do not clear data to bypass an installation error.",
     }

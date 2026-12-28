@@ -41,6 +41,10 @@ jobs:
           dart --version
       - name: Resolve dependencies
         run: flutter pub get
+      - name: Check beta receipt and native UI helpers
+        run: |
+          python3 -m unittest discover -s tool -p '*_test.py'
+          python3 tool/m13_android_acceptance.py --self-test
       # Existing v1 informational lints are reported, but do not hide tests.
       # Warnings and errors still fail the repository-wide gate.
       - name: Static analysis (legacy informational lints nonfatal)
