@@ -54,6 +54,33 @@ class UiNotReady(AcceptanceError):
     pass
 
 
+def focus_fields(text: str) -> dict[str, list[str]]:
+    fields: dict[str, list[str]] = {"mCurrentFocus": [], "mFocusedApp": []}
+    for line in text.splitlines():
+        for field, values in fields.items():
+            if f"{field}=" in line and len(values) < 8:
+                match = re.search(r"([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+", line)
+                values.append(match.group(0) if match else "null-or-unparsed")
+    return fields
+
+
+def focused_package(fields: dict[str, list[str]]) -> str | None:
+    values = fields["mCurrentFocus"] or fields["mFocusedApp"]
+    return next((value.split("/", 1)[0] for value in values if "/" in value), None)
+
+
+def resumed_components(text: str) -> list[str]:
+    result = []
+    for line in text.splitlines():
+        if "mResumedActivity" in line or "topResumedActivity" in line:
+            match = re.search(r"([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+", line)
+            if match and match.group(0) not in result:
+                result.append(match.group(0))
+                if len(result) == 8:
+                    break
+    return result
+
+
 def checked_bounds(value: str) -> tuple[int, int, int, int]:
     match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", value)
     if match is None:
@@ -98,6 +125,20 @@ class View:
             item.get("resource-id", "").rsplit("/", 1)[-1]
             in {"roots_list", "roots_toolbar", "roots_layout"}
             for item in (node, *self.ancestors(node))
+        )
+
+    def open_roots_drawer(self) -> bool:
+        # In the API24 failure hierarchy this drawer covers the current folder
+        # even after Downloads is selected. A permanent side pane must not be
+        # treated as a dismissible overlay merely because it has a roots list.
+        return any(
+            node.get("resource-id", "").endswith(":id/drawer_roots")
+            and self.enabled(node)
+            and any(
+                "DrawerLayout" in ancestor.get("class", "")
+                for ancestor in self.ancestors(node)
+            )
+            for node in self.documents_nodes()
         )
 
     def documents_nodes(self):
@@ -225,19 +266,17 @@ class AndroidDriver:
         if self.child is not None and self.child.poll() is not None:
             raise AcceptanceError("Flutter ended before the native UI step completed")
 
-    def foreground(self) -> str | None:
-        raw = self.adb("shell", "dumpsys", "window", "windows").stdout
+    def window_state(self) -> dict[str, list[str]]:
+        # API24 prints focus in the windows section. Android15 moved these
+        # fields into the display section, so the windows-only subcommand loses
+        # the foreground identity. The bounded full dump includes both layouts.
+        raw = self.adb("shell", "dumpsys", "window").stdout
         if len(raw) > 2 * 1024 * 1024:
             raise UiNotReady("The foreground observation exceeds its bound")
-        text = raw.decode("utf-8", errors="replace")
-        lines = [line for line in text.splitlines() if "mCurrentFocus=" in line]
-        if not lines:
-            lines = [line for line in text.splitlines() if "mFocusedApp=" in line]
-        for line in lines:
-            match = re.search(r"([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+", line)
-            if match:
-                return match.group(1)
-        return None
+        return focus_fields(raw.decode("utf-8", errors="replace"))
+
+    def foreground(self) -> str | None:
+        return focused_package(self.window_state())
 
     def until(self, predicate, deadline: float, description: str):
         while time.monotonic() < deadline:
@@ -254,15 +293,18 @@ class AndroidDriver:
     def wait_documents(self, deadline: float) -> None:
         self.until(lambda: self.foreground() in DOCUMENT_APPS, deadline, "Android DocumentsUI")
 
-    def view(self) -> View:
-        if self.foreground() not in DOCUMENT_APPS:
-            raise UiNotReady("DocumentsUI is not the foreground app")
+    def _dump_view(self) -> View:
         # Some Android versions report a dump failure without a useful exit
         # code. A previous hierarchy must never supply coordinates for this UI.
         self.adb("shell", "rm", "-f", DEVICE_XML)
         self.adb("shell", "uiautomator", "dump", "--compressed", DEVICE_XML, timeout=12)
         raw = self.adb("exec-out", "cat", DEVICE_XML).stdout
         return View(raw)
+
+    def view(self) -> View:
+        if self.foreground() not in DOCUMENT_APPS:
+            raise UiNotReady("DocumentsUI is not the foreground app")
+        return self._dump_view()
 
     def tap(self, view: View, node: ET.Element) -> None:
         self.ensure_running()
@@ -275,12 +317,42 @@ class AndroidDriver:
 
     def capture(self, label: str) -> None:
         # No global logcat, arbitrary page dump, provider text or normal database.
+        # Always record parsed focus/activity components, including a failure
+        # before wait_documents succeeds. Raw dumps may contain unrelated data.
+        state: dict[str, object] = {"window": {}, "resumedActivities": []}
+        foreground = None
+        resumed = []
         try:
-            foreground = self.foreground()
-            if foreground not in DOCUMENT_APPS | {APP}:
+            window = self.window_state()
+            state["window"] = window
+            foreground = focused_package(window)
+        except AcceptanceError:
+            state["windowError"] = "unavailable"
+        try:
+            raw = self.adb("shell", "dumpsys", "activity", "activities").stdout
+            if len(raw) <= 2 * 1024 * 1024:
+                resumed = resumed_components(raw.decode("utf-8", errors="replace"))
+                state["resumedActivities"] = resumed
+            else:
+                state["activityError"] = "size-bound"
+        except AcceptanceError:
+            state["activityError"] = "unavailable"
+        try:
+            (ARTIFACTS / f"{label}-state.json").write_text(
+                json.dumps(state, indent=2) + "\n", encoding="utf-8"
+            )
+            allowed = DOCUMENT_APPS | {APP}
+            observed = {value.split("/", 1)[0] for value in resumed}
+            safe_surface = foreground in allowed or (
+                foreground is None and bool(observed) and observed <= allowed
+            )
+            if not safe_surface:
                 return
-            if foreground in DOCUMENT_APPS:
-                (ARTIFACTS / f"{label}.xml").write_bytes(self.view().raw)
+            view = self._dump_view()
+            packages = {node.get("package") for node in view.nodes if node.get("package")}
+            if not packages or not packages <= allowed:
+                return
+            (ARTIFACTS / f"{label}.xml").write_bytes(view.raw)
             png = self.adb("exec-out", "screencap", "-p").stdout
             if png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) <= 8 * 1024 * 1024:
                 (ARTIFACTS / f"{label}.png").write_bytes(png)
@@ -308,8 +380,10 @@ class AndroidDriver:
 
         view, root = self.until(find_roots, deadline, "the Downloads drawer entry")
         self.tap(view, root)
+        drawer_backs = 0
 
         def opened_downloads():
+            nonlocal drawer_backs
             view = self.view()
             roots = [
                 node for node in view.documents_nodes()
@@ -319,6 +393,15 @@ class AndroidDriver:
                 node for node in view.documents_nodes()
                 if node.get("text", "").casefold() == "downloads" and not view.in_roots(node)
             ]
+            if roots and view.open_roots_drawer() and drawer_backs < 2:
+                # The API24 evidence shows the selected Downloads root behind
+                # an open drawer and IME. Back first dismisses the IME if needed,
+                # then the observed drawer; a new hierarchy must prove closure.
+                if self.foreground() not in DOCUMENT_APPS:
+                    raise UiNotReady("DocumentsUI changed before drawer dismissal")
+                self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                drawer_backs += 1
+                return None
             return view if current and not roots else None
 
         return self.until(opened_downloads, deadline, "the Downloads directory")
@@ -430,9 +513,9 @@ class AndroidDriver:
     def perform(self, command: dict) -> str | None:
         deadline = time.monotonic() + self.step_timeout
         label = f"{command['step']:02d}-{command['slot']}-{command['operation']}"
-        self.wait_documents(deadline)
-        self.capture(label + "-before")
         try:
+            self.wait_documents(deadline)
+            self.capture(label + "-before")
             operation = command["operation"]
             slot = command["slot"]
             if operation == "save":
@@ -501,6 +584,72 @@ def parser_self_test() -> None:
         assert "ambiguous" in str(error)
     else:
         raise AssertionError("Ambiguous file rows must not select a coordinate")
+
+    # API35 puts focus under DISPLAY CONTENTS, outside the windows-only dump.
+    # A window merely appearing in the inventory must not become foreground.
+    inventory = "Window #0 Window{12 u0 com.android.documentsui/.picker.PickActivity}"
+    display = (
+        "WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)\n"
+        "  mCurrentFocus=Window{12 u0 com.android.documentsui/.picker.PickActivity}\n"
+        "  mFocusedApp=ActivityRecord{34 u0 com.android.documentsui/.picker.PickActivity t8}\n"
+    )
+    assert focused_package(focus_fields(inventory)) is None
+    assert focused_package(focus_fields(display + inventory)) == "com.android.documentsui"
+    assert focused_package(focus_fields(
+        "mCurrentFocus=null\nmFocusedApp=ActivityRecord{34 u0 com.android.documentsui/.picker.PickActivity}"
+    )) is None
+    assert resumed_components(
+        "mResumedActivity: ActivityRecord{34 u0 com.android.documentsui/.picker.PickActivity t8}\n"
+        "other content must not enter diagnostics"
+    ) == ["com.android.documentsui/.picker.PickActivity"]
+
+    # Reproduce the recorded API24 overlay structure. Root selection can leave
+    # its drawer and the IME open; only fresh observations authorize dismissal.
+    drawer = View(b'''<hierarchy><node package="com.android.documentsui"
+      class="android.support.v4.widget.DrawerLayout" bounds="[0,63][1080,1019]">
+      <node package="com.android.documentsui" resource-id="com.android.documentsui:id/drawer_roots"
+        bounds="[0,63][735,1019]">
+        <node package="com.android.documentsui" resource-id="com.android.documentsui:id/roots_list"
+          bounds="[0,210][735,1019]">
+          <node package="com.android.documentsui" text="Downloads" enabled="true"
+            bounds="[147,436][693,493]" />
+        </node>
+      </node>
+    </node></hierarchy>''')
+    folder = View(b'''<hierarchy><node package="com.android.documentsui"
+      class="android.support.v4.widget.DrawerLayout" bounds="[0,63][1080,1019]">
+      <node package="com.android.documentsui" text="Downloads" enabled="true"
+        bounds="[189,101][500,172]" />
+    </node></hierarchy>''')
+    assert drawer.open_roots_drawer()
+    assert not view.open_roots_drawer()  # Roots list alone is not an overlay.
+    assert not folder.open_roots_drawer()
+
+    class RecordedDrawerDriver(AndroidDriver):
+        def __init__(self):
+            super().__init__("emulator-5554", 10)
+            self.observations = iter([drawer, drawer, drawer, folder])
+            self.actions = []
+
+        def foreground(self):
+            return "com.android.documentsui"
+
+        def view(self):
+            return next(self.observations)
+
+        def adb(self, *arguments, **kwargs):
+            if arguments[:3] not in {("shell", "input", "tap"), ("shell", "input", "keyevent")}:
+                raise AssertionError("A selector fixture must not run adb")
+            self.actions.append(arguments)
+            return subprocess.CompletedProcess([], 0, b"", b"")
+
+    recorded = RecordedDrawerDriver()
+    assert recorded.downloads(time.monotonic() + 5) is folder
+    assert recorded.actions == [
+        ("shell", "input", "tap", "420", "464"),
+        ("shell", "input", "keyevent", "KEYCODE_BACK"),
+        ("shell", "input", "keyevent", "KEYCODE_BACK"),
+    ]
     print("Native XML selector safety fixtures passed; no emulator or Flutter was started.")
 
 
