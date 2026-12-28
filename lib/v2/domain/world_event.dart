@@ -4,7 +4,7 @@ import 'world_state.dart';
 
 enum WorldEventKind {
   advanceTime, moveActor, setFact, setRelationship, recordKnowledge,
-  recordMemory, schedule, resolveScheduled, setRandomState,
+  recordMemory, schedule, resolveScheduled, setRandomState, changeMemoryStatus,
 }
 
 /// Versioned, validated event envelope. AI responses must never write this
@@ -41,6 +41,18 @@ final class WorldEvent {
 
   factory WorldEvent.recordMemory(MemoryRecord value) =>
       WorldEvent._(WorldEventKind.recordMemory, value.toJson());
+
+  /// Explicit curator/lifecycle command. Supersession is handled only by
+  /// inserting a replacement record with its own immutable evidence.
+  factory WorldEvent.changeMemoryStatus(String id, MemoryStatus status, String evidenceId) {
+    if (status != MemoryStatus.archived && status != MemoryStatus.resolved) {
+      throw const FormatException('Unsupported memory status transition');
+    }
+    return WorldEvent._(WorldEventKind.changeMemoryStatus, {
+      'id': requireText(id, 'memory ID'), 'status': status.name,
+      'evidenceId': requireText(evidenceId, 'status evidence'),
+    });
+  }
 
   factory WorldEvent.schedule(ScheduledWorldEvent value) =>
       WorldEvent._(WorldEventKind.schedule, value.toJson());
@@ -82,6 +94,11 @@ final class WorldEvent {
       WorldEventKind.recordKnowledge =>
           WorldEvent.recordKnowledge(KnowledgeRecord.fromJson(data)),
       WorldEventKind.recordMemory => WorldEvent.recordMemory(MemoryRecord.fromJson(data)),
+      WorldEventKind.changeMemoryStatus => WorldEvent.changeMemoryStatus(
+        requireText(data['id'], 'memory ID'),
+        MemoryStatus.values.byName(requireText(data['status'], 'status')),
+        requireText(data['evidenceId'], 'status evidence'),
+      ),
       WorldEventKind.schedule => WorldEvent.schedule(ScheduledWorldEvent.fromJson(data)),
       WorldEventKind.resolveScheduled =>
           WorldEvent.resolveScheduled(requireText(data['id'], 'scheduled ID')),
@@ -136,7 +153,33 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
         if (memories.containsKey(record.id)) {
           throw const FormatException('Duplicate memory record');
         }
+        if (!record.isActive) throw const FormatException('New memory must be active');
+        for (final sourceId in record.sourceMemoryIds) {
+          final source = memories[sourceId];
+          if (source == null || source.ownerId != record.ownerId ||
+              source.kind == MemoryKind.summary || source.revision > record.revision) {
+            throw const FormatException('Invalid summary evidence');
+          }
+        }
+        final replacedId = record.supersedesId;
+        if (replacedId != null) {
+          final replaced = memories[replacedId];
+          if (replaced == null || !replaced.isActive ||
+              replaced.ownerId != record.ownerId || replaced.kind != record.kind ||
+              replaced.subjectKey != record.subjectKey ||
+              record.revision < replaced.revision || (replaced.pinned && !record.pinned)) {
+            throw const FormatException('Invalid memory supersession');
+          }
+          memories[replacedId] = replaced.withStatus(MemoryStatus.superseded);
+        }
         memories[record.id] = record;
+      case WorldEventKind.changeMemoryStatus:
+        final record = memories[data['id'] as String];
+        if (record == null || !record.isActive) {
+          throw const FormatException('Memory is missing or inactive');
+        }
+        final status = MemoryStatus.values.byName(data['status'] as String);
+        memories[record.id] = record.withStatus(status);
       case WorldEventKind.schedule:
         final record = ScheduledWorldEvent.fromJson(data);
         if (record.dueMinute < minute || scheduled.containsKey(record.id)) {
