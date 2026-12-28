@@ -1,0 +1,131 @@
+import '../domain/json_value.dart';
+import '../domain/scenario_definition.dart';
+import '../domain/world_event.dart';
+import '../domain/world_state.dart';
+
+final class TimelineHead {
+  TimelineHead({
+    required this.id,
+    required this.adventureId,
+    required this.parentId,
+    required this.forkRevision,
+    required this.revision,
+    required this.state,
+  });
+
+  final String id;
+  final String adventureId;
+  final String? parentId;
+  final int forkRevision;
+  final int revision;
+  final WorldState state;
+}
+
+/// Caller-supplied stable request ID and expected revision make retries safe.
+/// Only validated/accepted narration and events enter the repository.
+final class TurnCommit {
+  TurnCommit({
+    required String timelineId,
+    required String requestId,
+    required int expectedRevision,
+    required String action,
+    required String narration,
+    required Iterable<WorldEvent> events,
+  }) : timelineId = requireText(timelineId, 'timeline ID'),
+       requestId = requireText(requestId, 'request ID'),
+       expectedRevision = requireInt(expectedRevision, 'expected revision'),
+       action = requireText(action, 'action'),
+       narration = requireText(narration, 'narration'),
+       events = List.unmodifiable(events);
+
+  static const schemaVersion = 1;
+  final String timelineId;
+  final String requestId;
+  final int expectedRevision;
+  final String action;
+  final String narration;
+  final List<WorldEvent> events;
+
+  Map<String, Object?> toJson() => {
+    'schema': schemaVersion, 'timelineId': timelineId, 'requestId': requestId,
+    'expectedRevision': expectedRevision, 'action': action, 'narration': narration,
+    'events': events.map((event) => event.toJson()).toList(),
+  };
+
+  factory TurnCommit.fromJson(Object? value) {
+    final json = jsonObject(value);
+    if (json['schema'] != schemaVersion) {
+      throw const FormatException('Unsupported turn schema');
+    }
+    return TurnCommit(
+      timelineId: requireText(json['timelineId'], 'timeline ID'),
+      requestId: requireText(json['requestId'], 'request ID'),
+      expectedRevision: requireInt(json['expectedRevision'], 'expected revision'),
+      action: requireText(json['action'], 'action'),
+      narration: requireText(json['narration'], 'narration'),
+      events: requireList(json['events'], 'events').map(WorldEvent.fromJson),
+    );
+  }
+}
+
+final class CommitReceipt {
+  const CommitReceipt({
+    required this.revision,
+    required this.state,
+    required this.alreadyCommitted,
+  });
+
+  final int revision;
+  final WorldState state;
+  final bool alreadyCommitted;
+}
+
+final class RevisionConflict implements Exception {
+  const RevisionConflict(this.expected, this.actual);
+  final int expected;
+  final int actual;
+
+  @override
+  String toString() => 'Revision conflict: expected $expected, actual $actual';
+}
+
+final class RequestConflict implements Exception {
+  const RequestConflict(this.requestId);
+  final String requestId;
+
+  @override
+  String toString() => 'Request ID reused with different content: $requestId';
+}
+
+abstract interface class TimelineRepository {
+  Future<TimelineHead> create({
+    required String timelineId,
+    required ScenarioDefinition scenario,
+    required ExperienceMode mode,
+    required String playerName,
+    required int randomSeed,
+    bool adultOptIn = false,
+  });
+
+  Future<TimelineHead> head(String timelineId);
+
+  Future<ScenarioDefinition> scenarioFor(String timelineId);
+
+  Future<List<TimelineHead>> list();
+
+  Future<TimelineHead> fork({
+    required String parentId,
+    required int revision,
+    required String newTimelineId,
+  });
+
+  /// Reconstruct historical state using only stored events and snapshots.
+  Future<WorldState> loadAt(String timelineId, int revision);
+
+  /// Inherited prefix followed by branch-local commits, ordered by revision.
+  Future<List<TurnCommit>> history(String timelineId, {int? throughRevision});
+
+  Future<CommitReceipt> commit(TurnCommit turn);
+
+  Future<void> close();
+}
