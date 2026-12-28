@@ -171,6 +171,32 @@ final class RelationshipEngine {
     return List.unmodifiable(rows);
   }
 
+  /// Bounded, qualitative behavior cues derived from an existing edge.
+  /// These are direction for portraying a response, not facts about motives
+  /// or permission to invent a past interaction.
+  List<String> _responseCues(RelationshipState relationship) {
+    int value(String key) =>
+        relationship.dimensions[key] ?? socialDefaults[key] ?? 0;
+    final cues = <String>[];
+    if (value('fear') >= 25) {
+      cues.add('Favor cautious replies and personal space.');
+    } else if (value('resentment') >= 20 || value('trust') < 25) {
+      cues.add('Allow reserve or disagreement; avoid instant reconciliation.');
+    } else if (value('trust') >= 55 && value('affection') >= 35) {
+      cues.add('Allow earned warmth while retaining independent priorities.');
+    } else if (value('respect') >= 35) {
+      cues.add('Take the other perspective seriously without automatic agreement.');
+    } else if (value('familiarity') >= 10) {
+      cues.add('Use familiar conversational manners without assuming intimacy.');
+    }
+    if (value('rivalry') >= 15) {
+      cues.add('Allow competitive exchanges without inventing hostility.');
+    } else if (value('jealousy') >= 15) {
+      cues.add('Allow restrained tension without possessiveness or pressure.');
+    }
+    return List.unmodifiable(cues);
+  }
+
   /// Only selected, confirmed scene participants receive NPC-to-NPC hints.
   /// Do not expose hidden feelings, numeric scores or remote relationships.
   Map<String, Object?> portrayal(WorldState state, String actorId,
@@ -181,30 +207,50 @@ final class RelationshipEngine {
     if (!present) return const {};
     final playerEdge = edge(state, actorId, 'player');
     final reverse = edge(state, 'player', actorId);
-    final toward = <Map<String, Object?>>[];
-    for (final other in visibleActorIds.toList()..sort()) {
-      if (other == actorId || place == null || state.actorLocations[other] != place) continue;
+    final toward = <({String id, bool boundary, int revision, Map<String, Object?> row})>[];
+    for (final other in visibleActorIds) {
+      if (other == actorId || other == 'player' || place == null ||
+          state.actorLocations[other] != place) {
+        continue;
+      }
       final relationship = edge(state, actorId, other);
-      if (relationship != null) {
-        final counterpart = edge(state, other, actorId);
-        toward.add({
-          'actorId': other, 'tone': relationshipTone(relationship),
-          if (relationship.social?.stance == RomanticStance.declined ||
-              counterpart?.social?.stance == RomanticStance.declined)
-            'romanticBoundary': 'Respect declined interest.',
+      final counterpart = edge(state, other, actorId);
+      final boundary = relationship?.social?.stance == RomanticStance.declined ||
+          counterpart?.social?.stance == RomanticStance.declined;
+      // A decline is meaningful even if only the other direction exists.
+      if (relationship == null && !boundary) continue;
+      final cues = relationship == null ? const <String>[] : _responseCues(relationship);
+      toward.add((
+        id: other,
+        boundary: boundary,
+        revision: relationship?.social?.lastRevision ??
+            counterpart?.social?.lastRevision ?? 0,
+        row: <String, Object?>{
+          'actorId': other,
+          if (relationship != null) 'tone': relationshipTone(relationship),
+          if (cues.isNotEmpty) 'responseCues': cues,
+          if (boundary) 'romanticBoundary': 'Respect declined interest.',
           if (mutualInterest(relationship, counterpart))
             'mutualInterest': 'Independent interest, not implied consent.',
-        });
-      }
+        },
+      ));
     }
+    // Keep boundaries ahead of routine greetings in the small scene budget.
+    toward.sort((a, b) {
+      if (a.boundary != b.boundary) return a.boundary ? -1 : 1;
+      final recent = b.revision.compareTo(a.revision);
+      return recent != 0 ? recent : a.id.compareTo(b.id);
+    });
+    final playerCues = playerEdge == null ? const <String>[] : _responseCues(playerEdge);
     return {
       if (playerEdge != null) 'towardPlayer': relationshipTone(playerEdge),
+      if (playerCues.isNotEmpty) 'playerResponseCues': playerCues,
       if (playerEdge?.social?.stance == RomanticStance.declined ||
           reverse?.social?.stance == RomanticStance.declined)
         'romanticBoundary': 'Respect the declined interest. Do not pursue or pressure.',
       if (mutualInterest(playerEdge, reverse))
         'mutualInterest': 'Both independently expressed interest; no implied consent or commitment.',
-      if (toward.isNotEmpty) 'towardNearbyActors': toward.take(3).toList(),
+      if (toward.isNotEmpty) 'towardNearbyActors': toward.take(3).map((entry) => entry.row).toList(),
     };
   }
 }

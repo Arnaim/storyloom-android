@@ -272,6 +272,51 @@ void main() {
     expect(active.characters['npc:a']?.goals['a-high']?.progress, 0);
   });
 
+  test('local scene changes preserve endpoints and never expose remote routes', () {
+    final scenario = fixture();
+    final before = reduceWorld(initialized(scenario), [
+      WorldEvent.moveActor('player', 'location:hall'),
+    ]);
+    final action = PlayerAction.wait(15);
+    final planned = reduceWorld(before, [
+      ...planAction(before, action, 1),
+      WorldEvent.moveActor('npc:a', 'location:garden'),
+      WorldEvent.moveActor('npc:b', 'location:hall'),
+    ]);
+    final changes = engine.localSceneChanges(before, planned);
+    expect(changes, [
+      {'actorId': 'npc:a', 'presence': 'noLongerPresent'},
+      {'actorId': 'npc:b', 'presence': 'nowPresent'},
+    ]);
+    expect(engine.localSceneChanges(before, planned, limit: 1), [changes.first]);
+    expect(canonicalJson(changes), isNot(contains('location:garden')));
+    final request = const TurnContextBuilder().narration(
+      intent: intent('changes', 1, action), scenario: scenario,
+      before: before, planned: planned, history: [],
+    );
+    final data = decodeObject(request.messages.last.text);
+    expect(data['localSceneChanges'], changes);
+    final traveled = reduceWorld(planned, [WorldEvent.moveActor('player', 'location:garden')]);
+    expect(engine.localSceneChanges(before, traveled), isEmpty);
+    expect(engine.localSceneChanges(before, before), isEmpty);
+  });
+
+  test('local activity changes are bounded and exclude an absent character', () {
+    final scenario = fixture();
+    final before = reduceWorld(initialized(scenario), [
+      WorldEvent.moveActor('player', 'location:hall'),
+    ]);
+    final after = reduceWorld(before, [
+      WorldEvent.setCharacterActivity('npc:a', CharacterActivity.work, 2, 'turn:work'),
+      WorldEvent.setCharacterActivity('npc:b', CharacterActivity.rest, 2, 'turn:work'),
+    ]);
+    expect(engine.localSceneChanges(before, after), [
+      {'actorId': 'npc:a', 'activity': 'work'},
+    ]);
+    final focused = initialized(fixture(pair: true), mode: ExperienceMode.character);
+    expect(engine.localSceneChanges(focused, focused), isEmpty);
+  });
+
   test('narration prompt uses scoped character views and protects unshared structured secrets', () {
     final scenario = fixture();
     final state = initialized(scenario);

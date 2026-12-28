@@ -230,6 +230,36 @@ final class CharacterEngine {
     return ActorPerspective(profile: profile, state: actor, beliefs: beliefs, memories: memories);
   }
 
+  /// Compare only the endpoints of a scene the player stayed in. A changed
+  /// presence or activity is not evidence of an observed route, exact time,
+  /// motive, or any activity at a different location.
+  List<Map<String, Object?>> localSceneChanges(WorldState before, WorldState after,
+      {int limit = 8}) {
+    if (limit < 1 || limit > 16) throw const FormatException('Invalid scene change limit');
+    final place = after.actorLocations['player'];
+    if (after.mode == ExperienceMode.character || place == null ||
+        before.actorLocations['player'] != place) {
+      return const [];
+    }
+    final presence = <Map<String, Object?>>[];
+    final activities = <Map<String, Object?>>[];
+    final ids = after.actorLocations.keys.where((id) => id != 'player').toList()..sort();
+    for (final id in ids) {
+      final wasHere = before.actorLocations[id] == place;
+      final nowHere = after.actorLocations[id] == place;
+      if (wasHere != nowHere) {
+        presence.add({'actorId': id, 'presence': nowHere ? 'nowPresent' : 'noLongerPresent'});
+      } else if (nowHere) {
+        final prior = before.characters[id]?.activity;
+        final current = after.characters[id]?.activity;
+        if (prior != null && current != null && prior != current) {
+          activities.add({'actorId': id, 'activity': current.name});
+        }
+      }
+    }
+    return List.unmodifiable([...presence, ...activities].take(limit).map(jsonObject));
+  }
+
   /// Narration is one affordable call, not one call per NPC. Legacy prose is
   /// author direction (not public knowledge); explicit secret/backstory and
   /// private knowledge/memory payloads never enter the ordinary narrator view.

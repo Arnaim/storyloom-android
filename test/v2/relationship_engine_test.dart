@@ -243,6 +243,41 @@ void main() {
     expect(engine.outgoing(state, 'a').single.to, 'b');
   });
 
+  test('reverse-only declined interest is retained without inventing an edge', () {
+    final scenario = fixture();
+    final state = apply(scenario, initial(scenario), 'b', 'a', SocialSignal.declineInterest, 1);
+    final snapshot = canonicalJson(state.toJson());
+    final view = engine.portrayal(state, 'a', visibleActorIds: {'a', 'b'});
+    final row = jsonObject(requireList(view['towardNearbyActors'], 'nearby').single);
+    expect(row['actorId'], 'b');
+    expect(row['romanticBoundary'], 'Respect declined interest.');
+    expect(row.containsKey('tone'), isFalse);
+    expect(row.containsKey('mutualInterest'), isFalse);
+    expect(engine.edge(state, 'a', 'b'), isNull);
+    expect(canonicalJson(state.toJson()), snapshot);
+    final remote = reduceWorld(state, [WorldEvent.moveActor('b', 'garden')]);
+    expect(engine.portrayal(remote, 'a', visibleActorIds: {'a', 'b'}), isEmpty);
+  });
+
+  test('relationship cues preserve mixed feelings without revealing scores or motives', () {
+    final scenario = fixture();
+    var state = initial(scenario);
+    for (var i = 1; i <= 4; i++) {
+      state = apply(scenario, state, 'a', 'player', SocialSignal.competition, i, advance: 15);
+    }
+    for (var i = 5; i <= 7; i++) {
+      state = apply(scenario, state, 'a', 'player', SocialSignal.threat, i, advance: 15);
+    }
+    final view = engine.portrayal(state, 'a', visibleActorIds: {'a'});
+    expect(view['playerResponseCues'], containsAll([
+      'Favor cautious replies and personal space.',
+      'Allow competitive exchanges without inventing hostility.',
+    ]));
+    expect(canonicalJson(view), isNot(contains('dimensions')));
+    expect(view.containsKey('mutualInterest'), isFalse);
+    expect(engine.edge(state, 'player', 'a'), isNull);
+  });
+
   test('validated extraction does not count an already planned encounter twice', () {
     final scenario = fixture();
     final state = apply(scenario, initial(scenario), 'a', 'b', SocialSignal.conversation, 1);

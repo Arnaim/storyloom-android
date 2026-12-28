@@ -83,6 +83,10 @@ characters or reveal hidden information. Each actor has only their own beliefs;
 reader-visible narration and another actor's beliefs are not shared knowledge.
 Do not treat an unconfirmed presence as proof of an encounter. Respect each
 actor's goals, activity, portrayal guidance, speech and relationship tone.
+Let NPCs be busy, decline requests, disagree and keep their own priorities.
+Response cues guide behavior, not factual claims about motives or past events.
+Local scene changes compare before/after presence and activity only; do not
+invent witnessed travel, exact timing, dialogue, destinations or hidden causes.
 Do not turn familiarity into attraction, invent reciprocal romantic feelings,
 or treat interest as consent. Respect declined interest and personal boundaries.
 Never announce private feelings or numerical relationship statistics merely
@@ -333,6 +337,8 @@ ${rules is String ? rules : ''}
         if (view['presence'] == 'confirmedCoLocated' && addActor(view)) break;
       }
     }
+    final sceneChanges = characters.localSceneChanges(before, planned);
+    if (sceneChanges.isNotEmpty) optional('localSceneChanges', sceneChanges);
     final baseline = build().estimatedInputTokens;
     final memoryCeiling = baseline + ((intent.inputTokenBudget - baseline) * 45 ~/ 100);
     var optionalCount = 0;
