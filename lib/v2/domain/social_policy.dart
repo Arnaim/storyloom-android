@@ -26,6 +26,15 @@ final class SocialPolicyResolver {
     return SocialTraits.fromJson(data['social'] ?? const {});
   }
 
+  bool _allowsPair(String actor, String other) {
+    final data = actor == 'player' ? _player()
+        : jsonObject(_entities[actor]!.source['character'] ?? const {});
+    final raw = data['romanceWith'];
+    if (raw == null) return true;
+    return requireList(raw, 'romance counterpart IDs')
+        .map((v) => requireText(v, 'counterpart ID')).contains(other);
+  }
+
   bool _adult(String actor) {
     if (actor == 'player') {
       final age = _player()['ageYears'];
@@ -55,6 +64,6 @@ final class SocialPolicyResolver {
     if (enabled != null && enabled is! bool) throw const FormatException('Invalid scenario romance setting');
     return SocialPolicy(traits: a, compatibility: compatibility,
       romanceEligible: enabled != false && a.romanceEnabled && b.romanceEnabled &&
-          _adult(from) && _adult(to));
+          _adult(from) && _adult(to) && _allowsPair(from, to) && _allowsPair(to, from));
   }
 }
