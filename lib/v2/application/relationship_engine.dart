@@ -1,5 +1,4 @@
 import '../domain/json_value.dart';
-import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
@@ -64,7 +63,7 @@ final class RelationshipEngine {
     ];
     if (recipientSignal != SocialSignal.conversation) {
       events.add(WorldEvent.recordMemory(MemoryRecord(
-        id: 'social:${intent.requestId}:$target', ownerId: target,
+        id: 'social-gesture:${intent.requestId}:$target', ownerId: target,
         kind: MemoryKind.relationship, text: 'The player said: ${intent.action.text}',
         importance: recipientSignal == SocialSignal.insult ? 85 : 65,
         evidenceId: evidence, revision: revision, origin: MemoryOrigin.playerAction,
@@ -121,6 +120,7 @@ final class RelationshipEngine {
       final key = canonicalJson([from, to]);
       final mentions = mentionedMemoryEntities(scenario, quote);
       if (!visible.containsKey(from) || !visible.containsKey(to) || from == to ||
+          visible[from]?.name.toLowerCase() == visible[to]?.name.toLowerCase() ||
           signal == null || !extractable.contains(signal) || quote.length > 240 ||
           !narration.contains(quote) || !mentions.contains(from) || !mentions.contains(to) ||
           !directions.add(key) || edge(current, from, to)?.social?.lastRevision == revision) {
@@ -129,7 +129,7 @@ final class RelationshipEngine {
       final event = interaction(scenario, current, from: from, to: to, signal: signal,
         revision: revision, evidenceId: evidence);
       final memory = WorldEvent.recordMemory(MemoryRecord(
-        id: 'social:${intent.requestId}:${events.length}', ownerId: from,
+        id: 'social-witness:${intent.requestId}:${events.length}', ownerId: from,
         kind: MemoryKind.relationship, text: quote, importance: 75,
         evidenceId: evidence, revision: revision, origin: MemoryOrigin.observation,
         entityIds: [to],
