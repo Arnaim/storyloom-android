@@ -177,6 +177,7 @@ void main() {
       if (const {
         'legacy:walking-path', 'legacy:arcanum-academy', 'legacy:entire-class-isekai',
         'legacy:villainess-extra', 'legacy:bullies-isekai',
+        'legacy:tower-ascension',
       }.contains(original.id)) {
         expect(summaries.any((entry) => entry.id == original.id), isFalse);
         continue;
@@ -218,6 +219,12 @@ void main() {
     expect(bulliesCard.title, 'My Bullies Got Isekaied Too!');
     expect(bulliesCard.actorCount, 5);
     expect(bulliesCard.rpgConfigured, isTrue);
+    final towerCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:tower-rebuilt',
+    );
+    expect(towerCard.title, 'Tower of Ascension');
+    expect(towerCard.actorCount, 15);
+    expect(towerCard.rpgConfigured, isTrue);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
@@ -582,6 +589,92 @@ void main() {
     expect(checkpoint.rpg!.resources['focus'], 3);
     final exported = await repo.backups.exportAdventure('bullies');
     final restored = await repo.backups.restore(exported, newAdventureId: 'bullies-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  });
+
+
+  test('M14 Tower has three settled floors, exclusive sponsorship and gated grade assessment', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:tower-rebuilt');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 22);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(15));
+    expect(profiles.every((p) => p.initialLocationId != null &&
+        p.goals.length == 2 && p.publicDescription.isNotEmpty &&
+        p.secrets.isNotEmpty), isTrue);
+    final social = SocialPolicyResolver(scenario);
+    for (final id in ['npc:guide', 'npc:guardian', 'npc:whisperer',
+      'npc:masked', 'npc:han', 'npc:hollow']) {
+      expect(social.forPair('player', id).romanceEligible, isFalse);
+    }
+    expect(social.forPair('player', 'npc:sera').romanceEligible, isTrue);
+    final world = WorldSimulationDefinition.fromScenario(scenario);
+    expect(scenario.locations, hasLength(16));
+    expect(world.routines, hasLength(15));
+    expect(world.tasks, hasLength(10));
+    expect(world.timedEvents, hasLength(8));
+    await adventure('tower', scenario, adultOptIn: true);
+    final genesis = await repo.head('tower');
+    final opening = PlayerAction.opening();
+    final plan = const LocalTurnPlanner().plan(
+      scenario: scenario, before: genesis.state, action: opening,
+      revision: 1, requestId: 'tower-opening',
+    );
+    expect(plan.state.actorLocations['player'], 'loc:arrival');
+    expect(plan.state.actorLocations['npc:sera'], 'loc:arrival');
+    expect(plan.state.rpg!.resources['scrip'], 4);
+    final request = const TurnContextBuilder().narration(
+      intent: TurnIntent(
+        requestId: 'tower-opening', sourceId: 'tower', expectedHead: 0,
+        action: opening,
+        profile: AiProfile(id: 'test-profile', provider: AiProvider.gemini,
+          model: 'gemini-test'),
+      ), scenario: scenario, before: genesis.state, planned: plan.state,
+      history: const [],
+    );
+    expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+    expect(request.messages.last.text, isNot(contains(
+        "His missing partner's last name was Havel")));
+    await planned('tower', 'tower-start', opening);
+    await planned('tower', 'ask-sera',
+        PlayerAction.sayTo('npc:sera', 'Shall we check the public notices?'));
+    await planned('tower', 'go-hall', PlayerAction.move('loc:hall'));
+    await planned('tower', 'wait-intake', PlayerAction.wait(20));
+    await planned('tower', 'register', PlayerAction.check('register-e'));
+    expect((await repo.head('tower')).state.facts['grade'], 'E');
+    await planned('tower', 'go-embassy', PlayerAction.move('loc:embassy'));
+    await planned('tower', 'wait-offers', PlayerAction.wait(30));
+    await planned('tower', 'take-contract', PlayerAction.check('cartographer-contract'));
+    final sponsored = (await repo.head('tower')).state;
+    expect(sponsored.facts['sponsor'], 'cartographer');
+    expect(sponsored.facts['sponsor-duty'], 'survey');
+    expect(sponsored.rpg!.resources['scrip'], 7);
+    await expectLater(planned('tower', 'second-contract',
+        PlayerAction.check('waywarden-contract')), throwsFormatException);
+    await planned('tower', 'lift-one', PlayerAction.move('loc:lift-one'));
+    await planned('tower', 'visit-winter', PlayerAction.move('loc:wintergate'));
+    await planned('tower', 'visit-bridge', PlayerAction.move('loc:thermal'));
+    await planned('tower', 'wait-bridge', PlayerAction.wait(50));
+    await expectLater(planned('tower', 'skip-threshold',
+        PlayerAction.check('winter-trial')), throwsFormatException);
+    await planned('tower', 'return-wintergate', PlayerAction.move('loc:wintergate'));
+    await planned('tower', 'visit-hinge', PlayerAction.move('loc:hingegate'));
+    await planned('tower', 'visit-archive', PlayerAction.move('loc:archive'));
+    await planned('tower', 'map-duty', PlayerAction.check('cartographer-duty'));
+    final duty = (await repo.head('tower')).state;
+    expect(duty.facts['sponsor-duty'], isIn(['survey', 'fulfilled']));
+    expect(duty.rpg!.resources['scrip'],
+        duty.facts['sponsor-duty'] == 'fulfilled' ? 9 : 7);
+    await planned('tower', 'visit-council', PlayerAction.move('loc:council'));
+    await planned('tower', 'wait-review', PlayerAction.wait(100));
+    await expectLater(planned('tower', 'skip-assessments',
+        PlayerAction.check('certify-d')), throwsFormatException);
+    final checkpoint = (await repo.head('tower')).state;
+    expect(checkpoint.facts['grade'], 'E');
+    expect(checkpoint.actorLocations['player'], 'loc:council');
+    final exported = await repo.backups.exportAdventure('tower');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'tower-restored');
     expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
         canonicalJson(checkpoint.toJson()));
   });

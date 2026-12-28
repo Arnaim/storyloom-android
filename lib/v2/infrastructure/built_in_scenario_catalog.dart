@@ -3,6 +3,7 @@ import '../domain/scenario_definition.dart';
 import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/bullies_rebuilt.dart';
 import 'built_ins/summoned_together.dart';
+import 'built_ins/tower_rebuilt.dart';
 import 'built_ins/unhurried.dart';
 import 'built_ins/unhurried_road.dart';
 import 'built_ins/villainess_rebuilt.dart';
@@ -20,6 +21,7 @@ final class BuiltInScenarioCatalog {
     summonedTogetherScenario(),
     villainessRebuiltScenario(),
     bulliesRebuiltScenario(),
+    towerRebuiltScenario(),
   ]);
 
   static final Map<String, String> _canonical = {
@@ -39,6 +41,7 @@ final class BuiltInScenarioCatalog {
     'legacy:entire-class-isekai',
     'legacy:villainess-extra',
     'legacy:bullies-isekai',
+    'legacy:tower-ascension',
   };
 
   static bool isRetired(String id) => _retired.contains(id);
