@@ -125,6 +125,10 @@ abstract interface class TurnJournal {
   Future<JournalEntry> stage(TurnIntent intent, {bool retry = false});
   Future<JournalEntry?> lookup(String requestId);
   Future<List<JournalEntry>> pending();
+
+  /// Newest durable intents for one source, including interrupted/failed work.
+  /// Reading them never stages a retry or changes request ownership.
+  Future<List<JournalEntry>> recentRequests(String sourceId, {int limit = 20});
   Future<JournalEntry> finishFailure(String requestId, int attempt,
     TurnStatus status, String failureCode);
   Future<TurnOutcome> finalize(JournalEntry entry, TurnCommit turn,

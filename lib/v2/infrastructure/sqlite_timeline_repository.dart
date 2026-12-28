@@ -96,6 +96,10 @@ CREATE TABLE turns (
         onDowngrade: (db, oldVersion, newVersion) async {
           throw StateError('Database downgrade is not supported');
         },
+        onOpen: (db) async {
+          // Additive query acceleration for existing schema-three databases.
+          await db.execute('CREATE INDEX IF NOT EXISTS turn_requests_source_history ON turn_requests(source_id)');
+        },
       ),
     );
     return SqliteTimelineRepository._(db);
@@ -601,6 +605,15 @@ CREATE TABLE turn_requests (
 
   @override
   Future<JournalEntry?> lookup(String requestId) => _lookup(_db, requestId);
+
+  @override
+  Future<List<JournalEntry>> recentRequests(String sourceId, {int limit = 20}) async {
+    requireText(sourceId, 'source timeline ID');
+    if (limit < 1 || limit > 100) throw RangeError.range(limit, 1, 100, 'limit');
+    return List.unmodifiable((await _db.query('turn_requests',
+      where: 'source_id = ?', whereArgs: [sourceId],
+      orderBy: 'rowid DESC', limit: limit)).map(_journalEntry));
+  }
 
   @override
   Future<List<JournalEntry>> pending() async => List.unmodifiable(

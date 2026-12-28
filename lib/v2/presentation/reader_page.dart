@@ -1,0 +1,837 @@
+import 'dart:async';
+
+import '../domain/player_action.dart';
+import 'material_compat.dart';
+import 'reader_controller.dart';
+import 'reader_views.dart';
+import 'settings_page.dart';
+import 'storyloom_session.dart';
+
+final class V2ReaderPage extends StatefulWidget {
+  const V2ReaderPage({
+    super.key,
+    required this.session,
+    required this.timelineId,
+  });
+  final StoryloomSession session;
+  final String timelineId;
+
+  @override
+  State<V2ReaderPage> createState() => _V2ReaderPageState();
+}
+
+final class _V2ReaderPageState extends State<V2ReaderPage> {
+  late ReaderController _reader;
+  late Listenable _changes;
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  PlayerActionKind _kind = PlayerActionKind.say;
+  String? _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.addListener(_inputChanged);
+    _createReader();
+  }
+
+  void _createReader() {
+    _reader = ReaderController(
+      timelines: widget.session.timelines,
+      journal: widget.session.journal,
+      engine: widget.session.engine,
+      timelineId: widget.timelineId,
+      options: () {
+        final preferences = widget.session.preferences;
+        return ReaderRequestOptions(
+          profile: preferences.profile,
+          extractObservations: preferences.extractObservations,
+          inputTokenBudget: preferences.inputTokenBudget,
+          maxOutputTokens: preferences.maxOutputTokens,
+          temperature: preferences.temperature,
+        );
+      },
+      newId: widget.session.newId,
+      errorMessage: safeUiError,
+      onCommitted: widget.session.refresh,
+    );
+    _changes = Listenable.merge([_reader, widget.session]);
+    unawaited(_reader.load());
+  }
+
+  @override
+  void didUpdateWidget(V2ReaderPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session ||
+        oldWidget.timelineId != widget.timelineId) {
+      _reader.dispose();
+      _listener = null;
+      _input.clear();
+      _createReader();
+    }
+  }
+
+  void _inputChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _reader.dispose();
+    _input.removeListener(_inputChanged);
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _settings() => Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => V2SettingsPage(session: widget.session)),
+  );
+
+  Future<void> _inspect(ReaderPanel panel) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: 0.88,
+        child: ReaderInspectionPanel(
+          controller: _reader,
+          initialPanel: panel,
+          onCheckpoint: (revision) {
+            Navigator.of(sheetContext).pop();
+            unawaited(_reader.inspectCheckpoint(revision));
+          },
+          onOpenBranch: (id) {
+            Navigator.of(sheetContext).pop();
+            unawaited(_reader.openTimeline(id));
+          },
+          onFork: (revision) {
+            Navigator.of(sheetContext).pop();
+            unawaited(_reader.forkAt(revision));
+          },
+          onRegenerate: (revision) {
+            Navigator.of(sheetContext).pop();
+            unawaited(_reader.regenerate(revision: revision));
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _diagnostics() async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reveal story spoilers?'),
+        scrollable: true,
+        content: const Text(
+          'Diagnostics include hidden character knowledge, offscreen facts and authored future events. These details are separate from what your character knows.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep hidden'),
+          ),
+          FilledButton(
+            key: const ValueKey('reader-spoiler-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Reveal spoilers'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true || !mounted) return;
+    _reader.revealSpoilers();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.88,
+        child: ReaderDiagnosticsView(controller: _reader),
+      ),
+    );
+    _reader.hideSpoilers();
+  }
+
+  Future<void> _actions() async {
+    final action = await showModalBottomSheet<PlayerAction>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.82,
+        child: _ActionSheet(controller: _reader),
+      ),
+    );
+    if (action != null && mounted) await _reader.submit(action);
+  }
+
+  PlayerActionKind? get _effectiveKind {
+    final allowed = _reader.allowedActions;
+    if (allowed.contains(_kind)) return _kind;
+    if (allowed.contains(PlayerActionKind.say)) return PlayerActionKind.say;
+    if (allowed.contains(PlayerActionKind.act)) return PlayerActionKind.act;
+    return null;
+  }
+
+  Future<void> _send() async {
+    final text = _input.text.trim();
+    if (text.isEmpty || !_reader.canAct || !_reader.hasProfile) return;
+    final kind = _effectiveKind;
+    if (kind == null) return;
+    final target = _reader.dialogueTargets.any((actor) => actor.id == _listener)
+        ? _listener
+        : null;
+    final accepted = await _reader.submitText(
+      text,
+      kind: kind,
+      targetActorId: target,
+    );
+    if (accepted && mounted) _input.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _changes,
+    builder: (context, _) {
+      final color = Theme.of(context).colorScheme;
+      return PopScope(
+        canPop: true,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop && _reader.isWorking) _reader.cancel();
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              _reader.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            actions: [
+              PopupMenuButton<String>(
+                key: const ValueKey('reader-menu'),
+                tooltip: 'Reader menu',
+                onSelected: (value) {
+                  if (value == 'settings') {
+                    unawaited(_settings());
+                  } else if (value == 'diagnostics') {
+                    unawaited(_diagnostics());
+                  } else if (value == 'reload') {
+                    unawaited(_reader.load());
+                  } else {
+                    unawaited(_inspect(ReaderPanel.values.byName(value)));
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'world', child: Text('World')),
+                  const PopupMenuItem(value: 'cast', child: Text('Cast')),
+                  const PopupMenuItem(
+                    value: 'memory',
+                    child: Text('Your memory'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'timeline',
+                    child: Text('Timeline & branches'),
+                  ),
+                  PopupMenuItem(
+                    value: 'reload',
+                    enabled: !_reader.isWorking,
+                    child: const Text('Reload saved scene'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'settings',
+                    child: Text('AI & reader settings'),
+                  ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(
+                    value: 'diagnostics',
+                    child: Text('Diagnostics · spoilers'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            child: _reader.head == null
+                ? _initialState(context)
+                : SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                Text(
+                                  _reader.modeLabel,
+                                  style: Theme.of(context).textTheme.labelLarge,
+                                ),
+                                Text(
+                                  'Checkpoint ${_reader.visibleRevision}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium,
+                                ),
+                                Text(
+                                  '${_reader.elapsedTime} elapsed',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium,
+                                ),
+                              ],
+                            ),
+                            if (_reader.isHistorical) ...[
+                              const SizedBox(height: 12),
+                              Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Reading an earlier checkpoint. Fork here to take another path.',
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          TextButton(
+                                            key: const ValueKey(
+                                              'reader-return-latest',
+                                            ),
+                                            onPressed: _reader.isWorking
+                                                ? null
+                                                : () =>
+                                                      _reader.inspectCheckpoint(
+                                                        _reader.head!.revision,
+                                                      ),
+                                            child: const Text(
+                                              'Return to latest',
+                                            ),
+                                          ),
+                                          OutlinedButton(
+                                            onPressed: _reader.isWorking
+                                                ? null
+                                                : () => _reader.forkAt(
+                                                    _reader.visibleRevision,
+                                                  ),
+                                            child: const Text('Fork here'),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 24),
+                            if (_reader.acceptedNarration.isNotEmpty)
+                              SelectableText(
+                                _reader.acceptedNarration,
+                                key: const ValueKey('reader-accepted'),
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(fontSize: 18, height: 1.65),
+                              )
+                            else
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 28,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'The story is yours to begin.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineSmall,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Take a moment, choose your model, then open the first scene.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (_reader.isWorking) ...[
+                              const SizedBox(height: 24),
+                              Semantics(
+                                liveRegion: true,
+                                child: Card(
+                                  key: const ValueKey('reader-draft'),
+                                  color: color.surfaceContainerHighest,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          _reader.phase ==
+                                                  ReaderPhase.cancelling
+                                              ? 'Cancelling…'
+                                              : 'Draft · not saved yet',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelLarge,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        if (_reader.draftText.isEmpty)
+                                          const LinearProgressIndicator()
+                                        else
+                                          SelectableText(
+                                            _reader.draftText,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyLarge
+                                                ?.copyWith(height: 1.5),
+                                          ),
+                                        const SizedBox(height: 12),
+                                        OutlinedButton.icon(
+                                          key: const ValueKey('reader-cancel'),
+                                          onPressed:
+                                              _reader.phase ==
+                                                  ReaderPhase.cancelling
+                                              ? null
+                                              : _reader.cancel,
+                                          icon: const Icon(
+                                            Icons.stop_circle_outlined,
+                                          ),
+                                          label: const Text(
+                                            'Cancel generation',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (_reader.problem != null) ...[
+                              const SizedBox(height: 20),
+                              Semantics(
+                                liveRegion: true,
+                                child: Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          _reader.problem!,
+                                          key: const ValueKey('reader-problem'),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        if (_reader.canRetry) ...[
+                                          Text(
+                                            _reader.retryModelLabel!,
+                                            key: const ValueKey(
+                                              'reader-retry-model',
+                                            ),
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelLarge,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            _reader.retryActionLabel!,
+                                            key: const ValueKey(
+                                              'reader-retry-action',
+                                            ),
+                                            maxLines: 4,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            if (_reader.canRetry)
+                                              FilledButton(
+                                                key: const ValueKey(
+                                                  'reader-retry',
+                                                ),
+                                                onPressed: _reader.retry,
+                                                child: const Text(
+                                                  'Retry this request',
+                                                ),
+                                              ),
+                                            TextButton(
+                                              onPressed: _reader.dismissProblem,
+                                              child: const Text('Dismiss'),
+                                            ),
+                                          ],
+                                        ),
+                                        if (_reader.canRetry)
+                                          Text(
+                                            'Retry uses the original action and model settings.',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (_reader.hasExternalPending) ...[
+                              const SizedBox(height: 16),
+                              const Text(
+                                'Another request is still in progress. Reload after it settles before starting a new turn.',
+                              ),
+                            ],
+                            const SizedBox(height: 28),
+                            if (!_reader.hasProfile) _setupCard(context),
+                            if (_reader.head!.revision == 0 &&
+                                !_reader.isHistorical)
+                              FilledButton.icon(
+                                key: const ValueKey('reader-begin'),
+                                onPressed:
+                                    _reader.canBegin && _reader.hasProfile
+                                    ? () =>
+                                          _reader.submit(PlayerAction.opening())
+                                    : null,
+                                icon: const Icon(Icons.auto_stories_outlined),
+                                label: const Text('Begin story'),
+                              )
+                            else if (!_reader.isHistorical)
+                              _composer(context),
+                            if (_reader.isLoading)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 16),
+                                child: LinearProgressIndicator(),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _initialState(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: _reader.isLoading
+          ? const CircularProgressIndicator(key: ValueKey('reader-loading'))
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _reader.problem ?? 'This story could not be opened.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _reader.load,
+                  child: const Text('Reload story'),
+                ),
+              ],
+            ),
+    ),
+  );
+
+  Widget _setupCard(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Choose an AI model before starting a new turn. You can keep reading saved scenes.',
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              key: const ValueKey('reader-settings'),
+              onPressed: _settings,
+              child: const Text('Set up AI'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _composer(BuildContext context) {
+    final kind = _effectiveKind;
+    final enabled = _reader.canAct && _reader.hasProfile;
+    final targets = _reader.dialogueTargets;
+    final selectedTarget = targets.any((actor) => actor.id == _listener)
+        ? _listener
+        : '';
+    final allowed = _reader.allowedActions;
+    final extraActions =
+        allowed.contains(PlayerActionKind.wait) ||
+        allowed.contains(PlayerActionKind.move) ||
+        _reader.rpgChoices.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (kind != null) ...[
+          if (allowed.contains(PlayerActionKind.say) &&
+              allowed.contains(PlayerActionKind.act))
+            SegmentedButton<PlayerActionKind>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: PlayerActionKind.say,
+                  icon: Icon(Icons.chat_bubble_outline),
+                  label: Text('Say'),
+                ),
+                ButtonSegment(
+                  value: PlayerActionKind.act,
+                  icon: Icon(Icons.touch_app_outlined),
+                  label: Text('Do'),
+                ),
+              ],
+              selected: {kind},
+              onSelectionChanged: enabled
+                  ? (value) => setState(() => _kind = value.single)
+                  : null,
+            ),
+          const SizedBox(height: 12),
+          if (kind == PlayerActionKind.say && targets.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              key: ValueKey('reader-listener-${_reader.visibleRevision}'),
+              initialValue: selectedTarget,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Listener'),
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('Current scene', overflow: TextOverflow.ellipsis),
+                ),
+                for (final actor in targets)
+                  DropdownMenuItem(
+                    value: actor.id,
+                    child: Text(actor.name, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: enabled
+                  ? (value) =>
+                        setState(() => _listener = value == '' ? null : value)
+                  : null,
+            ),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            key: const ValueKey('reader-input'),
+            controller: _input,
+            enabled: enabled,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 8000,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: kind == PlayerActionKind.say
+                  ? 'Your words'
+                  : 'Your action',
+              hintText: kind == PlayerActionKind.say
+                  ? 'What do you say?'
+                  : 'What do you do?',
+              border: const OutlineInputBorder(),
+              counterText: '',
+            ),
+            textInputAction: TextInputAction.newline,
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: const ValueKey('reader-send'),
+            onPressed: enabled && _input.text.trim().isNotEmpty ? _send : null,
+            icon: const Icon(Icons.arrow_upward),
+            label: Text(
+              kind == PlayerActionKind.say ? 'Send words' : 'Take action',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (allowed.contains(PlayerActionKind.continueStory))
+              OutlinedButton.icon(
+                key: const ValueKey('reader-continue'),
+                onPressed: enabled
+                    ? () => _reader.submit(PlayerAction.continueStory())
+                    : null,
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('Continue'),
+              ),
+            if (extraActions)
+              OutlinedButton.icon(
+                key: const ValueKey('reader-actions'),
+                onPressed: enabled ? _actions : null,
+                icon: const Icon(Icons.explore_outlined),
+                label: const Text('More actions'),
+              ),
+            TextButton.icon(
+              onPressed: () => _inspect(ReaderPanel.timeline),
+              icon: const Icon(Icons.history),
+              label: const Text('Timeline'),
+            ),
+          ],
+        ),
+        if (kind == null &&
+            !allowed.contains(PlayerActionKind.continueStory) &&
+            !extraActions)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text('Actions are limited by this scenario.'),
+          ),
+      ],
+    );
+  }
+}
+
+final class _ActionSheet extends StatefulWidget {
+  const _ActionSheet({required this.controller});
+  final ReaderController controller;
+  @override
+  State<_ActionSheet> createState() => _ActionSheetState();
+}
+
+final class _ActionSheetState extends State<_ActionSheet> {
+  final _minutes = TextEditingController(text: '15');
+  String? _error;
+  @override
+  void dispose() {
+    _minutes.dispose();
+    super.dispose();
+  }
+
+  void _wait() {
+    final minutes = int.tryParse(_minutes.text.trim());
+    if (minutes == null || minutes < 1 || minutes > 1440) {
+      setState(() => _error = 'Choose between 1 and 1,440 minutes.');
+      return;
+    }
+    Navigator.of(context).pop(PlayerAction.wait(minutes));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final allowed = controller.allowedActions;
+    final destinations = controller.travelDestinations;
+    final rpg = controller.rpgChoices;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Choose your next action',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close actions',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          if (allowed.contains(PlayerActionKind.wait)) ...[
+            const SizedBox(height: 20),
+            Text('Wait', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('reader-wait-minutes'),
+              controller: _minutes,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              decoration: InputDecoration(
+                labelText: 'Minutes',
+                errorText: _error,
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const ValueKey('reader-wait-submit'),
+              onPressed: _wait,
+              child: const Text('Wait this long'),
+            ),
+          ],
+          if (allowed.contains(PlayerActionKind.move)) ...[
+            const SizedBox(height: 24),
+            Text('Travel', style: Theme.of(context).textTheme.titleMedium),
+            if (destinations.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'No destination is available from your current location.',
+                ),
+              ),
+            for (final destination in destinations)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                key: ValueKey('reader-move-${destination.id}'),
+                title: Text(destination.name),
+                subtitle: const Text('5 minutes'),
+                trailing: const Icon(Icons.arrow_forward),
+                onTap: () =>
+                    Navigator.of(context)
+                        .pop(PlayerAction.move(destination.id)),
+              ),
+          ],
+          if (rpg.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Available checks & items',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            for (final choice in rpg)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                key: ValueKey(
+                  'reader-rpg-${choice.action.rpgCommand!.kind.name}-${choice.action.rpgCommand!.id}',
+                ),
+                title: Text(choice.label),
+                subtitle: Text(
+                  '${choice.minutes} ${choice.minutes == 1 ? 'minute' : 'minutes'}',
+                ),
+                trailing: const Icon(Icons.arrow_forward),
+                onTap: () => Navigator.of(context).pop(choice.action),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}

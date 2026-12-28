@@ -15,11 +15,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.storyloom.storyloom"
+        // Side-by-side v2 identity protects the installed v1 sandbox.
+        applicationId = "io.storyloom.storyloom.v2"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionName = "${flutter.versionName}-v2"
     }
 
     buildTypes {
