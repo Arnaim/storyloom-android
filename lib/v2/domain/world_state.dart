@@ -2,6 +2,7 @@ import 'character_state.dart';
 import 'json_value.dart';
 import 'narrative_models.dart';
 import 'scenario_definition.dart';
+import 'simulation_models.dart';
 import 'world_records.dart';
 
 /// All mutable-in-story data belongs to a timeline projection. Immutable
@@ -26,6 +27,7 @@ final class WorldState {
     Map<String, MemoryRecord> memories = const {},
     Map<String, ScheduledWorldEvent> scheduled = const {},
     this.narrative,
+    this.simulation,
   }) : scenarioId = requireText(scenarioId, 'scenario ID'),
        scenarioRevision = requireInt(scenarioRevision, 'scenario revision', min: 1),
        playerName = requireText(playerName, 'player name'),
@@ -47,6 +49,11 @@ final class WorldState {
     }
     if ((narrative?.minute ?? 0) > minute) {
       throw const FormatException('Narrative state is ahead of world time');
+    }
+    if ((simulation?.minute ?? 0) > minute ||
+        (simulation?.actorMinutes.keys.any((id) =>
+          id == 'player' || !this.actorLocations.containsKey(id)) ?? false)) {
+      throw const FormatException('Invalid world simulation checkpoint');
     }
     if (randomState > 0x7fffffff) {
       throw const FormatException('Random state out of bounds');
@@ -134,6 +141,7 @@ final class WorldState {
   final Map<String, MemoryRecord> memories;
   final Map<String, ScheduledWorldEvent> scheduled;
   final NarrativeState? narrative;
+  final SimulationState? simulation;
 
   bool hasActor(String id) => actorLocations.containsKey(id);
 
@@ -175,6 +183,7 @@ final class WorldState {
     'memories': memories.map((key, value) => MapEntry(key, value.toJson())),
     'scheduled': scheduled.map((key, value) => MapEntry(key, value.toJson())),
     if (narrative != null) 'narrative': narrative!.toJson(),
+    if (simulation != null) 'simulation': simulation!.toJson(),
   };
 
   factory WorldState.fromJson(Object? value) {
@@ -214,6 +223,7 @@ final class WorldState {
         (key, value) => MapEntry(key, MemoryRecord.fromJson(value)),
       ),
       narrative: json['narrative'] == null ? null : NarrativeState.fromJson(json['narrative']),
+      simulation: json['simulation'] == null ? null : SimulationState.fromJson(json['simulation']),
       scheduled: jsonObject(json['scheduled']).map(
         (key, value) => MapEntry(key, ScheduledWorldEvent.fromJson(value)),
       ),

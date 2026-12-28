@@ -4,6 +4,7 @@ import 'package:storyloom/v2/domain/narrative_director.dart';
 import 'package:storyloom/v2/domain/narrative_models.dart';
 import 'package:storyloom/v2/domain/player_action.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/social_models.dart';
 import 'package:storyloom/v2/domain/world_event.dart';
 import 'package:storyloom/v2/domain/world_records.dart';
 import 'package:storyloom/v2/domain/world_state.dart';
@@ -138,13 +139,63 @@ void main() {
     expect(expired.narrative?.arcs['festival']?.status, ArcStatus.failed);
     expect(expired.narrative?.arcs['festival']?.deferred, isFalse);
     expect(expired.narrative?.offeredArcId, isNull);
+    expect(expired.narrative?.pace, NarrativePace.quiet);
+    expect(expired.narrative?.lastBeatRevision, opened.narrative?.lastBeatRevision);
     expect(director.guidance(scenario, expired).containsKey('establishedPublicOutcomes'), isFalse);
     final witnessed = turn(scenario, deferred, 3, action: PlayerAction.wait(60), events: [
       WorldEvent.advanceTime(60), WorldEvent.moveActor('player', 'hall'),
     ]);
     expect(canonicalJson(director.guidance(scenario, witnessed)), contains('The festival window has closed.'));
+    expect(witnessed.narrative?.pace, NarrativePace.aftermath);
     expect(() => turn(scenario, expired, 4, action: PlayerAction.chooseArc('festival', ArcChoice.resume)),
       throwsFormatException);
+  });
+
+  test('hidden arc transitions do not alter public pacing or opportunity spacing', () {
+    final scenario = fixture();
+    var state = turn(scenario, genesis(scenario), 1, action: PlayerAction.opening());
+    state = turn(scenario, state, 2, events: [WorldEvent.setFact('private_trigger', 'SECRET_VALUE')]);
+    expect(state.narrative?.arcs['private']?.status, ArcStatus.active);
+    expect(state.narrative?.pace, NarrativePace.quiet);
+    expect(state.narrative?.lastBeatRevision, 1);
+    state = turn(scenario, state, 3, events: [WorldEvent.setFact('private_done', 'yes')]);
+    expect(state.narrative?.arcs['private']?.status, ArcStatus.resolved);
+    expect(state.narrative?.pace, NarrativePace.quiet);
+    expect(state.narrative?.lastBeatRevision, 1);
+    state = turn(scenario, state, 4);
+    expect(state.narrative?.offeredArcId, 'festival');
+    expect(canonicalJson(director.guidance(scenario, state)), isNot(contains('PRIVATE_HOOK')));
+  });
+
+  test('negative social pacing requires player involvement or witnessed co-location', () {
+    final original = fixture();
+    final scenario = ScenarioDefinition(
+      id: original.id, revision: original.revision, title: original.title,
+      rating: original.rating, rpgEnabled: original.rpgEnabled,
+      actors: [...original.actors, ScenarioEntity(id: 'npc:bea', name: 'Bea', source: {})],
+      locations: [...original.locations, ScenarioEntity(id: 'garden', name: 'Garden', source: {})],
+      source: original.source,
+    );
+    final opened = turn(scenario, genesis(scenario), 1, action: PlayerAction.opening());
+    WorldEvent argument(String to) => WorldEvent.socialInteraction(SocialInteraction(
+      from: 'npc:ari', to: to, signal: SocialSignal.insult, revision: 2,
+      evidenceId: 'turn:argument',
+      policy: SocialPolicy(traits: SocialTraits(), compatibility: 50, romanceEligible: false),
+    ));
+    WorldState scene({String? playerLocation, String target = 'npc:bea'}) =>
+        turn(scenario, opened, 2, action: PlayerAction.wait(1), events: [
+          WorldEvent.advanceTime(1),
+          WorldEvent.moveActor('npc:ari', 'hall'),
+          WorldEvent.moveActor('npc:bea', 'hall'),
+          if (playerLocation != null) WorldEvent.moveActor('player', playerLocation),
+          argument(target),
+        ]);
+    for (final unseen in [scene(), scene(playerLocation: 'garden')]) {
+      expect(unseen.narrative?.pace, NarrativePace.quiet);
+      expect(unseen.narrative?.lastBeatRevision, opened.narrative?.lastBeatRevision);
+    }
+    expect(scene(playerLocation: 'hall').narrative?.pace, NarrativePace.tension);
+    expect(scene(playerLocation: 'hall', target: 'player').narrative?.pace, NarrativePace.tension);
   });
 
   test('quiet turns and character mode never force new opportunities', () {

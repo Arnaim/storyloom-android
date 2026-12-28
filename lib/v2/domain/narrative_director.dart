@@ -47,6 +47,15 @@ bool _matches(ArcCondition condition, WorldState state) => switch (condition.kin
 bool _all(Iterable<ArcCondition> conditions, WorldState state) =>
     conditions.every((c) => _matches(c, state));
 
+bool _visibleStep(NarrativeArc arc, int step, WorldState state) =>
+    arc.publicTitle != null && arc.steps[step].publicHint != null &&
+    _all(arc.steps[step].revealWhen, state);
+
+bool _visibleOutcome(NarrativeArc arc, ArcStatus status, WorldState state) =>
+    arc.publicTitle != null && _all(arc.outcomeRevealWhen, state) &&
+    (status == ArcStatus.resolved && arc.publicResolution != null ||
+        status == ArcStatus.failed && arc.publicFailure != null);
+
 /// Deterministic pacing and story opportunities, not a world-event executor.
 /// It consumes the canonical projection after local/simulation actions. It
 /// never changes facts, actor position, goals, relationships or player intent.
@@ -94,32 +103,41 @@ final class NarrativeDirector {
         }
       } else if (old.status == ArcStatus.dormant && _all(arc.activateWhen, planned)) {
         next = ArcProgress(status: ArcStatus.active, step: 0, changedRevision: revision);
-        changed = true;
-        conflict = conflict || arc.kind == ArcKind.conflict &&
-            arc.publicTitle != null && _all(arc.steps.first.revealWhen, planned);
+        final visible = _visibleStep(arc, 0, planned);
+        changed = changed || visible;
+        conflict = conflict || visible && arc.kind == ArcKind.conflict;
       } else if (old.status == ArcStatus.active) {
         // One transition per arc per accepted turn. Failure wins if competing
         // predicates are simultaneously true; deferred arcs still progress.
         if (arc.failWhen.isNotEmpty && _all(arc.failWhen, planned)) {
           next = ArcProgress(status: ArcStatus.failed, step: old.step, changedRevision: revision,
             lastOfferedRevision: old.lastOfferedRevision);
-          ended = true;
         } else if (_all(arc.steps[old.step].completeWhen, planned)) {
           final last = old.step + 1 == arc.steps.length;
           next = ArcProgress(status: last ? ArcStatus.resolved : ArcStatus.active,
             step: last ? old.step : old.step + 1, changedRevision: revision,
             deferred: !last && old.deferred, lastOfferedRevision: old.lastOfferedRevision);
-          ended = ended || last;
         }
-        changed = changed || next.status != old.status || next.step != old.step;
-        conflict = conflict || arc.kind == ArcKind.conflict && arc.publicTitle != null &&
-            _all(arc.steps[next.step].revealWhen, planned) &&
-            (next.status != old.status || next.step != old.step);
+        // Hidden progression remains canonical, but must not telegraph itself
+        // through pacing instructions or suppress a public opportunity.
+        final transitioned = next.status != old.status || next.step != old.step;
+        final visibleEnd = transitioned && _visibleOutcome(arc, next.status, planned);
+        final visibleStep = transitioned && next.status == ArcStatus.active &&
+            _visibleStep(arc, next.step, planned);
+        changed = changed || visibleEnd || visibleStep;
+        ended = ended || visibleEnd;
+        conflict = conflict || visibleStep && arc.kind == ArcKind.conflict;
       }
       progress[arc.id] = next;
     }
 
+    // M7 interactions are emitted at their confirmed final locations. A
+    // remote argument must not change the player's narration direction.
+    final playerLocation = planned.actorLocations['player'];
     final socialTension = planned.relationships.values.any((r) =>
+      (r.from == 'player' || r.to == 'player' || playerLocation != null &&
+          planned.actorLocations[r.from] == playerLocation &&
+          planned.actorLocations[r.to] == playerLocation) &&
       r.social?.lastRevision == revision && const {
         SocialSignal.betrayal, SocialSignal.threat, SocialSignal.insult,
       }.contains(r.social?.lastSignal));
@@ -184,7 +202,9 @@ final class NarrativeDirector {
     for (final definition in definitions) {
       final p = narrative.arcs[definition.id];
       if (p == null || p.changedRevision != narrative.revision || definition.publicTitle == null ||
-          !_all(definition.outcomeRevealWhen, state)) continue;
+          !_all(definition.outcomeRevealWhen, state)) {
+        continue;
+      }
       final text = switch (p.status) {
         ArcStatus.resolved => definition.publicResolution,
         ArcStatus.failed => definition.publicFailure,

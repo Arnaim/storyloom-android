@@ -1,8 +1,10 @@
 # Storyloom v2 module root
 
-This is the boundary for the incremental rebuild, not an implemented engine.
-Legacy lib/ code remains untouched until the new system passes its gates.
-Directories are created when real implementation begins; no placeholder classes.
+This is the boundary for the incremental rebuild. M1–M8 now provide the core
+storage, AI gateway, transactional turns, memory, character and relationship
+engines, living world scheduler, and narrative director. See each milestone
+report for verification evidence and limits. Legacy screens still use the
+existing engine until the later UI integration gate.
 
 ```
 lib/v2/

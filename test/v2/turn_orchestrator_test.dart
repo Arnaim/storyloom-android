@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
 import 'package:storyloom/v2/application/character_engine.dart';
 import 'package:storyloom/v2/application/memory_engine.dart';
+import 'package:storyloom/v2/application/local_turn_planner.dart';
 import 'package:storyloom/v2/application/relationship_engine.dart';
 import 'package:storyloom/v2/application/timeline_repository.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
@@ -317,7 +318,9 @@ void main() {
     final entry = await repo.stage(request);
     final turn = TurnCommit(timelineId: request.targetId, requestId: request.requestId,
       expectedRevision: 0, action: request.action.text, playerAction: request.action,
-      narration: 'Replacement.', events: [WorldEvent.advanceTime(1)]);
+      narration: 'Replacement.', events: const LocalTurnPlanner().plan(
+        scenario: scenario, before: await repo.loadAt('root', 0),
+        action: request.action, revision: 1, requestId: request.requestId).events);
     var checks = 0;
     await expectLater(repo.finalize(entry, turn, checkCancellation: () {
       if (++checks == 3) throw const AiFailure(AiFailureKind.cancelled);

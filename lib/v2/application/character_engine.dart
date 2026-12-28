@@ -133,30 +133,35 @@ final class CharacterEngine {
   /// Plan local character events after the explicit player action. Goal
   /// activation is a commitment to an objective, not fabricated progress.
   /// No background clock, model call, random affection or semantic guess.
-  List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState planned, TurnIntent intent) {
-    final revision = intent.baseRevision + 1;
-    final evidence = 'turn:${intent.requestId}';
+  List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState planned, TurnIntent intent) =>
+      planCommand(scenario, planned, action: intent.action,
+        revision: intent.baseRevision + 1, requestId: intent.requestId);
+
+  List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState planned, {
+    required PlayerAction action, required int revision, required String requestId,
+  }) {
+    final evidence = 'turn:$requestId';
     final events = <WorldEvent>[];
-    final target = dialogueTarget(planned, intent.action);
+    final target = dialogueTarget(planned, action);
     if (target != null) {
-      final root = 'speech:${intent.requestId}:player';
-      final claim = memoryExcerpt(intent.action.text, 800);
+      final root = 'speech:$requestId:player';
+      final claim = memoryExcerpt(action.text, 800);
       events.add(WorldEvent.recordKnowledge(KnowledgeRecord(
         id: root, holderId: 'player', claim: claim, source: evidence,
         confidence: 100, origin: KnowledgeOrigin.witnessed,
       )));
-      events.add(WorldEvent.shareKnowledge(id: 'speech:${intent.requestId}:$target',
+      events.add(WorldEvent.shareKnowledge(id: 'speech:$requestId:$target',
         sourceId: root, speakerId: 'player', recipientId: target, evidenceId: evidence));
       events.add(WorldEvent.setCharacterActivity(target, CharacterActivity.converse, revision, evidence));
       events.add(WorldEvent.recordMemory(MemoryRecord(
-        id: 'heard:${intent.requestId}:$target', kind: MemoryKind.episodic,
+        id: 'heard:$requestId:$target', kind: MemoryKind.episodic,
         ownerId: target, text: 'The player said: $claim', importance: 65,
         evidenceId: evidence, revision: revision, origin: MemoryOrigin.playerAction,
         entityIds: ['player'],
       )));
     }
 
-    if (intent.action.kind != PlayerActionKind.opening) {
+    if (action.kind != PlayerActionKind.opening) {
       // At most four new goal activations per accepted turn. Existing active
       // goals are not advanced or penalized for lack of player attention.
       var activated = 0;
@@ -239,6 +244,8 @@ final class CharacterEngine {
     for (final profile in profiles.take(limit)) {
       final actor = state.characters[profile.id];
       final entity = scenario.actors.firstWhere((e) => e.id == profile.id);
+      final observable = playerLocation != null && state.actorLocations[profile.id] == playerLocation ||
+          profile.id == targetActorId;
       final legacy = entity.source['character'] == null;
       final personality = legacy ? profile.personality : profile.publicPersonality;
       final speech = legacy ? profile.speechStyle : profile.publicSpeechStyle;
@@ -260,12 +267,12 @@ final class CharacterEngine {
         if (speech.isNotEmpty) 'speechStyle': memoryExcerpt(speech, 400),
         'presence': playerLocation != null && state.actorLocations[profile.id] == playerLocation
             ? 'confirmedCoLocated' : profile.id == targetActorId ? 'directConversation' : 'unconfirmed',
-        if (actor != null) ...{
+        if (actor != null && observable) ...{
           'activity': actor.activity.name, 'mood': actor.mood,
           'tension': actor.tension, 'energy': actor.energy,
           'hasOwnActiveGoal': actor.activeGoalId != null,
         },
-        if (publicGoal != null) 'publicGoal': memoryExcerpt(publicGoal.objective, 300),
+        if (publicGoal != null && observable) 'publicGoal': memoryExcerpt(publicGoal.objective, 300),
         if (beliefs.isNotEmpty) 'sharedBeliefs': [
           for (final belief in beliefs.take(3))
             {'claim': memoryExcerpt(belief.claim, 240), 'confidence': belief.confidence},

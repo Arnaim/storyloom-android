@@ -243,6 +243,22 @@ void main() {
     expect(engine.outgoing(state, 'a').single.to, 'b');
   });
 
+  test('validated extraction does not count an already planned encounter twice', () {
+    final scenario = fixture();
+    final state = apply(scenario, initial(scenario), 'a', 'b', SocialSignal.conversation, 1);
+    const quote = 'Bo helped Ari carry the heavy box.';
+    final request = intent('same-turn', 0, PlayerAction.continueStory());
+    expect(engine.validateProposals(scenario: scenario, state: state,
+      intent: request, narration: quote, raw: [
+        {'from': 'a', 'to': 'b', 'signal': 'help', 'quote': quote},
+      ]), isEmpty);
+    expect(() => engine.validateProposals(scenario: scenario, state: state,
+      intent: request, narration: quote, raw: [
+        {'from': 'a', 'to': 'b', 'signal': 'expressInterest', 'quote': quote},
+      ]), throwsFormatException);
+    expect(getEdge(state, 'a', 'b').social?.positiveExperiences, 0);
+  });
+
   test('event and projection replay are deterministic, including stance and evidence', () {
     final scenario = fixture();
     final before = initial(scenario);

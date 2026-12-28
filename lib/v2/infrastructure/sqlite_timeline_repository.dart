@@ -1,12 +1,12 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../application/local_turn_planner.dart';
 import '../application/timeline_repository.dart';
 import '../application/turn_journal.dart';
 import '../domain/character_profile.dart';
 import '../domain/character_state.dart';
 import '../domain/json_value.dart';
-import '../domain/narrative_director.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
 import '../domain/scenario_definition.dart';
@@ -451,45 +451,50 @@ CREATE TABLE turn_requests (
     }
   }
 
-  /// A director snapshot is accepted only when recomputation from the exact
-  /// immutable scenario, typed action, and canonical event prefix agrees.
-  /// Older ledger entries without director events remain readable.
-  Future<void> _validateNarrativeEvent(DatabaseExecutor tx,
+  /// Recompute the complete local prefix from the immutable scenario and
+  /// typed action. Shape checks alone would allow a caller to omit a due job,
+  /// fabricate a consequence, or alter the fairness cursor. Historical replay
+  /// still uses stored events; it never executes a newer simulation engine.
+  Future<void> _validateLocalTurn(DatabaseExecutor tx,
       Map<String, Object?> row, WorldState previous, TurnCommit turn, int revision) async {
-    final indexes = <int>[
-      for (var i = 0; i < turn.events.length; i++)
-        if (turn.events[i].kind == WorldEventKind.setNarrative) i,
-    ];
+    bool reserved(WorldEvent event) =>
+        event.kind == WorldEventKind.setSimulation ||
+        event.kind == WorldEventKind.setNarrative ||
+        (event.kind == WorldEventKind.schedule && event.data['kind'] == 'world.timed.v1') ||
+        (event.kind == WorldEventKind.resolveScheduled &&
+          previous.scheduled[event.data['id']]?.kind == 'world.timed.v1') ||
+        (const {WorldEventKind.recordKnowledge, WorldEventKind.shareKnowledge}
+            .contains(event.kind) && (event.data['id'] as String).startsWith('world:'));
     final action = turn.playerAction;
-    if (indexes.isEmpty) {
-      if (action?.arcChoice != null) throw const FormatException('Arc choice requires director event');
+    if (action == null) {
+      // Keep trusted pre-M3 storage and memory-curation commands compatible,
+      // but reserve all new scheduler/director envelopes for typed turns.
+      if (turn.events.any(reserved)) {
+        throw const FormatException('World planning requires a typed player action');
+      }
       return;
     }
-    if (indexes.length != 1 || action == null) {
-      throw const FormatException('Invalid narrative event envelope');
-    }
-    final index = indexes.single;
     final rows = await tx.query('scenario_revisions',
       where: 'scenario_id = ? AND revision = ?',
       whereArgs: [row['scenario_id'], row['scenario_revision']]);
     final scenario = ScenarioDefinition.fromJson(
       decodeObject(rows.single['definition_json'] as String));
-    final prefix = turn.events.take(index).toList();
-    if (action.arcChoice != null && (prefix.isNotEmpty || index != turn.events.length - 1)) {
+    final expected = const LocalTurnPlanner().plan(scenario: scenario,
+      before: previous, action: action, revision: revision, requestId: turn.requestId);
+    final count = expected.events.length;
+    if (turn.events.length < count ||
+        canonicalJson(expected.events.map((event) => event.toJson()).toList()) !=
+        canonicalJson(turn.events.take(count).map((event) => event.toJson()).toList())) {
+      throw const FormatException('Turn events do not match the local world plan');
+    }
+    if (action.arcChoice != null && turn.events.length != count) {
       throw const FormatException('Arc preference cannot mutate world state');
     }
-    final planned = reduceWorld(previous, prefix);
-    final expected = const NarrativeDirector().advance(scenario: scenario,
-      before: previous, planned: planned, action: action, revision: revision,
-      evidenceId: 'turn:${turn.requestId}');
-    if (canonicalJson(expected.toJson()) != canonicalJson(turn.events[index].data)) {
-      throw const FormatException('Narrative state does not match local director');
-    }
-    // The observation and memory pass may append evidence, not world
-    // simulation effects that would invalidate the chosen narrative beat.
-    for (final event in turn.events.skip(index + 1)) {
+    // A completed narration may add scoped evidence, never retroactive world
+    // effects or a fabricated scheduler observation after narrative planning.
+    for (final event in turn.events.skip(count)) {
       if (!const {WorldEventKind.recordKnowledge, WorldEventKind.recordMemory,
-        WorldEventKind.socialInteraction}.contains(event.kind)) {
+        WorldEventKind.socialInteraction}.contains(event.kind) || reserved(event)) {
         throw const FormatException('Unexpected event after narrative planning');
       }
     }
@@ -518,7 +523,7 @@ CREATE TABLE turn_requests (
         final revision = current + 1;
         final previous = _snapshot(row, 'head_json');
         await _validateCharacterAndMemoryEvents(tx, row, previous, turn, revision);
-        await _validateNarrativeEvent(tx, row, previous, turn, revision);
+        await _validateLocalTurn(tx, row, previous, turn, revision);
         final state = reduceWorld(previous, turn.events);
 
         await tx.insert('turns', {

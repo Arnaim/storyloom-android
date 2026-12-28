@@ -3,6 +3,7 @@ import 'character_state.dart';
 import 'json_value.dart';
 import 'narrative_models.dart';
 import 'scenario_definition.dart';
+import 'simulation_models.dart';
 import 'social_models.dart';
 import 'social_rules.dart';
 import 'world_records.dart';
@@ -12,7 +13,7 @@ enum WorldEventKind {
   advanceTime, moveActor, setFact, setRelationship, recordKnowledge,
   recordMemory, schedule, resolveScheduled, setRandomState, changeMemoryStatus,
   initializeCharacter, setCharacterActivity, characterSignal, updateCharacterGoal, shareKnowledge,
-  socialInteraction, setNarrative,
+  socialInteraction, setNarrative, setSimulation,
 }
 
 /// Versioned, validated event envelope. AI responses must never write this
@@ -46,6 +47,9 @@ final class WorldEvent {
 
   factory WorldEvent.setNarrative(NarrativeState value) =>
       WorldEvent._(WorldEventKind.setNarrative, value.toJson());
+
+  factory WorldEvent.setSimulation(SimulationState value) =>
+      WorldEvent._(WorldEventKind.setSimulation, value.toJson());
 
   factory WorldEvent.socialInteraction(SocialInteraction value) =>
       WorldEvent._(WorldEventKind.socialInteraction, value.toJson());
@@ -140,6 +144,7 @@ final class WorldEvent {
       WorldEventKind.setRelationship =>
           WorldEvent.setRelationship(RelationshipState.fromJson(data)),
       WorldEventKind.setNarrative => WorldEvent.setNarrative(NarrativeState.fromJson(data)),
+      WorldEventKind.setSimulation => WorldEvent.setSimulation(SimulationState.fromJson(data)),
       WorldEventKind.socialInteraction => WorldEvent.socialInteraction(SocialInteraction.fromJson(data)),
       WorldEventKind.recordKnowledge =>
           WorldEvent.recordKnowledge(KnowledgeRecord.fromJson(data)),
@@ -191,6 +196,7 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
   final memories = Map<String, MemoryRecord>.of(previous.memories);
   final scheduled = Map<String, ScheduledWorldEvent>.of(previous.scheduled);
   var narrative = previous.narrative;
+  var simulation = previous.simulation;
 
   for (final event in events) {
     final data = event.data;
@@ -351,6 +357,13 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
           throw const FormatException('Invalid narrative event chronology');
         }
         narrative = next;
+      case WorldEventKind.setSimulation:
+        final next = SimulationState.fromJson(data);
+        if (next.minute != minute || next.revision <= (simulation?.revision ?? 0) ||
+            next.minute < (simulation?.minute ?? 0)) {
+          throw const FormatException('Invalid simulation event chronology');
+        }
+        simulation = next;
       case WorldEventKind.setRandomState:
         random = data['state'] as int;
     }
@@ -364,6 +377,6 @@ WorldState reduceWorld(WorldState previous, Iterable<WorldEvent> events) {
     playerName: previous.playerName, minute: minute, randomState: random,
     locationIds: previous.locationIds, actorLocations: actors,
     characters: characters, facts: facts, relationships: relationships, knowledge: knowledge,
-    memories: memories, scheduled: scheduled, narrative: narrative,
+    memories: memories, scheduled: scheduled, narrative: narrative, simulation: simulation,
   );
 }

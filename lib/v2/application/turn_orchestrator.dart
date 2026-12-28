@@ -4,8 +4,10 @@ import '../domain/narrative_director.dart';
 import '../domain/narrative_models.dart';
 import '../domain/player_action.dart';
 import '../domain/world_event.dart';
+import '../domain/world_simulation.dart';
 import 'ai_gateway.dart';
 import 'character_engine.dart';
+import 'local_turn_planner.dart';
 import 'memory_engine.dart';
 import 'relationship_engine.dart';
 import 'timeline_repository.dart';
@@ -24,6 +26,7 @@ final class TurnOrchestrator {
     this.characters = const CharacterEngine(),
     this.relationships = const RelationshipEngine(),
     this.director = const NarrativeDirector(),
+    this.simulation = const WorldSimulation(),
   });
 
   final TimelineRepository timelines;
@@ -34,6 +37,7 @@ final class TurnOrchestrator {
   final CharacterEngine characters;
   final RelationshipEngine relationships;
   final NarrativeDirector director;
+  final WorldSimulation simulation;
   final Map<String, AiCancellation> _active = {};
   final Map<String, Completer<void>> _settled = {};
   bool _closing = false;
@@ -92,26 +96,12 @@ final class TurnOrchestrator {
       final history = await timelines.history(intent.sourceId,
         throughRevision: intent.baseRevision, limit: 8);
       token.check();
-      final events = characters.bootstrap(scenario, before, intent.baseRevision + 1).toList();
-      final initialized = reduceWorld(before, events);
-      final playerEvents = planAction(initialized, intent.action, intent.baseRevision);
-      events.addAll(playerEvents);
-      final afterAction = reduceWorld(initialized, playerEvents);
-      final characterEvents = intent.action.arcChoice == null
-          ? characters.planTurn(scenario, afterAction, intent) : <WorldEvent>[];
-      events.addAll(characterEvents);
-      final characterPlanned = reduceWorld(afterAction, characterEvents);
-      final socialEvents = relationships.planTurn(scenario, characterPlanned, intent);
-      events.addAll(socialEvents);
-      final simulated = reduceWorld(characterPlanned, socialEvents);
-      // M7's local simulation events will be applied before this boundary.
-      // The director consumes canonical state, never LLM-invented arc progress.
-      final direction = director.advance(scenario: scenario, before: before,
-        planned: simulated, action: intent.action, revision: intent.baseRevision + 1,
-        evidenceId: 'turn:${intent.requestId}');
-      final directionEvent = WorldEvent.setNarrative(direction);
-      events.add(directionEvent);
-      final planned = reduceWorld(simulated, [directionEvent]);
+      final local = LocalTurnPlanner(characters: characters,
+        relationships: relationships, simulation: simulation, director: director)
+          .plan(scenario: scenario, before: before, action: intent.action,
+            revision: intent.baseRevision + 1, requestId: intent.requestId);
+      final events = local.events.toList();
+      final planned = local.state;
       final choice = intent.action.arcChoice;
       final narration = choice == null
           ? await _generate(context.narration(intent: intent, scenario: scenario,
@@ -125,7 +115,16 @@ final class TurnOrchestrator {
       if (intent.extractObservations && choice == null) {
         // Optional second call only. No implicit escalation or retry.
         final analysisRequest = context.extraction(intent, narration.text,
-          socialActors: relationships.observableActors(scenario, planned));
+          socialActors: relationships.observableActors(scenario, planned),
+          plannedSocialDirections: [
+            for (final edge in planned.relationships.values)
+              if (edge.from != 'player' && edge.to != 'player' &&
+                  edge.social?.lastRevision == intent.baseRevision + 1 &&
+                  planned.actorLocations['player'] != null &&
+                  planned.actorLocations[edge.from] == planned.actorLocations['player'] &&
+                  planned.actorLocations[edge.to] == planned.actorLocations['player'])
+                {'from': edge.from, 'to': edge.to},
+          ]);
         final result = await _generate(analysisRequest, token);
         extraction = result;
         observationEvents.addAll(context.validateObservations(result.text, narration.text, intent.requestId));

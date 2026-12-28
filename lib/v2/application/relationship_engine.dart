@@ -1,5 +1,6 @@
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
+import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
@@ -37,12 +38,17 @@ final class RelationshipEngine {
   /// Neutral free-form speech does not infer emotions, consent or intentions.
   /// Explicit gestures affect the recipient's perspective. Romantic stance
   /// is always the holder's own choice, never an automatic reciprocal update.
-  List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState state, TurnIntent intent) {
-    final target = characters.dialogueTarget(state, intent.action);
+  List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState state, TurnIntent intent) =>
+      planCommand(scenario, state, action: intent.action,
+        revision: intent.baseRevision + 1, requestId: intent.requestId);
+
+  List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState state, {
+    required PlayerAction action, required int revision, required String requestId,
+  }) {
+    final target = characters.dialogueTarget(state, action);
     if (target == null) return const [];
-    final revision = intent.baseRevision + 1;
-    final evidence = 'turn:${intent.requestId}';
-    final gesture = intent.action.socialGesture;
+    final evidence = 'turn:$requestId';
+    final gesture = action.socialGesture;
     final ownSignal = switch (gesture) {
       SocialGesture.expressInterest => SocialSignal.expressInterest,
       SocialGesture.declineInterest => SocialSignal.declineInterest,
@@ -64,8 +70,8 @@ final class RelationshipEngine {
     ];
     if (recipientSignal != SocialSignal.conversation) {
       events.add(WorldEvent.recordMemory(MemoryRecord(
-        id: 'social-gesture:${intent.requestId}:$target', ownerId: target,
-        kind: MemoryKind.relationship, text: 'The player said: ${intent.action.text}',
+        id: 'social-gesture:$requestId:$target', ownerId: target,
+        kind: MemoryKind.relationship, text: 'The player said: ${action.text}',
         importance: recipientSignal == SocialSignal.insult ? 85 : 65,
         evidenceId: evidence, revision: revision, origin: MemoryOrigin.playerAction,
         entityIds: ['player'],
@@ -124,9 +130,13 @@ final class RelationshipEngine {
           visible[from]?.name.toLowerCase() == visible[to]?.name.toLowerCase() ||
           signal == null || !extractable.contains(signal) || quote.length > 240 ||
           !narration.contains(quote) || !mentions.contains(from) || !mentions.contains(to) ||
-          !directions.add(key) || edge(current, from, to)?.social?.lastRevision == revision) {
+          !directions.add(key)) {
         throw const FormatException('Invalid witnessed social evidence');
       }
+      // A locally simulated encounter already owns this directional update.
+      // Validate the proposal first, then avoid counting the same turn twice.
+      // Invalid signals, private actors and fabricated quotes still fail.
+      if (edge(current, from, to)?.social?.lastRevision == revision) continue;
       // Repeated exact narration cannot repeatedly award an experience.
       final repeated = current.memories.values.any((m) => m.ownerId == from &&
           m.kind == MemoryKind.relationship && m.origin == MemoryOrigin.observation &&

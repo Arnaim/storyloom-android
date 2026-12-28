@@ -16,12 +16,14 @@ String arcChoiceText(ArcChoice choice) => switch (choice) {
 final class ArcCondition {
   ArcCondition({required this.kind, required String key, this.value, this.minute})
       : key = requireText(key, 'condition key') {
+    final conditionMinute = minute;
+    final conditionValue = value;
     if (key.length > 512 || (value?.length ?? 0) > 2000 ||
         (kind == ArcConditionKind.minuteAtLeast
-          ? minute == null || minute < 0 || value != null || key != 'clock'
-          : minute != null ||
+          ? conditionMinute == null || conditionMinute < 0 || conditionValue != null || key != 'clock'
+          : conditionMinute != null ||
             ((kind == ArcConditionKind.factEquals || kind == ArcConditionKind.goalCompleted)
-              ? value == null || value.trim().isEmpty : value != null))) {
+              ? conditionValue == null || conditionValue.trim().isEmpty : conditionValue != null))) {
       throw const FormatException('Invalid narrative condition');
     }
   }
