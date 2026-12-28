@@ -1,0 +1,405 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:storyloom/v2/application/ai_gateway.dart';
+import 'package:storyloom/v2/application/timeline_repository.dart';
+import 'package:storyloom/v2/application/turn_journal.dart';
+import 'package:storyloom/v2/application/turn_orchestrator.dart';
+import 'package:storyloom/v2/domain/json_value.dart';
+import 'package:storyloom/v2/domain/player_action.dart';
+import 'package:storyloom/v2/domain/scenario_definition.dart';
+import 'package:storyloom/v2/domain/world_event.dart';
+import 'package:storyloom/v2/domain/world_records.dart';
+import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
+
+typedef _Script = Stream<AiStreamEvent> Function(AiRequest, AiCancellation);
+
+final class _Gateway implements AiGateway {
+  final scripts = <_Script>[];
+  final calls = <AiRequest>[];
+  @override
+  Stream<AiStreamEvent> generate(AiRequest request, AiCancellation cancellation) {
+    calls.add(request);
+    if (scripts.isEmpty) throw StateError('Unexpected AI request');
+    return scripts.removeAt(0)(request, cancellation);
+  }
+
+  @override
+  Future<List<AiModel>> discover(AiProfile profile, AiCancellation cancellation) async => [];
+}
+
+AiCompleted _completed(String text) => AiCompleted(
+  text: text, usage: const AiUsage(totalTokens: 10),
+  attempts: 1, estimatedInputTokens: 50,
+);
+
+_Script _reply(String text) => (_, _) async* {
+  yield AiDelta(text);
+  yield _completed(text);
+};
+
+Matcher _failure(AiFailureKind kind) =>
+    isA<AiFailure>().having((e) => e.kind, 'kind', kind);
+
+void main() {
+  sqfliteFfiInit();
+  final factory = databaseFactoryFfi;
+  final profile = AiProfile(id: 'test-free', provider: AiProvider.openRouter,
+    model: 'openrouter/free', freeOnly: true, supportsJson: true);
+  final scenario = ScenarioDefinition(
+    id: 'fixture', revision: 1, title: 'Fixture',
+    rating: AudienceRating.general, rpgEnabled: false,
+    actors: [
+      ScenarioEntity(id: 'npc:a', name: 'Ari', source: {'personality': 'Curious'}),
+      ScenarioEntity(id: 'npc:b', name: 'Bo', source: {'personality': 'Cautious'}),
+    ],
+    locations: [
+      ScenarioEntity(id: 'location:hall', name: 'Hall', source: {}),
+    ],
+    source: {'rules': 'Respect the player.', 'opening_scene': 'A quiet hall.'},
+  );
+
+  late Directory temp;
+  late String path;
+  late SqliteTimelineRepository repo;
+  late _Gateway gateway;
+  late TurnOrchestrator engine;
+
+  void setupEngine() {
+    gateway = _Gateway();
+    engine = TurnOrchestrator(timelines: repo, journal: repo, gateway: gateway);
+  }
+
+  TurnIntent intent(String requestId, int head, {
+    String timeline = 'root', PlayerAction? action, bool extract = false,
+    int budget = 8000, String? branchId, int? branchRevision,
+  }) => TurnIntent(
+    requestId: requestId, sourceId: timeline, expectedHead: head,
+    action: action ?? PlayerAction.say('Hello'), profile: profile,
+    extractObservations: extract, inputTokenBudget: budget,
+    branchId: branchId, branchRevision: branchRevision,
+  );
+
+  Future<void> reopen() async {
+    await repo.close();
+    repo = await SqliteTimelineRepository.open(factory: factory, path: path);
+    setupEngine();
+  }
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('storyloom-m3-');
+    path = p.join(temp.path, SqliteTimelineRepository.databaseName);
+    repo = await SqliteTimelineRepository.open(factory: factory, path: path);
+    setupEngine();
+    await repo.create(timelineId: 'root', scenario: scenario,
+      mode: ExperienceMode.livingWorld, playerName: 'Player', randomSeed: 7);
+  });
+
+  tearDown(() async {
+    await repo.close();
+    await temp.delete(recursive: true);
+  });
+
+  test('opening, speech, action, explicit wait and move commit local chronology', () async {
+    final actions = [PlayerAction.opening(), PlayerAction.say('Hello'),
+      PlayerAction.act('Look around'), PlayerAction.continueStory(),
+      PlayerAction.wait(30), PlayerAction.move('location:hall')];
+    final minutes = [0, 1, 6, 11, 41, 46];
+    for (var i = 0; i < actions.length; i++) {
+      gateway.scripts.add(_reply('Scene $i.'));
+      final result = await engine.submit(intent('r$i', i, action: actions[i]));
+      expect(result.revision, i + 1);
+      expect(result.state.minute, minutes[i]);
+      expect(result.turn.playerAction?.kind, actions[i].kind);
+      expect(result.narrationUsage?.totalTokens, 10);
+      expect((await repo.lookup('r$i'))?.status, TurnStatus.committed);
+    }
+    expect(gateway.calls, hasLength(6));
+    expect((await repo.head('root')).state.actorLocations['player'], 'location:hall');
+    expect((await repo.history('root')).last.playerAction?.destinationId, 'location:hall');
+  });
+
+  test('draft streaming is not committed before completion', () async {
+    final observed = Completer<void>();
+    final release = Completer<void>();
+    gateway.scripts.add((_, _) async* {
+      yield const AiDelta('A door');
+      await release.future;
+      yield const AiDelta(' opens.');
+      yield _completed('A door opens.');
+    });
+    final drafts = <String>[];
+    final task = engine.submit(intent('draft', 0), onDraft: (text) {
+      drafts.add(text);
+      if (!observed.isCompleted) observed.complete();
+    });
+    await observed.future;
+    expect((await repo.lookup('draft'))?.status, TurnStatus.pending);
+    expect(await repo.history('root'), isEmpty);
+    expect((await repo.head('root')).state.minute, 0);
+    release.complete();
+    final result = await task;
+    expect(drafts.join(), result.turn.narration);
+    expect((await repo.head('root')).revision, 1);
+  });
+
+  test('same committed intent is idempotent even after another turn', () async {
+    gateway.scripts.addAll([_reply('First.'), _reply('Second.')]);
+    final first = intent('same', 0);
+    await engine.submit(first);
+    await engine.submit(intent('next', 1));
+    final retry = await engine.submit(first);
+    expect(retry.alreadyCommitted, isTrue);
+    expect(retry.revision, 1);
+    expect(retry.state.minute, 1);
+    expect(gateway.calls, hasLength(2));
+    await expectLater(engine.submit(intent('same', 0, action: PlayerAction.say('Different'))),
+      throwsA(isA<RequestConflict>()));
+    expect((await repo.head('root')).revision, 2);
+  });
+
+  test('failed stream preserves state and requires explicit retry', () async {
+    gateway.scripts.add((_, _) async* {
+      yield const AiDelta('Partial');
+      throw const AiFailure(AiFailureKind.network);
+    });
+    final request = intent('failure', 0);
+    await expectLater(engine.submit(request), throwsA(_failure(AiFailureKind.network)));
+    expect(await repo.history('root'), isEmpty);
+    expect((await repo.lookup('failure'))?.status, TurnStatus.failed);
+    await expectLater(engine.submit(request), throwsA(isA<TurnNotRetryable>()));
+    expect(gateway.calls, hasLength(1));
+    gateway.scripts.add(_reply('Recovered.'));
+    expect((await engine.submit(request, retry: true)).revision, 1);
+    expect((await repo.lookup('failure'))?.attempt, 2);
+  });
+
+  test('cancellation after draft leaves no turn and no elapsed time', () async {
+    gateway.scripts.add((_, token) async* {
+      yield const AiDelta('Draft');
+      token.check();
+      yield _completed('Draft');
+    });
+    await expectLater(engine.submit(intent('cancel', 0),
+      onDraft: (_) { engine.cancel('cancel'); }),
+      throwsA(_failure(AiFailureKind.cancelled)));
+    expect((await repo.lookup('cancel'))?.status, TurnStatus.cancelled);
+    expect(await repo.history('root'), isEmpty);
+    expect((await repo.head('root')).state.minute, 0);
+    expect(engine.cancel('cancel'), isFalse);
+  });
+
+  test('missing completion and mismatched final text never commit', () async {
+    gateway.scripts.addAll([
+      (_, _) async* { yield const AiDelta('Draft only'); },
+      (_, _) async* {
+        yield const AiDelta('One');
+        yield _completed('Two');
+      },
+    ]);
+    for (final id in ['missing', 'mismatch']) {
+      await expectLater(engine.submit(intent(id, 0)), throwsA(_failure(AiFailureKind.protocol)));
+      expect((await repo.lookup(id))?.status, TurnStatus.failed);
+    }
+    expect(await repo.history('root'), isEmpty);
+  });
+
+  test('stale head, invalid move and tiny budget are rejected before AI', () async {
+    await expectLater(engine.submit(intent('stale', 1)), throwsA(isA<RevisionConflict>()));
+    await expectLater(engine.submit(intent('move', 0, action: PlayerAction.move('missing'))),
+      throwsFormatException);
+    await expectLater(engine.submit(intent('budget', 0, budget: 1)),
+      throwsA(_failure(AiFailureKind.budget)));
+    expect(gateway.calls, isEmpty);
+    expect(await repo.lookup('stale'), isNull);
+    expect((await repo.lookup('move'))?.status, TurnStatus.failed);
+    expect(await repo.history('root'), isEmpty);
+  });
+
+  test('persistent ownership prevents concurrent generation and direct writes', () async {
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    gateway.scripts.add((_, _) async* {
+      entered.complete();
+      await release.future;
+      yield _completed('Only one.');
+    });
+    final first = engine.submit(intent('first', 0));
+    await entered.future;
+    final otherEngine = TurnOrchestrator(timelines: repo, journal: repo, gateway: gateway);
+    await expectLater(otherEngine.submit(intent('second', 0)), throwsA(isA<TurnBusy>()));
+    await expectLater(repo.commit(TurnCommit(timelineId: 'root', requestId: 'raw',
+      expectedRevision: 0, action: 'x', narration: 'y', events: [])),
+      throwsA(isA<TurnBusy>()));
+    release.complete();
+    await first;
+    expect(gateway.calls, hasLength(1));
+  });
+
+  test('crash recovery marks interrupted and does not auto-submit', () async {
+    final request = intent('interrupted', 0, action: PlayerAction.wait(12));
+    final old = await repo.stage(request);
+    await reopen();
+    expect(await repo.recoverInterrupted(), 1);
+    final saved = (await repo.lookup('interrupted'))!;
+    expect(saved.status, TurnStatus.interrupted);
+    expect(canonicalJson(saved.intent.toJson()), canonicalJson(request.toJson()));
+    expect(gateway.calls, isEmpty);
+    expect(await repo.pending(), isEmpty);
+    expect(await repo.history('root'), isEmpty);
+    final newAttempt = await repo.stage(saved.intent, retry: true);
+    expect(newAttempt.attempt, old.attempt + 1);
+    final turn = TurnCommit(timelineId: 'root', requestId: old.intent.requestId,
+      expectedRevision: 0, action: request.action.text, playerAction: request.action,
+      narration: 'Old process.', events: [WorldEvent.advanceTime(12)]);
+    await expectLater(repo.finalize(old, turn, checkCancellation: () {}),
+      throwsA(isA<TurnBusy>()));
+    await repo.finishFailure('interrupted', newAttempt.attempt, TurnStatus.failed, 'test');
+    gateway.scripts.add(_reply('Recovered safely.'));
+    expect((await engine.submit(saved.intent, retry: true)).state.minute, 12);
+  });
+
+  test('regeneration creates an alternative only after successful completion', () async {
+    gateway.scripts.addAll([_reply('Original A.'), _reply('Original B.')]);
+    await engine.submit(intent('a', 0, action: PlayerAction.wait(10)));
+    await engine.submit(intent('b', 1, action: PlayerAction.act('Leave')));
+    final before = canonicalJson((await repo.head('root')).state.toJson());
+    final rewrite = await engine.regeneration(requestId: 'rewrite', sourceId: 'root',
+      expectedHead: 2, replaceRevision: 1, branchId: 'alternative', profile: profile);
+    expect(rewrite.action.kind, PlayerActionKind.wait);
+    expect(rewrite.action.minutes, 10);
+    gateway.scripts.add((_, _) async* {
+      throw const AiFailure(AiFailureKind.policy);
+    });
+    await expectLater(engine.submit(rewrite), throwsA(_failure(AiFailureKind.policy)));
+    expect(await repo.list(), hasLength(1));
+    gateway.scripts.add(_reply('Alternative A.'));
+    final outcome = await engine.submit(rewrite, retry: true);
+    expect(outcome.timelineId, 'alternative');
+    expect(outcome.state.minute, 10);
+    expect((await repo.history('alternative')).single.narration, 'Alternative A.');
+    expect((await repo.history('root')).map((t) => t.narration), ['Original A.', 'Original B.']);
+    expect(canonicalJson((await repo.head('root')).state.toJson()), before);
+    final count = gateway.calls.length;
+    expect((await engine.submit(rewrite)).alreadyCommitted, isTrue);
+    expect(gateway.calls, hasLength(count));
+  });
+
+  test('editing a historical action preserves inherited prefix and future original', () async {
+    gateway.scripts.addAll([_reply('A.'), _reply('B.'), _reply('C.')]);
+    await engine.submit(intent('a', 0));
+    await engine.submit(intent('b', 1));
+    await engine.submit(intent('c', 2));
+    final edit = await engine.regeneration(requestId: 'edit', sourceId: 'root',
+      expectedHead: 3, replaceRevision: 2, branchId: 'edited', profile: profile,
+      editedAction: PlayerAction.wait(20));
+    gateway.scripts.add(_reply('Edited B.'));
+    final result = await engine.submit(edit);
+    expect(result.state.minute, 21);
+    expect((await repo.history('edited')).map((t) => t.narration), ['A.', 'Edited B.']);
+    expect((await repo.history('root')).map((t) => t.narration), ['A.', 'B.', 'C.']);
+  });
+
+  test('cancellation at last transaction guard rolls back fork and ledger', () async {
+    gateway.scripts.add(_reply('Original.'));
+    await engine.submit(intent('original', 0));
+    final request = intent('fork-cancel', 1, branchId: 'cancelled-branch', branchRevision: 0);
+    final entry = await repo.stage(request);
+    final turn = TurnCommit(timelineId: request.targetId, requestId: request.requestId,
+      expectedRevision: 0, action: request.action.text, playerAction: request.action,
+      narration: 'Replacement.', events: [WorldEvent.advanceTime(1)]);
+    var checks = 0;
+    await expectLater(repo.finalize(entry, turn, checkCancellation: () {
+      if (++checks == 3) throw const AiFailure(AiFailureKind.cancelled);
+    }), throwsA(_failure(AiFailureKind.cancelled)));
+    expect(checks, 3);
+    expect(await repo.list(), hasLength(1));
+    expect((await repo.lookup('fork-cancel'))?.status, TurnStatus.pending);
+    expect((await repo.history('root')).single.narration, 'Original.');
+    await repo.finishFailure('fork-cancel', entry.attempt, TurnStatus.cancelled, 'cancelled');
+  });
+
+  test('SQLite failure after branch creation rolls back all changes', () async {
+    gateway.scripts.add(_reply('Original.'));
+    await engine.submit(intent('original', 0));
+    final db = await factory.openDatabase(path);
+    await db.execute('''
+CREATE TRIGGER fail_journal BEFORE UPDATE OF status ON turn_requests
+WHEN NEW.status = 'committed'
+BEGIN SELECT RAISE(ABORT, 'injected failure'); END
+''');
+    final request = intent('rollback', 1, branchId: 'failed-branch', branchRevision: 0);
+    gateway.scripts.add(_reply('Should not commit.'));
+    await expectLater(engine.submit(request), throwsA(isA<DatabaseException>()));
+    expect(await repo.list(), hasLength(1));
+    expect((await repo.lookup('rollback'))?.status, TurnStatus.failed);
+    expect((await repo.history('root')).single.narration, 'Original.');
+    await db.execute('DROP TRIGGER fail_journal');
+    gateway.scripts.add(_reply('Committed after retry.'));
+    expect((await engine.submit(request, retry: true)).timelineId, 'failed-branch');
+  });
+
+  test('optional extraction accepts only evidenced player observations', () async {
+    gateway.scripts.addAll([
+      _reply('A bell rings. The door opens.'),
+      _reply('{"observations":[{"quote":"A bell rings."}]}'),
+    ]);
+    final result = await engine.submit(intent('extract', 0, extract: true));
+    expect(gateway.calls.map((r) => r.task), [AiTask.narration, AiTask.extraction]);
+    expect(result.state.knowledge.values.single.holderId, 'player');
+    expect(result.state.knowledge.values.single.claim, 'A bell rings.');
+    expect(result.state.facts, isEmpty);
+    expect(result.extractionUsage?.totalTokens, 10);
+  });
+
+  test('invalid extracted evidence or unknown schema rejects entire turn', () async {
+    gateway.scripts.addAll([
+      _reply('A bell rings.'), _reply('{"observations":[{"quote":"Invented."}]}'),
+      _reply('A bell rings.'), _reply('{"observations":[],"moveActor":"npc:a"}'),
+    ]);
+    for (final id in ['invented', 'unknown']) {
+      await expectLater(engine.submit(intent(id, 0, extract: true)), throwsFormatException);
+      expect((await repo.lookup(id))?.status, TurnStatus.failed);
+    }
+    expect(await repo.history('root'), isEmpty);
+    expect((await repo.head('root')).state.knowledge, isEmpty);
+  });
+
+  test('context excludes private persisted NPC knowledge and memories', () async {
+    await repo.commit(TurnCommit(timelineId: 'root', requestId: 'seed',
+      expectedRevision: 0, action: 'seed', narration: 'Public event.', events: [
+        WorldEvent.recordKnowledge(KnowledgeRecord(id: 'private', holderId: 'npc:a',
+          claim: 'NPC_SECRET_123', source: 'private', confidence: 80)),
+        WorldEvent.recordMemory(MemoryRecord(id: 'private-memory', ownerId: 'npc:b',
+          kind: MemoryKind.episodic, text: 'NPC_MEMORY_456', importance: 90, evidenceId: 'seed')),
+        WorldEvent.recordKnowledge(KnowledgeRecord(id: 'public', holderId: 'player',
+          claim: 'PLAYER_OBSERVATION', source: 'seed', confidence: 60)),
+      ]));
+    gateway.scripts.add(_reply('Next.'));
+    await engine.submit(intent('context', 1));
+    final prompt = gateway.calls.single.messages.map((m) => m.text).join();
+    expect(prompt, contains('PLAYER_OBSERVATION'));
+    expect(prompt, isNot(contains('NPC_SECRET_123')));
+    expect(prompt, isNot(contains('NPC_MEMORY_456')));
+  });
+
+  test('schema 1 v2 database upgrades without changing existing committed turns', () async {
+    await repo.commit(TurnCommit(timelineId: 'root', requestId: 'm1',
+      expectedRevision: 0, action: 'old', narration: 'Old turn.', events: [
+        WorldEvent.advanceTime(4),
+      ]));
+    final db = await factory.openDatabase(path);
+    await db.execute('DROP TABLE turn_requests');
+    await db.execute('PRAGMA user_version = 1');
+    await reopen();
+    expect((await repo.head('root')).state.minute, 4);
+    expect((await repo.history('root')).single.narration, 'Old turn.');
+    expect(await repo.pending(), isEmpty);
+    gateway.scripts.add(_reply('New turn.'));
+    expect((await engine.submit(intent('m3', 1))).revision, 2);
+    expect((await repo.history('root')).first.playerAction, isNull);
+  });
+}
