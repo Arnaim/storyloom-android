@@ -9,14 +9,14 @@ import 'provider_protocol.dart';
 /// No provider SDK, fallback service, implicit model switch or hidden API call.
 /// All outbound destinations derive from the explicitly selected profile.
 final class ProviderGateway implements AiGateway {
-  ProviderGateway({required AiSecretStore secrets, AiTransport? transport})
-      : _secrets = secrets, _transport = transport ?? HttpAiTransport();
+  ProviderGateway({required this.secrets, AiTransport? transport})
+      : _transport = transport ?? HttpAiTransport();
 
-  final AiSecretStore _secrets;
+  final AiSecretStore secrets;
   final AiTransport _transport;
 
   Future<String?> _credential(AiProfile profile, AiCancellation cancellation) async {
-    final secret = await _interrupt(_secrets.read(profile), cancellation);
+    final secret = await _interrupt(secrets.read(profile), cancellation);
     final key = secret?.trim();
     if (key == null || key.isEmpty) {
       if (profile.provider != AiProvider.custom) {
@@ -77,19 +77,20 @@ final class ProviderGateway implements AiGateway {
     AiWireResponse? response;
     StreamIterator<String>? iterator;
     try {
-      response = await _interrupt(
+      final opened = await _interrupt<AiWireResponse>(
         _transport.send(generationRequest(request, key), token), token,
       );
-      if (response.status < 200 || response.status >= 300) {
-        throw await _httpFailure(response, token);
+      response = opened;
+      if (opened.status < 200 || opened.status >= 300) {
+        throw await _httpFailure(opened, token);
       }
-      final type = response.headers['content-type']?.toLowerCase();
+      final type = opened.headers['content-type']?.toLowerCase();
       if (type != null && !type.contains('text/event-stream')) {
         throw const AiFailure(AiFailureKind.protocol);
       }
       final decoder = ProviderStreamDecoder(request.profile.provider);
       final output = StringBuffer();
-      iterator = StreamIterator(sseData(response.body));
+      iterator = StreamIterator(sseData(opened.body));
       while (await _interrupt(iterator.moveNext(), token)) {
         token.check();
         final delta = decoder.accept(iterator.current);
