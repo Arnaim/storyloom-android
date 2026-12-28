@@ -68,12 +68,14 @@ final class ArcStep {
 
 final class NarrativeArc {
   NarrativeArc({required String id, required this.kind, required int priority,
-    required this.publicTitle, required Iterable<ArcCondition> activateWhen,
-    required Iterable<ArcCondition> failWhen, required Iterable<ArcStep> steps})
+    required this.publicTitle, this.publicResolution, this.publicFailure,
+    required Iterable<ArcCondition> activateWhen, required Iterable<ArcCondition> failWhen,
+    required Iterable<ArcStep> steps, Iterable<ArcCondition> outcomeRevealWhen = const []})
       : id = requireText(id, 'arc ID'), priority = requireInt(priority, 'arc priority'),
         activateWhen = List.unmodifiable(activateWhen), failWhen = List.unmodifiable(failWhen),
-        steps = List.unmodifiable(steps) {
+        steps = List.unmodifiable(steps), outcomeRevealWhen = List.unmodifiable(outcomeRevealWhen) {
     if (id.length > 128 || priority > 100 || (publicTitle?.length ?? 0) > 160 ||
+        (publicResolution?.length ?? 0) > 400 || (publicFailure?.length ?? 0) > 400 ||
         this.steps.isEmpty || this.steps.length > 12 ||
         this.steps.map((s) => s.id).toSet().length != this.steps.length) {
       throw const FormatException('Invalid narrative arc');
@@ -82,8 +84,8 @@ final class NarrativeArc {
   final String id;
   final ArcKind kind;
   final int priority;
-  final String? publicTitle;
-  final List<ArcCondition> activateWhen, failWhen;
+  final String? publicTitle, publicResolution, publicFailure;
+  final List<ArcCondition> activateWhen, failWhen, outcomeRevealWhen;
   final List<ArcStep> steps;
   factory NarrativeArc.fromJson(Object? raw) {
     final data = jsonObject(raw);
@@ -91,6 +93,9 @@ final class NarrativeArc {
       kind: ArcKind.values.byName((data['kind'] ?? 'custom') as String),
       priority: requireInt(data['priority'] ?? 50, 'priority'),
       publicTitle: data['publicTitle'] as String?,
+      publicResolution: data['publicResolution'] as String?,
+      publicFailure: data['publicFailure'] as String?,
+      outcomeRevealWhen: arcConditions(data['outcomeRevealWhen']),
       activateWhen: arcConditions(data['activateWhen']), failWhen: arcConditions(data['failWhen']),
       steps: requireList(data['steps'], 'steps').map(ArcStep.fromJson));
   }
