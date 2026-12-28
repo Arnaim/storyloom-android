@@ -81,7 +81,7 @@ final class ProviderGateway implements AiGateway {
         _transport.send(generationRequest(request, key), token), token,
       );
       if (response.status < 200 || response.status >= 300) {
-        throw statusFailure(response.status, response.headers);
+        throw await _httpFailure(response, token);
       }
       final type = response.headers['content-type']?.toLowerCase();
       if (type != null && !type.contains('text/event-stream')) {
@@ -135,7 +135,7 @@ final class ProviderGateway implements AiGateway {
         );
         try {
           if (response.status < 200 || response.status >= 300) {
-            throw statusFailure(response.status, response.headers);
+            throw await _httpFailure(response, scope.token);
           }
           final bytes = await _interrupt(
             boundedBody(response.body, 8 * 1024 * 1024)
@@ -166,6 +166,22 @@ final class ProviderGateway implements AiGateway {
       scope.close();
     }
   }
+}
+
+Future<AiFailure> _httpFailure(AiWireResponse response, AiCancellation token) async {
+  final base = statusFailure(response.status, response.headers);
+  if (const {400, 403, 422}.contains(response.status)) {
+    try {
+      final bytes = await _interrupt(
+        boundedBody(response.body, 64 * 1024).expand((bytes) => bytes).toList(),
+        token,
+      );
+      return policyFailureFromBody(utf8.decode(bytes), response.status) ?? base;
+    } catch (_) {
+      token.check();
+    }
+  }
+  return base;
 }
 
 Future<T> _interrupt<T>(Future<T> work, AiCancellation token) {
