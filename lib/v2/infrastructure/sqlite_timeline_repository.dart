@@ -3,6 +3,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../application/timeline_repository.dart';
 import '../application/turn_journal.dart';
+import '../domain/character_profile.dart';
+import '../domain/character_state.dart';
 import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
@@ -353,6 +355,70 @@ CREATE TABLE turn_requests (
         return List.unmodifiable(segments.reversed.expand((turns) => turns));
       });
 
+  Future<void> _validateCharacterAndMemoryEvents(DatabaseExecutor tx,
+      Map<String, Object?> row, WorldState previous, TurnCommit turn, int revision) async {
+    final initialized = <String>{};
+    Map<String, CharacterProfile>? profiles;
+    ScenarioDefinition? definition;
+    Future<CharacterProfile> profileFor(String actorId) async {
+      if (profiles == null) {
+        final rows = await tx.query('scenario_revisions',
+          where: 'scenario_id = ? AND revision = ?',
+          whereArgs: [row['scenario_id'], row['scenario_revision']]);
+        final scenario = ScenarioDefinition.fromJson(
+          decodeObject(rows.single['definition_json'] as String));
+        definition = scenario;
+        profiles = {for (final p in scenarioCharacters(scenario)) p.id: p};
+      }
+      final profile = profiles![actorId];
+      if (profile == null) throw const FormatException('Actor missing from scenario revision');
+      return profile;
+    }
+
+    for (final event in turn.events) {
+      switch (event.kind) {
+        case WorldEventKind.recordMemory:
+          final memory = MemoryRecord.fromJson(event.data);
+          if (memory.origin != MemoryOrigin.legacy && memory.revision != revision) {
+            throw const FormatException('Memory evidence revision does not match turn');
+          }
+        case WorldEventKind.initializeCharacter:
+          final character = CharacterState.fromJson(event.data);
+          final profile = await profileFor(character.actorId);
+          final scenario = definition!;
+          final evidence = 'scenario:${scenario.id}:${scenario.revision}:${profile.id}';
+          final expected = CharacterState.initial(profile, revision, previous.minute, evidence);
+          if (!initialized.add(character.actorId) ||
+              canonicalJson(expected.toJson()) != canonicalJson(character.toJson())) {
+            throw const FormatException('Character initialization does not match scenario');
+          }
+        case WorldEventKind.recordKnowledge:
+          final record = KnowledgeRecord.fromJson(event.data);
+          if (record.origin != KnowledgeOrigin.authored) break;
+          final profile = await profileFor(record.holderId);
+          final scenario = definition!;
+          final evidence = 'scenario:${scenario.id}:${scenario.revision}:${profile.id}';
+          final claims = record.isSecret ? profile.secrets : profile.knowledge;
+          final label = record.isSecret ? 'secret' : 'knowledge';
+          final permitted = <String, String>{
+            for (var i = 0; i < claims.length; i++) '$evidence:$label:$i': claims[i],
+          };
+          if (!initialized.contains(record.holderId) || record.source != evidence ||
+              permitted[record.id] != record.claim || record.confidence != 90) {
+            throw const FormatException('Authored belief does not match scenario');
+          }
+        case WorldEventKind.setCharacterActivity:
+        case WorldEventKind.characterSignal:
+        case WorldEventKind.updateCharacterGoal:
+          if (event.data['revision'] != revision) {
+            throw const FormatException('Character event revision does not match turn');
+          }
+        default:
+          break;
+      }
+    }
+  }
+
   Future<CommitReceipt> _commit(DatabaseExecutor tx, TurnCommit turn) async {
         final row = await _row(tx, turn.timelineId);
         final encoded = canonicalJson(turn.toJson());
@@ -374,14 +440,9 @@ CREATE TABLE turn_requests (
         }
         if (current >= 0x7fffffff) throw StateError('Revision limit reached');
         final revision = current + 1;
-        for (final event in turn.events) {
-          if (event.kind != WorldEventKind.recordMemory) continue;
-          final memory = MemoryRecord.fromJson(event.data);
-          if (memory.origin != MemoryOrigin.legacy && memory.revision != revision) {
-            throw const FormatException('Memory evidence revision does not match turn');
-          }
-        }
-        final state = reduceWorld(_snapshot(row, 'head_json'), turn.events);
+        final previous = _snapshot(row, 'head_json');
+        await _validateCharacterAndMemoryEvents(tx, row, previous, turn, revision);
+        final state = reduceWorld(previous, turn.events);
 
         await tx.insert('turns', {
           'timeline_id': turn.timelineId, 'revision': revision,
