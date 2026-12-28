@@ -177,7 +177,7 @@ void main() {
       if (const {
         'legacy:walking-path', 'legacy:arcanum-academy', 'legacy:entire-class-isekai',
         'legacy:villainess-extra', 'legacy:bullies-isekai',
-        'legacy:tower-ascension',
+        'legacy:tower-ascension', 'legacy:hollow-crown',
       }.contains(original.id)) {
         expect(summaries.any((entry) => entry.id == original.id), isFalse);
         continue;
@@ -225,6 +225,12 @@ void main() {
     expect(towerCard.title, 'Tower of Ascension');
     expect(towerCard.actorCount, 15);
     expect(towerCard.rpgConfigured, isTrue);
+    final crownCard = summaries.singleWhere(
+      (entry) => entry.id == 'legacy:hollow-crown-rebuilt',
+    );
+    expect(crownCard.title, 'The Hollow Crown');
+    expect(crownCard.actorCount, 16);
+    expect(crownCard.rpgConfigured, isTrue);
     expect(await repo.list(), isEmpty);
     expect(await repo.pending(), isEmpty);
     await reopen();
@@ -675,6 +681,103 @@ void main() {
     expect(checkpoint.actorLocations['player'], 'loc:council');
     final exported = await repo.backups.exportAdventure('tower');
     final restored = await repo.backups.restore(exported, newAdventureId: 'tower-restored');
+    expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
+        canonicalJson(checkpoint.toJson()));
+  });
+
+
+  test('M14 Hollow Crown has coherent adult succession, independent preferences and evidence-gated referral', () async {
+    await repo.scenarios.installBuiltIns();
+    final scenario = await repo.scenarios.getScenario('legacy:hollow-crown-rebuilt');
+    expect(jsonObject(scenario.source['playerSocial'])['ageYears'], 24);
+    final profiles = scenarioCharacters(scenario);
+    expect(profiles, hasLength(16));
+    expect(profiles.every((p) => (p.ageYears ?? 0) >= 18 &&
+        p.initialLocationId != null && p.goals.length == 2 &&
+        p.publicDescription.isNotEmpty && p.secrets.isNotEmpty), isTrue);
+    final ages = {for (final actor in profiles) actor.id: actor.ageYears};
+    expect(ages['npc:elara'], 28);
+    expect(ages['npc:lucien'], 26);
+    expect(ages['npc:mirelle'], 19);
+    expect(scenario.locations, hasLength(12));
+    final world = WorldSimulationDefinition.fromScenario(scenario);
+    expect(world.routines, hasLength(16));
+    expect(world.tasks, hasLength(12));
+    expect(world.timedEvents, hasLength(8));
+    final social = SocialPolicyResolver(scenario);
+    expect(social.forPair('player', 'npc:elara').romanceEligible, isTrue);
+    expect(social.forPair('player', 'npc:edric').romanceEligible, isFalse);
+    expect(social.forPair('player', 'npc:voss').romanceEligible, isFalse);
+    await adventure('crown', scenario, adultOptIn: true);
+    final genesis = await repo.head('crown');
+    final opening = PlayerAction.opening();
+    final plan = const LocalTurnPlanner().plan(
+      scenario: scenario, before: genesis.state, action: opening,
+      revision: 1, requestId: 'crown-opening',
+    );
+    expect(plan.state.actorLocations['player'], 'loc:council');
+    expect(plan.state.actorLocations['npc:elara'], 'loc:council');
+    expect(plan.state.actorLocations['npc:lucien'], 'loc:council');
+    expect(plan.state.actorLocations['npc:mirelle'], 'loc:council');
+    expect(plan.state.rpg!.resources['crowns'], 6);
+    final request = const TurnContextBuilder().narration(
+      intent: TurnIntent(
+        requestId: 'crown-opening', sourceId: 'crown', expectedHead: 0,
+        action: opening,
+        profile: AiProfile(id: 'test-profile', provider: AiProvider.gemini,
+          model: 'gemini-test'),
+      ), scenario: scenario, before: genesis.state, planned: plan.state,
+      history: const [],
+    );
+    expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+    expect(request.messages.last.text, isNot(contains(
+        'Voss knowingly caused the king')));
+    await planned('crown', 'crown-start', opening);
+    await planned('crown', 'testimony', PlayerAction.sayTo('npc:edric',
+        'I delivered the accounts and left before the final watch.'));
+    await planned('crown', 'wait-hearing', PlayerAction.wait(30));
+    await planned('crown', 'independent-preference', PlayerAction.check('endorse-civic'));
+    expect((await repo.head('crown')).state.facts['preference'], 'civic-compact');
+    await expectLater(planned('crown', 'conflicting-preference',
+        PlayerAction.check('endorse-elara')), throwsFormatException);
+    await expectLater(planned('crown', 'premature-referral',
+        PlayerAction.check('refer-case')), throwsFormatException);
+    await planned('crown', 'go-palace', PlayerAction.move('loc:palace'));
+    await planned('crown', 'go-guard', PlayerAction.move('loc:guard'));
+    await planned('crown', 'wait-guard', PlayerAction.wait(60));
+    await planned('crown', 'obtain-guard', PlayerAction.check('guard-extract'));
+    expect((await repo.head('crown')).state.facts['guard-evidence'], 'verified');
+    await planned('crown', 'back-court', PlayerAction.move('loc:palace'));
+    await planned('crown', 'go-temple', PlayerAction.move('loc:temple'));
+    await planned('crown', 'wait-temple', PlayerAction.wait(30));
+    await planned('crown', 'obtain-temple', PlayerAction.check('temple-extract'));
+    await planned('crown', 'go-relief', PlayerAction.move('loc:relief'));
+    await planned('crown', 'wait-relief', PlayerAction.wait(30));
+    await planned('crown', 'fund-kitchen', PlayerAction.check('fund-relief'));
+    final funded = (await repo.head('crown')).state;
+    expect(funded.facts['relief-contribution'], 'funded');
+    expect(funded.rpg!.resources['crowns'], 4);
+    expect(funded.facts['preference'], 'civic-compact');
+    await expectLater(planned('crown', 'repeat-donation',
+        PlayerAction.check('fund-relief')), throwsFormatException);
+    await planned('crown', 'relief-temple', PlayerAction.move('loc:temple'));
+    await planned('crown', 'temple-palace', PlayerAction.move('loc:palace'));
+    await planned('crown', 'go-records', PlayerAction.move('loc:records'));
+    await planned('crown', 'obtain-warrants', PlayerAction.check('warrant-extract'));
+    await planned('crown', 'records-archive', PlayerAction.move('loc:archive'));
+    await planned('crown', 'return-council', PlayerAction.move('loc:council'));
+    await planned('crown', 'wait-panel', PlayerAction.wait(60));
+    await planned('crown', 'submit-dossier', PlayerAction.check('refer-case'));
+    final checkpoint = (await repo.head('crown')).state;
+    expect(checkpoint.facts['guard-evidence'], 'verified');
+    expect(checkpoint.facts['temple-evidence'], 'verified');
+    expect(checkpoint.facts['warrant-evidence'], 'verified');
+    expect(checkpoint.facts['case-review'], 'referred');
+    expect(checkpoint.facts['case-finding'], 'keeper-referred');
+    expect(checkpoint.rpg!.resources['focus'], 4);
+    expect(checkpoint.rpg!.resources['crowns'], 4);
+    final exported = await repo.backups.exportAdventure('crown');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'crown-restored');
     expect(canonicalJson((await repo.head(restored.selectedTimelineId)).state.toJson()),
         canonicalJson(checkpoint.toJson()));
   });

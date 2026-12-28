@@ -2,6 +2,7 @@ import '../domain/json_value.dart';
 import '../domain/scenario_definition.dart';
 import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/bullies_rebuilt.dart';
+import 'built_ins/hollow_crown_rebuilt.dart';
 import 'built_ins/summoned_together.dart';
 import 'built_ins/tower_rebuilt.dart';
 import 'built_ins/unhurried.dart';
@@ -22,6 +23,7 @@ final class BuiltInScenarioCatalog {
     villainessRebuiltScenario(),
     bulliesRebuiltScenario(),
     towerRebuiltScenario(),
+    hollowCrownRebuiltScenario(),
   ]);
 
   static final Map<String, String> _canonical = {
@@ -42,6 +44,7 @@ final class BuiltInScenarioCatalog {
     'legacy:villainess-extra',
     'legacy:bullies-isekai',
     'legacy:tower-ascension',
+    'legacy:hollow-crown',
   };
 
   static bool isRetired(String id) => _retired.contains(id);
