@@ -57,8 +57,12 @@ jobs:
                      and j["conclusion"] == "success" for j in jobs)
           native = [j for j in jobs if j["name"].startswith("Android native API")]
           assert native, "Missing Android acceptance job"
-          assert all(j["status"] != "completed" or j["conclusion"] == "success"
-                     for j in native), "Android acceptance did not pass"
+          # The release-workflow push superseded the old emulator job through
+          # branch CI concurrency. Cancellation is not device acceptance.
+          # This owner-approved test preview may ship with explicitly unverified
+          # emulator status, but not after a reported native test failure.
+          assert all(j["status"] != "completed" or j["conclusion"] in ("success", "cancelled")
+                     for j in native), "Android acceptance reported a failure or unexpected outcome"
           assert artifact["id"] == int(os.environ["SOURCE_ARTIFACT"])
           assert artifact["name"] == os.environ["ARTIFACT_NAME"] and not artifact["expired"]
           assert artifact["workflow_run"]["id"] == int(os.environ["SOURCE_RUN"])
@@ -106,8 +110,12 @@ jobs:
 
           jobs = json.loads(Path("jobs.json").read_text())["jobs"]
           native = [j for j in jobs if j["name"].startswith("Android native API")]
-          native_status = ("Passed" if all(j["conclusion"] == "success" for j in native)
-                           else "In progress at publication preparation; not yet verified")
+          if all(j["conclusion"] == "success" for j in native):
+              native_status = "Passed"
+          elif any(j["conclusion"] == "cancelled" for j in native):
+              native_status = "Cancelled by a superseding branch build; not yet verified"
+          else:
+              native_status = "In progress at publication preparation; not yet verified"
           notes = f"""## StoryYou — first beta preview
 
           Formerly Storyloom. This release is intended for testing, not stable distribution.
