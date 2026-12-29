@@ -39,3 +39,27 @@ are included. Actual screenshots, Android device acceptance, and full
 verification of this commit require the new CI run. Remaining visual work:
 original logo, launcher/splash, all remaining story artwork, and deeper
 branch visualization. No public release or main merge is performed.
+
+## Reading-first refinement
+
+Owner approved the visual system but required that the story remain the focal
+point on small phones. Standard reader controls now share a compact metadata
+and navigation row, with 20dp icons and 48dp targets. The app bar is 52dp and
+the quick action bar uses one small journal shortcut and a single Respond
+button; it disappears while the keyboard is open. Composer decorative
+headers and excess padding are reduced without shrinking adjustable prose.
+Scene artwork is a preview capped at 164dp or 24% of viewport height, whichever
+is smaller; tapping opens an explicit larger illustration. Missing images
+still occupy no space. Focus mode persists as an optional presentation
+preference and hides artwork and the extra action bar without overriding
+the saved artwork preference or text settings. Scene navigation, actions,
+errors and cancellation remain available. The default serialized preference
+shape is unchanged; old installs load focus mode off. Home navigation and
+cast/header ornaments are smaller too.
+
+Previous UI commit passed strict analysis and 528 tests; its sole failing
+test still expected the former startup label. Updated that expectation
+without changing the failure/retry behavior. Added compact viewport, focus
+mode persistence, art preview/expansion and preference validation tests.
+The current commit must pass CI and Android acceptance before a new APK is
+presented as verified. No new artwork or package ID changes.

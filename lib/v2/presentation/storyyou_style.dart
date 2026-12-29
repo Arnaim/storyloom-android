@@ -131,9 +131,9 @@ class StoryYouSectionHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 44, height: 44,
+          width: 36, height: 36,
           decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(14)),
-          child: Icon(icon, color: colors.onPrimaryContainer, size: 22),
+          child: Icon(icon, color: colors.onPrimaryContainer, size: 18),
         ),
         const SizedBox(width: 12),
         Expanded(child: Column(
@@ -159,7 +159,7 @@ class StoryYouPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(10)),
       child: Text.rich(TextSpan(children: [
@@ -175,7 +175,7 @@ class StoryYouPill extends StatelessWidget {
 
 /// Public cast cards use only the installed, explicitly mapped portrait.
 class StoryYouAvatar extends StatelessWidget {
-  const StoryYouAvatar({super.key, required this.scenarioId, required this.actorId, this.size = 56});
+  const StoryYouAvatar({super.key, required this.scenarioId, required this.actorId, this.size = 48});
   final String scenarioId;
   final String actorId;
   final double size;

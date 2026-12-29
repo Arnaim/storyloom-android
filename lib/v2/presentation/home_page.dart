@@ -422,7 +422,7 @@ class _V2HomePageState extends State<V2HomePage> {
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.auto_awesome, color: Color(0xFFC4B5FD), size: 24),
+                Icon(Icons.auto_awesome, color: Color(0xFFC4B5FD), size: 20),
                 SizedBox(height: 12),
                 Text('Every story begins with you.', style: TextStyle(
                   color: Color(0xFFF5F3FF), fontSize: 25, fontWeight: FontWeight.w700, height: 1.18)),
@@ -709,11 +709,11 @@ class _V2HomePageState extends State<V2HomePage> {
                       key: ValueKey('library-nav-${tab.name}'),
                       onTap: () => _select(tab),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 72),
+                        constraints: const BoxConstraints(minHeight: 60),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
-                            vertical: 12,
+                            vertical: 7,
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -722,7 +722,7 @@ class _V2HomePageState extends State<V2HomePage> {
                               AnimatedContainer(
                                 duration: MediaQuery.of(context).disableAnimations
                                     ? Duration.zero : const Duration(milliseconds: 160),
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                                 decoration: BoxDecoration(
                                   color: _tab == tab ? Theme.of(context).colorScheme.primaryContainer : Colors.transparent,
                                   borderRadius: BorderRadius.circular(14),
@@ -736,6 +736,7 @@ class _V2HomePageState extends State<V2HomePage> {
                                   _LibraryTab.drafts =>
                                     Icons.edit_note_outlined,
                                 },
+                                size: 20,
                                 color: _tab == tab
                                     ? Theme.of(context).colorScheme.onPrimaryContainer
                                     : Theme.of(context)

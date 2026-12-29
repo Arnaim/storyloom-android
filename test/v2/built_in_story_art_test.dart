@@ -123,6 +123,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('scene preview is bounded on a short phone and can expand explicitly', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() => StoryArtBundle.available);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Center(
+      child: ReaderSceneArtwork(
+        scenarioId: id, locationName: 'Market',
+        actorLocations: {'player': 'loc:market'},
+      ),
+    )))));
+    await tester.pumpAndSettle();
+    final preview = find.byKey(const ValueKey('reader-scene-preview'));
+    expect(preview, findsOneWidget);
+    expect(tester.getSize(preview).height, lessThanOrEqualTo(137));
+    await tester.tap(find.byKey(const ValueKey('reader-expand-art')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reader-scene-dialog')), findsOneWidget);
+    await tester.tap(find.byTooltip('Close artwork'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reader-scene-dialog')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('absent actors, unknown actors, and missing locations use fallback', () {
     for (final target in ['npc:lyra', 'npc:unknown', null]) {
       expect(BuiltInStoryArt.portrait(

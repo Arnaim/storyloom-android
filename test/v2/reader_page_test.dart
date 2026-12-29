@@ -120,6 +120,44 @@ Future<void> _menu(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('compact reader leaves room for prose and focus mode is saved without a turn', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    final calls = harness.gateway.calls.length;
+    final before = canonicalJson(
+      (await tester.runAsync(() => harness.repo.head(id)))!.state.toJson(),
+    );
+    final accepted = find.byKey(const ValueKey('reader-accepted'));
+    final bar = find.byKey(const ValueKey('reader-quick-actions'));
+    expect(tester.getSize(bar).height, lessThanOrEqualTo(64));
+    expect(tester.getSize(find.byType(AppBar)).height, lessThanOrEqualTo(56));
+    expect(tester.getSize(find.byKey(const ValueKey('reader-compact-navigation'))).height, lessThanOrEqualTo(64));
+    expect(tester.getTopLeft(accepted).dy, lessThan(160));
+    final size = tester.widget<SelectableText>(accepted).style!.fontSize;
+    final spacing = tester.widget<SelectableText>(accepted).style!.height;
+    await _menu(tester, 'Focus mode');
+    expect(harness.preferencesStore.value.focusReading, isTrue);
+    expect(harness.preferencesStore.value.showSceneArt, isTrue);
+    expect(bar, findsNothing);
+    expect(tester.widget<SelectableText>(accepted).style!.fontSize, size);
+    expect(tester.widget<SelectableText>(accepted).style!.height, spacing);
+    expect(find.byKey(const ValueKey('reader-input')), findsOneWidget);
+    await _tapKey(tester, 'reader-jump-actions');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_app(harness, id, readerKey: const ValueKey('focus-reopen')));
+    await _settle(tester);
+    expect(bar, findsNothing);
+    await _menu(tester, 'Exit focus mode');
+    expect(harness.preferencesStore.value.focusReading, isFalse);
+    expect(bar, findsOneWidget);
+    expect(harness.gateway.calls, hasLength(calls));
+    expect(canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson()), before);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('reading appearance persists without generating or changing history', (tester) async {
     final (harness, id) = await _mount(tester, acceptedTurns: 1);
     final before = canonicalJson(

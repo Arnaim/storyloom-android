@@ -83,7 +83,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('PRIVATE_STORAGE_DETAIL'), findsNothing);
-      expect(find.text('Storyloom could not start'), findsOneWidget);
+      expect(find.text('StoryYou could not start'), findsOneWidget);
       await tester.tap(find.text('Retry startup'));
       await tester.pumpAndSettle();
       expect(attempts, 2);

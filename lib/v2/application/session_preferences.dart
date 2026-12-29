@@ -10,6 +10,7 @@ final class SessionPreferences {
     this.readerFontSize = 18,
     this.readerLineSpacing = 1.65,
     this.showSceneArt = true,
+    this.focusReading = false,
     this.extractObservations = false,
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
@@ -42,6 +43,8 @@ final class SessionPreferences {
   final int readerFontSize;
   final double readerLineSpacing;
   final bool showSceneArt;
+  /// Focus mode hides secondary reader chrome and artwork, not story text.
+  final bool focusReading;
   final bool extractObservations;
   final int inputTokenBudget;
   final int maxOutputTokens;
@@ -59,6 +62,7 @@ final class SessionPreferences {
     int? readerFontSize,
     double? readerLineSpacing,
     bool? showSceneArt,
+    bool? focusReading,
     bool? extractObservations,
     int? inputTokenBudget,
     int? maxOutputTokens,
@@ -71,6 +75,7 @@ final class SessionPreferences {
     readerFontSize: readerFontSize ?? this.readerFontSize,
     readerLineSpacing: readerLineSpacing ?? this.readerLineSpacing,
     showSceneArt: showSceneArt ?? this.showSceneArt,
+    focusReading: focusReading ?? this.focusReading,
     extractObservations: extractObservations ?? this.extractObservations,
     inputTokenBudget: inputTokenBudget ?? this.inputTokenBudget,
     maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
@@ -87,6 +92,7 @@ final class SessionPreferences {
     if (readerFontSize != 18) 'readerFontSize': readerFontSize,
     if (readerLineSpacing != 1.65) 'readerLineSpacing': readerLineSpacing,
     if (!showSceneArt) 'showSceneArt': false,
+    if (focusReading) 'focusReading': true,
     'extractObservations': extractObservations,
     'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens,
@@ -104,6 +110,7 @@ final class SessionPreferences {
       'readerFontSize',
       'readerLineSpacing',
       'showSceneArt',
+      'focusReading',
       'extractObservations',
       'inputTokenBudget',
       'maxOutputTokens',
@@ -117,6 +124,7 @@ final class SessionPreferences {
         (data.containsKey('readerLineSpacing') && data['readerLineSpacing'] is! num) ||
         (data.containsKey('readerFontSize') && data['readerFontSize'] is! int) ||
         (data.containsKey('showSceneArt') && data['showSceneArt'] is! bool) ||
+        (data.containsKey('focusReading') && data['focusReading'] is! bool) ||
         data['extractObservations'] is! bool ||
         data['temperature'] is! num) {
       throw const FormatException('Invalid saved preferences');
@@ -129,6 +137,7 @@ final class SessionPreferences {
       readerFontSize: (data['readerFontSize'] as int?) ?? 18,
       readerLineSpacing: (data['readerLineSpacing'] as num?)?.toDouble() ?? 1.65,
       showSceneArt: (data['showSceneArt'] as bool?) ?? true,
+      focusReading: (data['focusReading'] as bool?) ?? false,
       extractObservations: data['extractObservations'] as bool,
       inputTokenBudget: requireInt(data['inputTokenBudget'], 'input budget'),
       maxOutputTokens: requireInt(data['maxOutputTokens'], 'output limit'),

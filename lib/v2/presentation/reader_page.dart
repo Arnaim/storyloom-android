@@ -2,7 +2,6 @@ import 'dart:async';
 
 import '../domain/player_action.dart';
 import 'material_compat.dart';
-import 'storyyou_style.dart';
 import 'reader_controller.dart';
 import 'reader_views.dart';
 import 'reader_scene_artwork.dart';
@@ -31,6 +30,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   int? _lastSceneRevision;
   String? _lastSceneTimeline;
   bool _navigating = false;
+  bool _savingAppearance = false;
+  bool get _focusReading => widget.session.preferences.focusReading;
   PlayerActionKind _kind = PlayerActionKind.say;
   String? _listener;
 
@@ -129,59 +130,87 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     );
   }
 
-  Future<void> _readingPreferences() async {
+  Future<void> _saveAppearance(SessionPreferences preferences) async {
+    if (_savingAppearance) return;
     final session = widget.session;
-    final initial = session.preferences;
-    final choice = await showDialog<({int size, double spacing, bool artwork})>(
-      context: context,
-      builder: (_) => _ReadingPreferencesDialog(initial: initial),
-    );
-    if (choice == null || !mounted || !identical(session, widget.session)) return;
+    setState(() => _savingAppearance = true);
     try {
-      await session.savePreferences(session.preferences.copyWith(
-        readerFontSize: choice.size,
-        readerLineSpacing: choice.spacing,
-        showSceneArt: choice.artwork,
-      ));
+      await session.savePreferences(preferences);
     } catch (_) {
-      if (mounted) {
+      if (mounted && identical(session, widget.session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Reading preferences could not be saved.')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _savingAppearance = false);
     }
   }
 
+  Future<void> _readingPreferences() async {
+    if (_savingAppearance) return;
+    final session = widget.session;
+    final initial = session.preferences;
+    final choice = await showDialog<({int size, double spacing, bool artwork, bool focus})>(
+      context: context,
+      builder: (_) => _ReadingPreferencesDialog(initial: initial),
+    );
+    if (choice == null || !mounted || !identical(session, widget.session)) return;
+    await _saveAppearance(session.preferences.copyWith(
+      readerFontSize: choice.size,
+      readerLineSpacing: choice.spacing,
+      showSceneArt: choice.artwork,
+      focusReading: choice.focus,
+    ));
+  }
+
+  /// Icons occupy a small visual footprint but keep full-size touch targets.
+  /// The metadata and navigation share a row instead of stacking several chips.
   Widget _sceneNavigation() {
     final revision = _reader.visibleRevision;
     final latest = _reader.head!.revision;
     final enabled = !_navigating && !_reader.isWorking && !_reader.isLoading &&
         !_reader.isHistoryLoading && !_reader.hasStaleHead;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final theme = Theme.of(context);
+    return Row(
+      key: const ValueKey('reader-compact-navigation'),
       children: [
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Checkpoint $revision', style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600)),
+            if (!_focusReading)
+              Text('${_reader.modeLabel} · ${_reader.elapsedTime} elapsed',
+                style: theme.textTheme.bodySmall),
+          ],
+        )),
         if (revision > 1)
-          TextButton.icon(
+          IconButton(
             key: const ValueKey('reader-previous-scene'),
+            tooltip: 'Previous scene',
+            iconSize: 20,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             onPressed: enabled ? () => _goToScene(revision - 1) : null,
             icon: const Icon(Icons.chevron_left),
-            label: const Text('Previous scene'),
           ),
         if (revision < latest)
-          TextButton.icon(
+          IconButton(
             key: const ValueKey('reader-next-scene'),
+            tooltip: 'Next scene',
+            iconSize: 20,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             onPressed: enabled ? () => _goToScene(revision + 1) : null,
             icon: const Icon(Icons.chevron_right),
-            label: const Text('Next scene'),
           ),
         if (!_reader.isHistorical && revision > 0)
-          TextButton.icon(
+          IconButton(
             key: const ValueKey('reader-jump-actions'),
+            tooltip: 'Jump to actions',
+            iconSize: 20,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             onPressed: _jumpToActions,
             icon: const Icon(Icons.vertical_align_bottom),
-            label: const Text('Jump to actions'),
           ),
       ],
     );
@@ -326,24 +355,36 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   Widget? _quickActions(BuildContext context) {
     if (_reader.head == null || _reader.isHistorical || _reader.isLoading ||
         MediaQuery.of(context).viewInsets.bottom > 0 ||
+        (_focusReading && !_reader.isWorking) ||
         (_reader.visibleRevision == 0 && !_reader.isWorking)) {
       return null;
     }
     final colors = Theme.of(context).colorScheme;
     return Material(
+      key: const ValueKey('reader-quick-actions'),
       color: colors.surfaceContainerHighest,
       child: SafeArea(top: false, child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Row(children: [
-          Expanded(child: OutlinedButton.icon(
-            key: const ValueKey('reader-quick-journal'),
-            onPressed: () => _inspect(ReaderPanel.world),
-            icon: const Icon(Icons.menu_book_outlined, size: 18),
-            label: const Text('Journal'),
-          )),
-          const SizedBox(width: 10),
+          if (!_focusReading) ...[
+            IconButton(
+              key: const ValueKey('reader-quick-journal'),
+              tooltip: 'Open story journal',
+              iconSize: 20,
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              onPressed: () => _inspect(ReaderPanel.world),
+              icon: const Icon(Icons.menu_book_outlined),
+            ),
+            const SizedBox(width: 6),
+          ],
           Expanded(child: FilledButton.icon(
             key: const ValueKey('reader-quick-respond'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
             onPressed: _reader.isWorking
                 ? (_reader.phase == ReaderPhase.cancelling ? null : _reader.cancel)
                 : _jumpToActions,
@@ -367,6 +408,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
         },
         child: Scaffold(
           appBar: AppBar(
+            toolbarHeight: 52,
+            leadingWidth: 48,
+            iconTheme: IconThemeData(size: 20, color: color.onSurface),
+            actionsIconTheme: IconThemeData(size: 20, color: color.onSurface),
+            titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: color.onSurface, fontWeight: FontWeight.w700),
             title: Text(
               _reader.title,
               maxLines: 1,
@@ -379,6 +426,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                 onSelected: (value) {
                   if (value == 'settings') {
                     unawaited(_settings());
+                  } else if (value == 'focus') {
+                    unawaited(_saveAppearance(widget.session.preferences.copyWith(
+                      focusReading: !_focusReading,
+                    )));
                   } else if (value == 'reading') {
                     unawaited(_readingPreferences());
                   } else if (value == 'diagnostics') {
@@ -405,9 +456,15 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     enabled: !_reader.isWorking,
                     child: const Text('Reload saved scene'),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
+                    value: 'focus',
+                    enabled: !_savingAppearance,
+                    child: Text(_focusReading ? 'Exit focus mode' : 'Focus mode'),
+                  ),
+                  PopupMenuItem(
                     value: 'reading',
-                    child: Text('Reading appearance'),
+                    enabled: !_savingAppearance,
+                    child: const Text('Reading appearance'),
                   ),
                   const PopupMenuItem(
                     value: 'settings',
@@ -429,22 +486,13 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                 ? _initialState(context)
                 : SingleChildScrollView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 760),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Wrap(
-                              spacing: 8, runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                StoryYouPill(_reader.modeLabel, icon: Icons.explore_outlined),
-                                StoryYouPill('Checkpoint ${_reader.visibleRevision}'),
-                                StoryYouPill('${_reader.elapsedTime} elapsed', icon: Icons.schedule),
-                              ],
-                            ),
                             _sceneNavigation(),
                             if (_reader.isHistorical) ...[
                               const SizedBox(height: 12),
@@ -489,7 +537,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                               ),
                             ],
-                            if (widget.session.preferences.showSceneArt)
+                            if (widget.session.preferences.showSceneArt && !_focusReading)
                               if (_reader.visibleState case final state?)
                                 RepaintBoundary(
                                   child: ReaderSceneArtwork(
@@ -502,7 +550,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                         : _reader.actorName(_sceneSpeaker!),
                                   ),
                                 ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 10),
                             if (_reader.acceptedNarration.isNotEmpty)
                               SelectableText(
                                 _reader.acceptedNarration,
@@ -669,7 +717,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 'Another request is still in progress. Reload after it settles before starting a new turn.',
                               ),
                             ],
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 16),
                             if (!_reader.hasProfile) _setupCard(context),
                             if (_reader.head!.revision == 0 &&
                                 !_reader.isHistorical)
@@ -686,12 +734,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                             else if (!_reader.isHistorical)
                               KeyedSubtree(key: _composerKey, child: Card(
                                 child: Padding(
-                                  padding: const EdgeInsets.all(16),
+                                  padding: const EdgeInsets.all(12),
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                    const StoryYouSectionHeader(title: 'Your next move',
-                                      subtitle: 'Speak, act, or choose a different path.',
-                                      icon: Icons.edit_outlined),
-                                    const SizedBox(height: 16),
+                                    Text('Your next move', style: Theme.of(context).textTheme.titleMedium),
+                                    const SizedBox(height: 8),
                                     _composer(context),
                                   ]),
                                 ),
@@ -780,12 +826,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               segments: const [
                 ButtonSegment(
                   value: PlayerActionKind.say,
-                  icon: Icon(Icons.chat_bubble_outline),
+                  icon: Icon(Icons.chat_bubble_outline, size: 18),
                   label: Text('Say'),
                 ),
                 ButtonSegment(
                   value: PlayerActionKind.act,
-                  icon: Icon(Icons.touch_app_outlined),
+                  icon: Icon(Icons.touch_app_outlined, size: 18),
                   label: Text('Do'),
                 ),
               ],
@@ -794,13 +840,16 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                   ? (value) => setState(() => _kind = value.single)
                   : null,
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           if (kind == PlayerActionKind.say && targets.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               key: ValueKey('reader-listener-${_reader.visibleRevision}'),
               initialValue: selectedTarget,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Listener'),
+              decoration: const InputDecoration(
+                labelText: 'Listener',
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
               items: [
                 const DropdownMenuItem(
                   value: '',
@@ -817,7 +866,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                         setState(() => _listener = value == '' ? null : value)
                   : null,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
           ],
           TextField(
             key: const ValueKey('reader-input'),
@@ -834,24 +883,24 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               hintText: kind == PlayerActionKind.say
                   ? 'What do you say?'
                   : 'What do you do?',
-              border: const OutlineInputBorder(),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               counterText: '',
             ),
             textInputAction: TextInputAction.newline,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _input,
             builder: (context, value, _) => FilledButton.icon(
               key: const ValueKey('reader-send'),
               onPressed: enabled && value.text.trim().isNotEmpty ? _send : null,
-              icon: const Icon(Icons.arrow_upward),
+              icon: const Icon(Icons.arrow_upward, size: 18),
               label: Text(
                 kind == PlayerActionKind.say ? 'Send words' : 'Take action',
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
         ],
         Wrap(
           spacing: 8,
@@ -863,19 +912,19 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                 onPressed: enabled
                     ? () => _reader.submit(PlayerAction.continueStory())
                     : null,
-                icon: const Icon(Icons.arrow_forward),
+                icon: const Icon(Icons.arrow_forward, size: 18),
                 label: const Text('Continue'),
               ),
             if (extraActions)
               OutlinedButton.icon(
                 key: const ValueKey('reader-actions'),
                 onPressed: enabled ? _actions : null,
-                icon: const Icon(Icons.explore_outlined),
+                icon: const Icon(Icons.explore_outlined, size: 18),
                 label: const Text('More actions'),
               ),
             TextButton.icon(
               onPressed: () => _inspect(ReaderPanel.timeline),
-              icon: const Icon(Icons.history),
+              icon: const Icon(Icons.history, size: 18),
               label: const Text('Timeline'),
             ),
           ],
@@ -905,6 +954,7 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
   late int _size;
   late double _spacing;
   late bool _artwork;
+  late bool _focus;
 
   @override
   void initState() {
@@ -912,6 +962,7 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
     _size = widget.initial.readerFontSize;
     _spacing = widget.initial.readerLineSpacing;
     _artwork = widget.initial.showSceneArt;
+    _focus = widget.initial.focusReading;
   }
 
   @override
@@ -958,6 +1009,14 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
           value: _artwork,
           onChanged: (value) => setState(() => _artwork = value),
         ),
+        SwitchListTile(
+          key: const ValueKey('reader-focus-reading'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Focus mode'),
+          subtitle: const Text('Hide artwork and the extra action bar. Text size stays the same.'),
+          value: _focus,
+          onChanged: (value) => setState(() => _focus = value),
+        ),
         const SizedBox(height: 8),
         Text(
           'The lantern glows softly as the road stretches into the distance.',
@@ -973,7 +1032,7 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
       FilledButton(
         key: const ValueKey('reader-save-appearance'),
         onPressed: () => Navigator.of(context).pop(
-          (size: _size, spacing: _spacing, artwork: _artwork),
+          (size: _size, spacing: _spacing, artwork: _artwork, focus: _focus),
         ),
         child: const Text('Apply'),
       ),

@@ -271,7 +271,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                StoryYouAvatar(scenarioId: scenario.id, actorId: profile.id, size: 64),
+                StoryYouAvatar(scenarioId: scenario.id, actorId: profile.id, size: 48),
                 const SizedBox(width: 12),
                 Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
