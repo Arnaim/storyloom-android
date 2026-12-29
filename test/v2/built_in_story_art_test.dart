@@ -128,7 +128,10 @@ void main() {
     tester.view.physicalSize = const Size(320, 568);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.runAsync(() => StoryArtBundle.available);
+    final available = (await tester.runAsync(() => StoryArtBundle.available))!;
+    expect(available, contains(market));
+    expect(StoryArtBundle.resolved, same(available));
+    expect(BuiltInStoryArt.background(id, 'loc:market', available), market);
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Center(
       child: ReaderSceneArtwork(
         scenarioId: id, locationName: 'Market',
@@ -138,6 +141,7 @@ void main() {
     await tester.pumpAndSettle();
     final preview = find.byKey(const ValueKey('reader-scene-preview'));
     expect(preview, findsOneWidget);
+    expect(find.byKey(const ValueKey(market)), findsOneWidget);
     expect(tester.getSize(preview).height, lessThanOrEqualTo(137));
     await tester.tap(find.byKey(const ValueKey('reader-expand-art')));
     await tester.pumpAndSettle();

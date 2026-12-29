@@ -9,14 +9,20 @@ import 'material_compat.dart';
 /// a missing pack cannot turn into a broken image or change story history.
 abstract final class StoryArtBundle {
   static Future<Set<String>>? _available;
+  static Set<String>? _resolved;
   static Future<Set<String>> get available => _available ??= _load();
+
+  /// A resolved manifest is immediately usable on later screens. In particular,
+  /// rebuilding a FutureBuilder must not briefly erase an already loaded cover
+  /// or scene while it waits for a completed Future's listener.
+  static Set<String>? get resolved => _resolved;
 
   static Future<Set<String>> _load() async {
     try {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-      return manifest.listAssets().toSet();
+      return _resolved = Set<String>.unmodifiable(manifest.listAssets());
     } catch (_) {
-      return const <String>{};
+      return _resolved = const <String>{};
     }
   }
 }
@@ -43,6 +49,7 @@ class ReaderSceneArtwork extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return FutureBuilder<Set<String>>(
+      initialData: StoryArtBundle.resolved,
       future: StoryArtBundle.available,
       builder: (context, snapshot) {
         final available = snapshot.data ?? const <String>{};
@@ -192,6 +199,7 @@ class BuiltInCoverOverride extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!BuiltInStoryArt.supports(scenarioId)) return fallback;
     return FutureBuilder<Set<String>>(
+      initialData: StoryArtBundle.resolved,
       future: StoryArtBundle.available,
       builder: (_, snapshot) {
         final path = BuiltInStoryArt.cover(

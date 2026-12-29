@@ -190,6 +190,7 @@ class StoryYouAvatar extends StatelessWidget {
         color: colors.primaryContainer,
         child: BuiltInStoryArt.supports(scenarioId)
             ? FutureBuilder<Set<String>>(
+                initialData: StoryArtBundle.resolved,
                 future: StoryArtBundle.available,
                 builder: (context, snapshot) {
                   final path = BuiltInStoryArt.publicPortrait(scenarioId, actorId, snapshot.data ?? const {});
