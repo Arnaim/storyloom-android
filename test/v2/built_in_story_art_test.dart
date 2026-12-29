@@ -134,7 +134,7 @@ void main() {
         scenarioId: id, locationName: 'Market',
         actorLocations: {'player': 'loc:market'},
       ),
-    )))));
+    ))));
     await tester.pumpAndSettle();
     final preview = find.byKey(const ValueKey('reader-scene-preview'));
     expect(preview, findsOneWidget);
