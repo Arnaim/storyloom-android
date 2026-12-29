@@ -1,8 +1,8 @@
-import 'ui/theme.dart';
 import 'v2/composition/presentation_bootstrap.dart';
 import 'v2/presentation/home_page.dart';
 import 'v2/presentation/material_compat.dart';
 import 'v2/presentation/storyloom_session.dart';
+import 'v2/presentation/storyyou_style.dart';
 
 /// V2 owns one runtime and a distinct database. The original application root
 /// remains in legacy_app.dart for the separate legacy entry point.
@@ -65,11 +65,11 @@ class _StoryloomAppState extends State<StoryloomApp>
   }
 
   Widget _app(StoryloomSession? session) => MaterialApp(
-    title: 'Storyloom v2',
+    title: 'StoryYou',
     debugShowCheckedModeBanner: false,
     theme: session?.preferences.darkMode == false
-        ? AppTheme.light()
-        : AppTheme.dark(),
+        ? StoryYouTheme.light()
+        : StoryYouTheme.dark(),
     home: session != null
         ? V2HomePage(session: session)
         : Scaffold(
@@ -91,7 +91,7 @@ class _StoryloomAppState extends State<StoryloomApp>
                       Text(
                         _failure == null
                             ? 'Opening your story library…'
-                            : 'Storyloom could not start',
+                            : 'StoryYou could not start',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 16),

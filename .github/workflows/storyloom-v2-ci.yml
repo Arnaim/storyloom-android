@@ -99,7 +99,7 @@ jobs:
               'build/app/outputs/flutter-apk/app-release.apk',
           ], text=True)
           assert "package: name='io.storyloom.storyloom.v2'" in output
-          assert "application-label:'Storyloom v2'" in output
+          assert "application-label:'StoryYou'" in output
           print('Verified separate v2 application ID and label.')
           apk = 'build/app/outputs/flutter-apk/app-release.apk'
           manifest = subprocess.check_output([
@@ -124,11 +124,23 @@ jobs:
           assert len(exceptions) == 1 and exceptions[0].attrib['cleartextTrafficPermitted'] == 'true'
           assert {d.text for d in exceptions[0].findall('domain')} == {'localhost', '127.0.0.1', '::1', '[::1]'}
           assert all(d.attrib.get('includeSubdomains') == 'false' for d in exceptions[0].findall('domain'))
-          for name in ('backup_rules.xml', 'data_extraction_rules.xml', 'network_security_config.xml'):
-              compiled = subprocess.check_output([
-                  str(tools[-1]), 'dump', 'xmltree', apk, 'res/xml/' + name,
-              ], text=True)
-              assert 'E: ' in compiled
+          # Release resource optimization may shorten ZIP paths. Resolve the
+          # exact resource referenced by each compiled manifest attribute.
+          import sys
+          sys.path.insert(0, 'tool')
+          from android_xml_resources import resolve_xml_resources
+          table = subprocess.check_output([str(tools[-1].with_name('aapt2')), 'dump', 'resources', apk], text=True)
+          xml = {
+              'fullBackupContent': ('backup_rules', 'full-backup-content'),
+              'dataExtractionRules': ('data_extraction_rules', 'data-extraction-rules'),
+              'networkSecurityConfig': ('network_security_config', 'network-security-config'),
+          }
+          for attribute, (name, root) in xml.items():
+              for path in resolve_xml_resources(manifest, table, attribute, name):
+                  compiled = subprocess.check_output([
+                      str(tools[-1]), 'dump', 'xmltree', apk, path,
+                  ], text=True)
+                  assert re.search(r'^\s*E: ' + root + r'\b', compiled, re.MULTILINE), (attribute, path)
           print('Verified compiled Android backup exclusions and loopback-only cleartext policy.')
           PY
       - name: Prepare identifiable M14 beta APK
@@ -147,7 +159,7 @@ jobs:
           name: storyloom-v2-m14-build-diagnostics-${{ github.sha }}
           path: |
             build/app/outputs/flutter-apk/app-release.apk
-            build/m14-beta/Storyloom_v2_M14_apksigner.txt
+            build/m14-beta/StoryYou_M14_apksigner.txt
           if-no-files-found: warn
           retention-days: 14
 

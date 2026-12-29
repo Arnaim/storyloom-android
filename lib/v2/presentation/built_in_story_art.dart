@@ -99,6 +99,10 @@ abstract final class BuiltInStoryArt {
     scenarioId, _backgrounds(scenarioId)[locationId], available,
   );
 
+  /// Public cast introduction portrait, not evidence of local presence.
+  static String? publicPortrait(String scenarioId, String actorId, Set<String> available) =>
+      _available(scenarioId, _portraits(scenarioId)[actorId], available);
+
   static String? portrait({
     required String scenarioId,
     required String? speakerId,

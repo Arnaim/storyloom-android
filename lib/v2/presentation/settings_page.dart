@@ -1,6 +1,7 @@
 import '../application/ai_gateway.dart';
 import '../application/ai_usage.dart';
 import 'material_compat.dart';
+import 'storyyou_style.dart';
 import 'storyloom_session.dart';
 
 class V2SettingsPage extends StatefulWidget {
@@ -510,10 +511,8 @@ class _V2SettingsPageState extends State<V2SettingsPage>
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  Text(
-                    'Your provider, your choice',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
+                  const StoryYouSectionHeader(title: 'Your provider, your choice',
+                    subtitle: 'AI connection and model', icon: Icons.auto_awesome),
                   const SizedBox(height: 8),
                   const Text(
                     'Stories are stored on this device. When you request a scene, relevant story context is sent to the provider you choose. API keys are stored securely for that provider and endpoint.',
@@ -694,10 +693,8 @@ class _V2SettingsPageState extends State<V2SettingsPage>
                       ),
                   ],
                   const Divider(height: 40),
-                  Text(
-                    'Daily AI limits',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  const StoryYouSectionHeader(title: 'Daily AI limits',
+                    subtitle: 'Stay in control of your usage.', icon: Icons.speed_outlined),
                   const SizedBox(height: 8),
                   const Text(
                     'Optional limits for this app reset at midnight UTC. Enter 0 for no app limit. Your provider may have separate, lower limits.',
@@ -737,10 +734,8 @@ class _V2SettingsPageState extends State<V2SettingsPage>
                     _usageCard(),
                   ],
                   const Divider(height: 40),
-                  Text(
-                    'Reading and generation',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  const StoryYouSectionHeader(title: 'Reading and generation',
+                    subtitle: 'Customize your story experience.', icon: Icons.tune),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Dark appearance'),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../domain/player_action.dart';
 import 'material_compat.dart';
+import 'storyyou_style.dart';
 import 'reader_controller.dart';
 import 'reader_views.dart';
 import 'reader_scene_artwork.dart';
@@ -322,6 +323,38 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     if (accepted && mounted) _input.clear();
   }
 
+  Widget? _quickActions(BuildContext context) {
+    if (_reader.head == null || _reader.isHistorical || _reader.isLoading ||
+        MediaQuery.of(context).viewInsets.bottom > 0 ||
+        (_reader.visibleRevision == 0 && !_reader.isWorking)) {
+      return null;
+    }
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerHighest,
+      child: SafeArea(top: false, child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Row(children: [
+          Expanded(child: OutlinedButton.icon(
+            key: const ValueKey('reader-quick-journal'),
+            onPressed: () => _inspect(ReaderPanel.world),
+            icon: const Icon(Icons.menu_book_outlined, size: 18),
+            label: const Text('Journal'),
+          )),
+          const SizedBox(width: 10),
+          Expanded(child: FilledButton.icon(
+            key: const ValueKey('reader-quick-respond'),
+            onPressed: _reader.isWorking
+                ? (_reader.phase == ReaderPhase.cancelling ? null : _reader.cancel)
+                : _jumpToActions,
+            icon: Icon(_reader.isWorking ? Icons.stop_circle_outlined : Icons.edit_outlined, size: 18),
+            label: Text(_reader.isWorking ? 'Cancel' : 'Respond'),
+          )),
+        ]),
+      )),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _changes,
@@ -389,6 +422,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               ),
             ],
           ),
+          bottomNavigationBar: _quickActions(context),
           body: SafeArea(
             top: false,
             child: _reader.head == null
@@ -403,25 +437,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
+                              spacing: 8, runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Text(
-                                  _reader.modeLabel,
-                                  style: Theme.of(context).textTheme.labelLarge,
-                                ),
-                                Text(
-                                  'Checkpoint ${_reader.visibleRevision}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium,
-                                ),
-                                Text(
-                                  '${_reader.elapsedTime} elapsed',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium,
-                                ),
+                                StoryYouPill(_reader.modeLabel, icon: Icons.explore_outlined),
+                                StoryYouPill('Checkpoint ${_reader.visibleRevision}'),
+                                StoryYouPill('${_reader.elapsedTime} elapsed', icon: Icons.schedule),
                               ],
                             ),
                             _sceneNavigation(),
@@ -663,7 +684,18 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 label: const Text('Begin story'),
                               )
                             else if (!_reader.isHistorical)
-                              KeyedSubtree(key: _composerKey, child: _composer(context)),
+                              KeyedSubtree(key: _composerKey, child: Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                    const StoryYouSectionHeader(title: 'Your next move',
+                                      subtitle: 'Speak, act, or choose a different path.',
+                                      icon: Icons.edit_outlined),
+                                    const SizedBox(height: 16),
+                                    _composer(context),
+                                  ]),
+                                ),
+                              )),
                             if (_reader.isLoading)
                               const Padding(
                                 padding: EdgeInsets.only(top: 16),

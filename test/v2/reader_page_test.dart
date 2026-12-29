@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/ui/theme.dart';
+import 'package:storyloom/v2/presentation/storyyou_style.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
 import 'package:storyloom/v2/application/turn_journal.dart';
 import 'package:storyloom/v2/domain/json_value.dart';
@@ -37,7 +37,7 @@ Widget _app(
   double keyboard = 0,
   Key? readerKey,
 }) => MaterialApp(
-  theme: AppTheme.dark(),
+  theme: StoryYouTheme.dark(),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
       textScaler: TextScaler.linear(textScale),

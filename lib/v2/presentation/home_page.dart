@@ -8,6 +8,7 @@ import '../domain/scenario_draft.dart';
 import 'artwork_image.dart';
 import 'adventure_backup_page.dart';
 import 'material_compat.dart';
+import 'storyyou_style.dart';
 import 'reader_page.dart';
 import 'scenario_detail_page.dart';
 import 'scenario_editor_page.dart';
@@ -45,6 +46,7 @@ class _V2HomePageState extends State<V2HomePage> {
   _LibraryTab _tab = _LibraryTab.discover;
   _AudienceFilter _audience = _AudienceFilter.all;
   _ModeFilter _mode = _ModeFilter.all;
+  String? _genre;
   bool _working = false;
   bool _dismissedRecovery = false;
   bool _dismissedSettings = false;
@@ -93,7 +95,7 @@ class _V2HomePageState extends State<V2HomePage> {
   bool get _hasFilters =>
       _query.isNotEmpty ||
       _audience != _AudienceFilter.all ||
-      _mode != _ModeFilter.all;
+      _mode != _ModeFilter.all || _genre != null;
 
   void _select(_LibraryTab tab) {
     if (_tab == tab) return;
@@ -102,6 +104,7 @@ class _V2HomePageState extends State<V2HomePage> {
       _search.clear();
       _audience = _AudienceFilter.all;
       _mode = _ModeFilter.all;
+      _genre = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -346,6 +349,28 @@ class _V2HomePageState extends State<V2HomePage> {
     );
   }
 
+  Widget _genreRail() {
+    final genres = widget.session.catalogEntries
+        .map((entry) => entry.genre.trim()).where((genre) => genre.isNotEmpty).toSet().toList()..sort();
+    if (genres.isEmpty) return const SizedBox.shrink();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+          key: const ValueKey('library-genre-all'),
+          label: const Text('All genres'), selected: _genre == null,
+          onSelected: (_) => setState(() => _genre = null),
+        )),
+        for (final genre in genres)
+          Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+            key: ValueKey('library-genre-$genre'),
+            label: Text(genre), selected: _genre == genre,
+            onSelected: (selected) => setState(() => _genre = selected ? genre : null),
+          )),
+      ]),
+    );
+  }
+
   Widget _header() {
     final session = widget.session;
     final (title, explanation, searchLabel) = switch (_tab) {
@@ -386,12 +411,36 @@ class _V2HomePageState extends State<V2HomePage> {
           ),
           const SizedBox(height: 8),
         ],
-        Semantics(
-          header: true,
-          child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
+        if (_tab == _LibraryTab.discover)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF33214F), Color(0xFF201A36)],
+                begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.auto_awesome, color: Color(0xFFC4B5FD), size: 24),
+                SizedBox(height: 12),
+                Text('Every story begins with you.', style: TextStyle(
+                  color: Color(0xFFF5F3FF), fontSize: 25, fontWeight: FontWeight.w700, height: 1.18)),
+                SizedBox(height: 6),
+                Text('Choose your world. Make your own choices.',
+                  style: TextStyle(color: Color(0xFFD6CCE9), fontSize: 14)),
+              ],
+            ),
+          ),
+        if (_tab == _LibraryTab.discover) const SizedBox(height: 20),
+        StoryYouSectionHeader(
+          title: title, subtitle: explanation,
+          icon: switch (_tab) {
+            _LibraryTab.discover => Icons.explore_outlined,
+            _LibraryTab.adventures => Icons.auto_stories_outlined,
+            _LibraryTab.drafts => Icons.edit_note_outlined,
+          },
         ),
-        const SizedBox(height: 8),
-        Text(explanation),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
@@ -435,6 +484,10 @@ class _V2HomePageState extends State<V2HomePage> {
           const SizedBox(height: 16),
           _filters(),
         ],
+        if (_tab == _LibraryTab.discover) ...[
+          const SizedBox(height: 12),
+          _genreRail(),
+        ],
         if (_hasFilters)
           Align(
             alignment: Alignment.centerLeft,
@@ -444,6 +497,7 @@ class _V2HomePageState extends State<V2HomePage> {
                 _search.clear();
                 _audience = _AudienceFilter.all;
                 _mode = _ModeFilter.all;
+                _genre = null;
               }),
               child: const Text('Clear filters'),
             ),
@@ -535,7 +589,8 @@ class _V2HomePageState extends State<V2HomePage> {
           ].join(' ').toLowerCase();
           if (!publicSearch.contains(_query) ||
               !_ratingMatches(entry.rating) ||
-              !_modeMatches(entry.allowedModes)) {
+              !_modeMatches(entry.allowedModes) ||
+              (_genre != null && entry.genre.trim() != _genre)) {
             continue;
           }
           rows.add(
@@ -543,6 +598,7 @@ class _V2HomePageState extends State<V2HomePage> {
               key: ValueKey('scenario-card-${entry.id}-${entry.revision}'),
               session: session,
               entry: entry,
+              featured: !_hasFilters && rows.isEmpty && entry.origin == ScenarioOrigin.builtIn,
               onOpen: () => _open(
                 V2ScenarioDetailPage(
                   session: session,
@@ -663,7 +719,15 @@ class _V2HomePageState extends State<V2HomePage> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              AnimatedContainer(
+                                duration: MediaQuery.of(context).disableAnimations
+                                    ? Duration.zero : const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _tab == tab ? Theme.of(context).colorScheme.primaryContainer : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
                                 switch (tab) {
                                   _LibraryTab.discover =>
                                     Icons.explore_outlined,
@@ -673,10 +737,11 @@ class _V2HomePageState extends State<V2HomePage> {
                                     Icons.edit_note_outlined,
                                 },
                                 color: _tab == tab
-                                    ? Theme.of(context).colorScheme.primary
+                                    ? Theme.of(context).colorScheme.onPrimaryContainer
                                     : Theme.of(context)
                                           .colorScheme
                                           .onSurfaceVariant,
+                                ),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -715,7 +780,7 @@ class _V2HomePageState extends State<V2HomePage> {
       return Scaffold(
         appBar: AppBar(
           title: const Text(
-            'Storyloom',
+            'StoryYou',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -779,11 +844,13 @@ class _ScenarioCard extends StatefulWidget {
     super.key,
     required this.session,
     required this.entry,
+    required this.featured,
     required this.onOpen,
     required this.onAction,
   });
   final StoryloomSession session;
   final ScenarioSummary entry;
+  final bool featured;
   final VoidCallback onOpen;
   final ValueChanged<_ScenarioMenuAction>? onAction;
 
@@ -814,16 +881,34 @@ class _ScenarioCardState extends State<_ScenarioCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (entry.coverArt != null && entry.coverArt!.isNotEmpty)
-                    FutureBuilder<List<ScenarioAsset>>(
-                      future: _assets,
-                      builder: (_, snapshot) => ScenarioArtworkImage(
-                        reference: entry.coverArt,
-                        scenarioId: entry.id,
-                        assets: snapshot.data ?? const [],
-                        height: 160,
+                  SizedBox(
+                    height: widget.featured ? 208 : 144,
+                    child: Stack(fit: StackFit.expand, children: [
+                      FutureBuilder<List<ScenarioAsset>>(
+                        future: _assets,
+                        builder: (_, snapshot) => ScenarioArtworkImage(
+                          reference: entry.coverArt, scenarioId: entry.id,
+                          assets: snapshot.data ?? const [],
+                        ),
                       ),
-                    ),
+                      const DecoratedBox(decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Color(0x99100E19)],
+                          stops: [0.45, 1],
+                        ),
+                      )),
+                      if (widget.featured)
+                        const Positioned(left: 12, top: 12,
+                          child: StoryYouPill('Featured world', icon: Icons.auto_awesome)),
+                      Positioned(left: 14, bottom: 12, right: 14,
+                        child: Text(
+                          entry.genre.isEmpty ? 'Your next adventure' : entry.genre,
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                        )),
+                    ]),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: Column(
@@ -833,16 +918,14 @@ class _ScenarioCardState extends State<_ScenarioCard> {
                           entry.title,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          [
-                            if (entry.genre.isNotEmpty) entry.genre,
-                            entry.rating == AudienceRating.mature
-                                ? 'Mature · 18+'
-                                : 'General audience',
-                            if (entry.rpgConfigured) 'RPG',
-                          ].join(' · '),
-                        ),
+                        const SizedBox(height: 10),
+                        Wrap(spacing: 6, runSpacing: 6, children: [
+                          StoryYouPill(entry.rating == AudienceRating.mature
+                              ? 'Mature · 18+' : 'General audience'),
+                          if (entry.rpgConfigured) const StoryYouPill('RPG', icon: Icons.shield_outlined),
+                          for (final mode in entry.allowedModes)
+                            StoryYouPill(_modeName(mode)),
+                        ]),
                         if (entry.description.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text(
@@ -864,9 +947,10 @@ class _ScenarioCardState extends State<_ScenarioCard> {
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                TextButton(
+                FilledButton.icon(
                   onPressed: widget.onOpen,
-                  child: const Text('Explore'),
+                  icon: const Icon(Icons.arrow_forward, size: 18),
+                  label: const Text('Explore'),
                 ),
                 PopupMenuButton<_ScenarioMenuAction>(
                   key: ValueKey('scenario-options-${entry.id}'),
@@ -919,9 +1003,20 @@ class _AdventureCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text('${head.state.playerName} · ${_modeName(head.state.mode)}'),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(width: 48, height: 48,
+                decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.auto_stories_outlined,
+                  color: Theme.of(context).colorScheme.onPrimaryContainer)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 5),
+                Text('${head.state.playerName} · ${_modeName(head.state.mode)}'),
+              ])),
+            ]),
+            const SizedBox(height: 12),
             const SizedBox(height: 4),
             Text(
               head.parentId == null
@@ -929,10 +1024,11 @@ class _AdventureCard extends StatelessWidget {
                   : 'Alternate timeline · branched at turn ${head.forkRevision}',
             ),
             const SizedBox(height: 4),
-            Text(
+            StoryYouPill(
               head.revision == 0
                   ? 'Ready for an opening scene'
                   : 'Saved at turn ${head.revision}',
+              icon: Icons.bookmark_outline,
             ),
             const SizedBox(height: 12),
             Wrap(

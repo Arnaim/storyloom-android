@@ -20,16 +20,19 @@ class ScenarioArtworkImage extends StatelessWidget {
   final double? height;
   final BoxFit fit;
 
-  Widget _fallback(BuildContext context) => Container(
-    height: height,
-    width: double.infinity,
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    alignment: Alignment.center,
-    child: const Padding(
-      padding: EdgeInsets.all(24),
-      child: Icon(Icons.auto_stories_outlined, size: 48),
-    ),
-  );
+  Widget _fallback(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      height: height, width: double.infinity,
+      decoration: BoxDecoration(gradient: LinearGradient(
+        colors: [colors.primaryContainer, colors.surfaceContainerHighest],
+        begin: Alignment.topLeft, end: Alignment.bottomRight,
+      )),
+      alignment: Alignment.center,
+      child: Padding(padding: const EdgeInsets.all(24),
+        child: Icon(Icons.auto_stories_outlined, size: 42, color: colors.onPrimaryContainer)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

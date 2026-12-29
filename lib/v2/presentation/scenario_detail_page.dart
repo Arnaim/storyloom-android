@@ -7,6 +7,7 @@ import '../domain/scenario_assets.dart';
 import '../domain/scenario_definition.dart';
 import 'artwork_image.dart';
 import 'material_compat.dart';
+import 'storyyou_style.dart';
 import 'reader_page.dart';
 import 'scenario_editor_page.dart';
 import 'scenario_transfer_page.dart';
@@ -269,15 +270,13 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
           for (final profile in profiles)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Column(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                StoryYouAvatar(scenarioId: scenario.id, actorId: profile.id, size: 64),
+                const SizedBox(width: 12),
+                Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      profile.name,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+                    Text(profile.name, style: Theme.of(context).textTheme.titleMedium),
                     if (profile.publicProfession.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(profile.publicProfession),
@@ -287,8 +286,8 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                       Text(profile.publicDescription),
                     ],
                   ],
-                ),
-              ),
+                )),
+              ]),
             ),
         ],
       ),
@@ -319,19 +318,25 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (summary.coverArt != null &&
-                      summary.coverArt!.isNotEmpty) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: ScenarioArtworkImage(
-                        reference: summary.coverArt,
-                        scenarioId: summary.id,
-                        assets: _assets,
-                        height: 220,
-                      ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: SizedBox(
+                      height: 230,
+                      child: Stack(fit: StackFit.expand, children: [
+                        ScenarioArtworkImage(reference: summary.coverArt, scenarioId: summary.id, assets: _assets),
+                        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                          begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Color(0xAA100E19)], stops: [0.4, 1],
+                        ))),
+                        Positioned(left: 14, bottom: 14, right: 14, child: Text(
+                          '${summary.actorCount} characters · ${summary.locationCount} locations',
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        )),
+                      ]),
                     ),
-                    const SizedBox(height: 20),
-                  ],
+                  ),
+                  const SizedBox(height: 20),
                   Semantics(
                     header: true,
                     child: Text(
@@ -388,13 +393,9 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                           },
                   ),
                   const SizedBox(height: 24),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      'Choose your experience',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                  ),
+                  const StoryYouSectionHeader(title: 'Choose your experience',
+                    subtitle: 'Decide how independently the world evolves.',
+                    icon: Icons.explore_outlined),
                   const SizedBox(height: 8),
                   RadioGroup<ExperienceMode>(
                     groupValue: _mode,
@@ -407,18 +408,20 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                       children: [
                         for (final mode in ExperienceMode.values)
                           if (policy.allowedModes.contains(mode))
-                            RadioListTile<ExperienceMode>(
-                              key: ValueKey('scenario-mode-${mode.name}'),
-                              value: mode,
-                              enabled: !_working,
-                              selected: _mode == mode,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 4,
+                            Padding(padding: const EdgeInsets.only(bottom: 10), child: Card(
+                              child: RadioListTile<ExperienceMode>(
+                                key: ValueKey('scenario-mode-${mode.name}'),
+                                value: mode, enabled: !_working, selected: _mode == mode,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                                title: Text(_modeLabel(mode), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                subtitle: Text(_modeDescription(mode)),
+                                secondary: Icon(switch (mode) {
+                                  ExperienceMode.character => Icons.chat_bubble_outline,
+                                  ExperienceMode.story => Icons.auto_stories_outlined,
+                                  ExperienceMode.livingWorld => Icons.public,
+                                }),
                               ),
-                              title: Text(_modeLabel(mode)),
-                              subtitle: Text(_modeDescription(mode)),
-                            ),
+                            )),
                       ],
                     ),
                   ),

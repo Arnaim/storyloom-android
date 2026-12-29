@@ -1,6 +1,7 @@
 import '../domain/player_action.dart';
 import '../domain/world_records.dart';
 import 'material_compat.dart';
+import 'storyyou_style.dart';
 import 'reader_controller.dart';
 
 enum ReaderPanel { world, cast, memory, timeline }
@@ -97,10 +98,9 @@ final class _WorldView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        _SectionTitle(controller.locationName),
-        Text(
-          '${controller.modeLabel} · ${controller.elapsedTime} elapsed in the story',
-        ),
+        StoryYouSectionHeader(title: controller.locationName,
+          subtitle: '${controller.modeLabel} · ${controller.elapsedTime} elapsed in the story',
+          icon: Icons.place_outlined),
         const SizedBox(height: 8),
         Text(
           'Checkpoint ${controller.visibleRevision}. Opening this journal does not advance the story.',
@@ -112,16 +112,31 @@ final class _WorldView extends StatelessWidget {
           const SizedBox(height: 24),
           const _SectionTitle('Your resources'),
           for (final resource in resources.whereType<Map>())
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Text(
-                '${resource['label']}: ${resource['value']} / ${resource['max']}',
-              ),
-            ),
-          if (stats.containsKey('xp')) Text('Experience: ${stats['xp']}'),
-          if (stats.containsKey('level')) Text('Level: ${stats['level']}'),
-          if (stats.containsKey('nextLevelXp'))
-            Text('Next level at ${stats['nextLevelXp']} XP'),
+            _ResourceMeter(resource: resource),
+          if (stats.containsKey('xp') || stats.containsKey('level'))
+            Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Card(
+              child: Padding(padding: const EdgeInsets.all(14), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Wrap(spacing: 8, runSpacing: 6, children: [
+                    if (stats.containsKey('level')) StoryYouPill('Level: ${stats['level']}', icon: Icons.stars_outlined),
+                    if (stats.containsKey('xp')) StoryYouPill('Experience: ${stats['xp']}'),
+                  ]),
+                  if (stats.containsKey('nextLevelXp')) ...[
+                    const SizedBox(height: 10),
+                    Text('Next level at ${stats['nextLevelXp']} XP'),
+                    if (stats['xp'] is num && stats['nextLevelXp'] is num &&
+                        (stats['nextLevelXp'] as num) > 0) ...[
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: ((stats['xp'] as num) / (stats['nextLevelXp'] as num)).clamp(0.0, 1.0).toDouble(),
+                        minHeight: 7, borderRadius: BorderRadius.circular(8),
+                        semanticsLabel: 'Total experience toward next threshold',
+                      ),
+                    ],
+                  ],
+                ],
+              )),
+            )),
           if (skills.isNotEmpty) ...[
             const SizedBox(height: 16),
             const _SectionTitle('Your skills'),
@@ -132,25 +147,29 @@ final class _WorldView extends StatelessWidget {
             const SizedBox(height: 16),
             const _SectionTitle('Your inventory'),
             for (final item in items.whereType<Map>())
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Text(
-                  '${item['label']} × ${item['quantity']}'
-                  '${item['equippedSlot'] == null ? '' : ' · Equipped (${item['equippedSlot']})'}',
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: Card(
+                child: ListTile(
+                  leading: Icon(item['equippedSlot'] == null ? Icons.inventory_2_outlined : Icons.shield_outlined),
+                  title: Text(
+                    '${item['label']} × ${item['quantity']}'
+                    '${item['equippedSlot'] == null ? '' : ' · Equipped (${item['equippedSlot']})'}',
+                  ),
                 ),
-              ),
+              )),
           ],
         ],
         const SizedBox(height: 24),
         if (party.isNotEmpty) ...[
           const _SectionTitle('Your party'),
           for (final member in party.whereType<Map>())
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('${member['name']}'),
-              subtitle: Text(member['available'] == true
-                  ? 'Available nearby' : 'Not currently available'),
-            ),
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Card(
+              child: ListTile(
+                leading: const Icon(Icons.groups_outlined),
+                title: Text('${member['name']}'),
+                subtitle: Text(member['available'] == true
+                    ? 'Available nearby' : 'Not currently available'),
+              ),
+            )),
           const SizedBox(height: 24),
         ],
         const _SectionTitle('What you know'),
@@ -187,6 +206,30 @@ final class _WorldView extends StatelessWidget {
   }
 }
 
+/// Meter displays the same visible values the journal already disclosed.
+final class _ResourceMeter extends StatelessWidget {
+  const _ResourceMeter({required this.resource});
+  final Map resource;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = resource['value'];
+    final maximum = resource['max'];
+    final label = '${resource['label']}: $value / $maximum';
+    final progress = value is num && maximum is num && maximum > 0
+        ? (value / maximum).clamp(0.0, 1.0).toDouble() : 0.0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 7),
+        LinearProgressIndicator(value: progress, minHeight: 8,
+          borderRadius: BorderRadius.circular(8), semanticsLabel: label),
+      ]),
+    );
+  }
+}
+
 final class _CastView extends StatelessWidget {
   const _CastView(this.controller);
   final ReaderController controller;
@@ -211,15 +254,17 @@ final class _CastView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    actor.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    actor.presence,
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    StoryYouAvatar(scenarioId: controller.visibleState?.scenarioId ?? '',
+                      actorId: actor.id),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(actor.name, style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 6),
+                      StoryYouPill(actor.presence, icon: actor.presence == 'Here with you'
+                          ? Icons.place_outlined : Icons.person_outline),
+                    ])),
+                  ]),
                   if (actor.description.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     SelectableText(actor.description),
@@ -434,6 +479,7 @@ final class _TimelineView extends StatelessWidget {
         ],
         ListTile(
           contentPadding: EdgeInsets.zero,
+          leading: const CircleAvatar(child: Icon(Icons.flag_outlined, size: 18)),
           title: const Text('Before the story'),
           subtitle: const Text('Checkpoint 0'),
           onTap: enabled ? () => onCheckpoint(0) : null,
@@ -441,6 +487,13 @@ final class _TimelineView extends StatelessWidget {
         for (final turn in controller.history.reversed)
           ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              backgroundColor: turn.expectedRevision + 1 == controller.visibleRevision
+                  ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: Icon(turn.expectedRevision + 1 == controller.visibleRevision
+                  ? Icons.visibility_outlined : Icons.commit, size: 18,
+                color: Theme.of(context).colorScheme.primary),
+            ),
             title: Text('Checkpoint ${turn.expectedRevision + 1}'),
             subtitle: Text(
               turn.playerAction?.kind == PlayerActionKind.opening

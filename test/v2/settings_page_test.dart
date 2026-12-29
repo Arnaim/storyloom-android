@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/ui/theme.dart';
+import 'package:storyloom/v2/presentation/storyyou_style.dart';
 import 'package:storyloom/v2/application/ai_gateway.dart';
 import 'package:storyloom/v2/application/ai_usage.dart';
 import 'package:storyloom/v2/domain/scenario_definition.dart';
@@ -25,7 +25,7 @@ Future<PresentationHarness> _mount(
   await beforeMount?.call(harness);
   await tester.pumpWidget(
     MaterialApp(
-      theme: AppTheme.dark(),
+      theme: StoryYouTheme.dark(),
       home: V2SettingsPage(session: harness.session),
     ),
   );
@@ -409,7 +409,7 @@ void main() {
       addTearDown(harness.close);
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.dark(),
+          theme: StoryYouTheme.dark(),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: const TextScaler.linear(1.5)),
