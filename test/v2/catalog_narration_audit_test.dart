@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/local_turn_planner.dart';
-import 'package:storyloom/v2/application/turn_context.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/domain/experience_policy.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/world_state.dart';
-import 'package:storyloom/v2/infrastructure/built_in_scenario_catalog.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/local_turn_planner.dart';
+import 'package:storyyou/v2/application/turn_context.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/domain/experience_policy.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/world_state.dart';
+import 'package:storyyou/v2/infrastructure/built_in_scenario_catalog.dart';
 
 void main() {
   final scenarios = BuiltInScenarioCatalog.load()

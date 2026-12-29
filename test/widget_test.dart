@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/app.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/presentation/home_page.dart';
-import 'package:storyloom/v2/presentation/material_compat.dart';
-import 'package:storyloom/v2/presentation/storyloom_session.dart';
+import 'package:storyyou/app.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/presentation/home_page.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
+import 'package:storyyou/v2/presentation/storyyou_session.dart';
 
 import 'v2/presentation_test_support.dart';
 
@@ -24,7 +24,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       var attempts = 0;
       await tester.pumpWidget(
-        StoryloomApp(
+        StoryYouApp(
           openSession: () async {
             attempts++;
             throw StateError('PRIVATE_STARTUP_FAILURE');
@@ -53,7 +53,7 @@ void main() {
       ))!;
       addTearDown(harness.close);
       await tester.pumpWidget(
-        StoryloomApp(openSession: () async => harness.session),
+        StoryYouApp(openSession: () async => harness.session),
       );
       await tester.pumpAndSettle();
       expect(find.byType(V2HomePage), findsOneWidget);
@@ -74,7 +74,7 @@ void main() {
       addTearDown(harness.close);
       var attempts = 0;
       await tester.pumpWidget(
-        StoryloomApp(
+        StoryYouApp(
           openSession: () async {
             if (++attempts == 1) throw StateError('PRIVATE_STORAGE_DETAIL');
             return harness.session;
@@ -102,7 +102,7 @@ void main() {
       ))!;
       addTearDown(harness.close);
       var closes = 0;
-      final lateSession = StoryloomSession(
+      final lateSession = StoryYouSession(
         timelines: harness.repo,
         journal: harness.repo,
         catalog: harness.repo.scenarios,
@@ -116,8 +116,8 @@ void main() {
           closes++;
         },
       );
-      final opening = Completer<StoryloomSession>();
-      await tester.pumpWidget(StoryloomApp(openSession: () => opening.future));
+      final opening = Completer<StoryYouSession>();
+      await tester.pumpWidget(StoryYouApp(openSession: () => opening.future));
       await tester.pump();
       await tester.pumpWidget(const SizedBox.shrink());
       opening.complete(lateSession);
@@ -151,7 +151,7 @@ void main() {
         ),
       ))!;
       await tester.pumpWidget(
-        StoryloomApp(openSession: () async => harness.session),
+        StoryYouApp(openSession: () async => harness.session),
       );
       await tester.pumpAndSettle();
       await tester.runAsync(() async {

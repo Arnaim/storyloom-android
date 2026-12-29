@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/presentation/reader_controller.dart';
-import 'package:storyloom/v2/presentation/storyloom_session.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/presentation/reader_controller.dart';
+import 'package:storyyou/v2/presentation/storyyou_session.dart';
 
 import 'presentation_test_support.dart';
 

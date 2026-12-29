@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/context_payload_budget.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/context_payload_budget.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
 
 void main() {
   final system = AiMessage(AiRole.system, 'Narrate in the chosen language.');

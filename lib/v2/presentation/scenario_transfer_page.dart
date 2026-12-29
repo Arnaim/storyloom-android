@@ -9,7 +9,7 @@ import '../infrastructure/legacy_scenario_importer.dart';
 import 'artwork_image.dart';
 import 'material_compat.dart';
 import 'scenario_file_access.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 enum _ImportKind { package, legacy }
 
@@ -21,7 +21,7 @@ class V2ScenarioTransferPage extends StatefulWidget {
     this.files,
   });
 
-  final StoryloomSession session;
+  final StoryYouSession session;
   final ScenarioDefinition? exportScenario;
   final ScenarioFileAccess? files;
 

@@ -21,8 +21,8 @@ export '../application/session_preferences.dart';
 
 /// The one session owned by the app shell. Screens consume the application
 /// ports; they do not open databases or create competing runtime owners.
-final class StoryloomSession extends ChangeNotifier {
-  StoryloomSession({
+final class StoryYouSession extends ChangeNotifier {
+  StoryYouSession({
     required this.timelines,
     required this.journal,
     required this.catalog,

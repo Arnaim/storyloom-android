@@ -14,7 +14,7 @@ import 'scenario_detail_page.dart';
 import 'scenario_editor_page.dart';
 import 'scenario_transfer_page.dart';
 import 'settings_page.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 enum _LibraryTab { discover, adventures, drafts }
 
@@ -34,7 +34,7 @@ String _modeName(ExperienceMode mode) => switch (mode) {
 /// requires its own explicit action; refreshing never starts world activity.
 class V2HomePage extends StatefulWidget {
   const V2HomePage({super.key, required this.session});
-  final StoryloomSession session;
+  final StoryYouSession session;
 
   @override
   State<V2HomePage> createState() => _V2HomePageState();
@@ -780,10 +780,29 @@ class _V2HomePageState extends State<V2HomePage> {
       final rows = _rows();
       return Scaffold(
         appBar: AppBar(
-          title: const Text(
-            'StoryYou',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          title: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: Image.asset(
+                  'assets/branding/app_icon.png',
+                  width: 28,
+                  height: 28,
+                  cacheWidth: 112,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) =>
+                      const Icon(Icons.auto_stories_outlined, size: 24),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Flexible(
+                child: Text(
+                  'StoryYou',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           actions: [
             if (widget.session.backups != null)
@@ -849,7 +868,7 @@ class _ScenarioCard extends StatefulWidget {
     required this.onOpen,
     required this.onAction,
   });
-  final StoryloomSession session;
+  final StoryYouSession session;
   final ScenarioSummary entry;
   final bool featured;
   final VoidCallback onOpen;

@@ -6,7 +6,7 @@ import 'reader_controller.dart';
 import 'reader_views.dart';
 import 'reader_scene_artwork.dart';
 import 'settings_page.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 final class V2ReaderPage extends StatefulWidget {
   const V2ReaderPage({
@@ -14,7 +14,7 @@ final class V2ReaderPage extends StatefulWidget {
     required this.session,
     required this.timelineId,
   });
-  final StoryloomSession session;
+  final StoryYouSession session;
   final String timelineId;
 
   @override

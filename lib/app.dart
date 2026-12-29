@@ -1,23 +1,23 @@
 import 'v2/composition/presentation_bootstrap.dart';
 import 'v2/presentation/home_page.dart';
 import 'v2/presentation/material_compat.dart';
-import 'v2/presentation/storyloom_session.dart';
+import 'v2/presentation/storyyou_session.dart';
 import 'v2/presentation/storyyou_style.dart';
 
 /// V2 owns one runtime and a distinct database. The original application root
 /// remains in legacy_app.dart for the separate legacy entry point.
-class StoryloomApp extends StatefulWidget {
-  const StoryloomApp({super.key, this.openSession});
+class StoryYouApp extends StatefulWidget {
+  const StoryYouApp({super.key, this.openSession});
 
-  final Future<StoryloomSession> Function()? openSession;
+  final Future<StoryYouSession> Function()? openSession;
 
   @override
-  State<StoryloomApp> createState() => _StoryloomAppState();
+  State<StoryYouApp> createState() => _StoryYouAppState();
 }
 
-class _StoryloomAppState extends State<StoryloomApp>
+class _StoryYouAppState extends State<StoryYouApp>
     with WidgetsBindingObserver {
-  StoryloomSession? _session;
+  StoryYouSession? _session;
   String? _failure;
   int _attempt = 0;
 
@@ -32,7 +32,7 @@ class _StoryloomAppState extends State<StoryloomApp>
     final attempt = ++_attempt;
     if (mounted) setState(() => _failure = null);
     try {
-      final session = await (widget.openSession ?? openStoryloomSession)();
+      final session = await (widget.openSession ?? openStoryYouSession)();
       if (!mounted || attempt != _attempt) {
         await session.close();
         session.dispose();
@@ -64,7 +64,7 @@ class _StoryloomAppState extends State<StoryloomApp>
     super.dispose();
   }
 
-  Widget _app(StoryloomSession? session) => MaterialApp(
+  Widget _app(StoryYouSession? session) => MaterialApp(
     title: 'StoryYou',
     debugShowCheckedModeBanner: false,
     theme: session?.preferences.darkMode == false
@@ -73,6 +73,7 @@ class _StoryloomAppState extends State<StoryloomApp>
     home: session != null
         ? V2HomePage(session: session)
         : Scaffold(
+            backgroundColor: const Color(0xFF100E19),
             body: SafeArea(
               child: Center(
                 child: SingleChildScrollView(
@@ -82,8 +83,11 @@ class _StoryloomAppState extends State<StoryloomApp>
                     children: [
                       Image.asset(
                         'assets/branding/logo.png',
-                        width: 80,
-                        height: 80,
+                        width: 260,
+                        height: 196,
+                        fit: BoxFit.contain,
+                        cacheWidth: 780,
+                        semanticLabel: 'StoryYou',
                         errorBuilder: (_, _, _) =>
                             const Icon(Icons.auto_stories_outlined, size: 64),
                       ),

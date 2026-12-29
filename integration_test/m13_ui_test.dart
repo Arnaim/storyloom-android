@@ -8,18 +8,18 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/scenario_package.dart';
-import 'package:storyloom/v2/infrastructure/session_preferences_store.dart';
-import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
-import 'package:storyloom/v2/presentation/adventure_backup_page.dart';
-import 'package:storyloom/v2/presentation/material_compat.dart';
-import 'package:storyloom/v2/presentation/scenario_file_access.dart';
-import 'package:storyloom/v2/presentation/storyloom_session.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/scenario_package.dart';
+import 'package:storyyou/v2/infrastructure/session_preferences_store.dart';
+import 'package:storyyou/v2/infrastructure/sqlite_timeline_repository.dart';
+import 'package:storyyou/v2/presentation/adventure_backup_page.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
+import 'package:storyyou/v2/presentation/scenario_file_access.dart';
+import 'package:storyyou/v2/presentation/storyyou_session.dart';
 
 // Run only through tool/m13_android_acceptance.py on a disposable emulator.
 // Flutter operates its production page; the host observes and operates the
@@ -359,7 +359,7 @@ final class _UiFixture {
   );
   final Directory directory;
   final SqliteTimelineRepository repo;
-  final StoryloomSession session;
+  final StoryYouSession session;
   final _LocalNarration gateway;
   final ScenarioDefinition scenario;
   final SharedPreferences preferences;
@@ -370,7 +370,7 @@ final class _UiFixture {
       'storyloom-m13-ui-',
     );
     SqliteTimelineRepository? repo;
-    StoryloomSession? session;
+    StoryYouSession? session;
     try {
       repo = await SqliteTimelineRepository.open(
         path: p.join(directory.path, 'native-ui.db'),
@@ -384,7 +384,7 @@ final class _UiFixture {
         model: 'local-fixture-only',
         customBaseUrl: 'https://m13-ui.invalid/v1',
       );
-      session = StoryloomSession(
+      session = StoryYouSession(
         timelines: repo,
         journal: repo,
         catalog: repo.scenarios,

@@ -70,7 +70,7 @@ final class TurnContextBuilder {
     final focus = policy.focusedActorId(planned, action);
     final target = characters.dialogueTarget(planned, action, focusActorId: focus);
     final system = '''
-You narrate interactive fiction in Storyloom. Continue the current scene with
+You narrate interactive fiction in StoryYou. Continue the current scene with
 natural prose and distinct dialogue. Continue from the last accepted scene beat;
 answer the latest action before introducing a new topic. Avoid repeating the
 opening, previous dialogue, descriptions or resolved events. Vary voices and

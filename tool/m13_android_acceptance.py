@@ -28,7 +28,7 @@ import time
 import xml.etree.ElementTree as ET
 
 
-APP = "io.storyloom.storyloom.v2"
+APP = "io.storyyou.app"
 LEGACY_APP = "io.storyloom.storyloom"
 DOCUMENT_APPS = {"com.android.documentsui", "com.google.android.documentsui"}
 COMMAND_PATH = "files/m13-ui-command.json"

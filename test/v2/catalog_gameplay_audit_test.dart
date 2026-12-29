@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/character_engine.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/rpg_engine.dart';
-import 'package:storyloom/v2/domain/rpg_models.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/world_event.dart';
-import 'package:storyloom/v2/domain/world_state.dart';
-import 'package:storyloom/v2/domain/simulation_models.dart';
-import 'package:storyloom/v2/infrastructure/built_in_scenario_catalog.dart';
+import 'package:storyyou/v2/application/character_engine.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/rpg_engine.dart';
+import 'package:storyyou/v2/domain/rpg_models.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/world_event.dart';
+import 'package:storyyou/v2/domain/world_state.dart';
+import 'package:storyyou/v2/domain/simulation_models.dart';
+import 'package:storyyou/v2/infrastructure/built_in_scenario_catalog.dart';
 
 void main() {
   final latest = BuiltInScenarioCatalog.load()

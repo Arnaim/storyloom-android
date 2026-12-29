@@ -1,21 +1,20 @@
-# Storyloom
+# StoryYou
 
 **Create worlds. Become anyone. Write your own story.**
 
-Storyloom is a local-first AI storytelling app for Android. You choose a scenario,
+StoryYou is a local-first AI storytelling app for Android. You choose a scenario,
 take the role of a player, and ask your selected AI provider to narrate the next
 scene. The v2 engine keeps accepted turns, world state, memory and alternate
 timelines in a local SQLite database.
 
-The `storyloom-v2` branch now opens the functional **Storyloom v2** interface by
+The `storyloom-v2` branch now opens the functional **StoryYou** interface by
 default: scenario browsing, adventure entry, streaming reading, scenario authoring,
 portable import/export and provider settings. M12 adds bounded checkpoint paging,
 optional daily AI limits, persistent usage estimates, defensive input limits and
-adventure backups. M14 prepares the **2.0.0-beta.14** Android build with fourteen rewritten
+adventure backups. M15 prepares the **2.0.0-beta.15** Android build with fourteen rewritten
 launch stories and second-edition gameplay rules, independent NPCs,
 improved narration and recall, optional crafting, equipment and companions,
-and a configurable reader. Artwork is optional; unfinished packs will be
-added in a later update. The [M14 release gate](docs/storyloom-v2/M14H.md)
+and a configurable reader. Artwork includes 191 installed runtime images across 14 stories, with safe fallbacks and some provisional art. The [M14 release gate](docs/storyloom-v2/M14H.md)
 describes the APK artifact, signing requirements and remaining acceptance.
 Physical-device and live-provider acceptance remains explicit; stable
 `main` is not automatically merged. See the
@@ -117,7 +116,7 @@ same endpoint. These local limits do not change a provider's own quota or billin
 ## Privacy, audience and preservation
 
 **Story data is stored on the device; relevant context is sent to your chosen AI
-provider when you request generation.** There is no compulsory Storyloom account,
+provider when you request generation.** There is no compulsory StoryYou account,
 backend or cloud sync. Model fetching and connection testing are explicit network
 actions. A connection test sends a short test prompt, not an adventure.
 
@@ -144,10 +143,9 @@ to the selected provider's content rules. There is no unrestricted-generation or
 safeguard-bypass promise.
 
 V2 uses `storyloom_v2.db` and Android application ID
-`io.storyloom.storyloom.v2`, with the launcher label **Storyloom v2**. Its installed
-app sandbox is separate from v1. The default v2 path neither opens nor migrates
-v1 adventures or credentials. Stable `main` remains the legacy line; the legacy
-source entry point is retained as `lib/main_legacy.dart` for development.
+`io.storyyou.app`, with the launcher label **StoryYou**. Its installed
+app sandbox is separate from v1 and the earlier v2 preview. Export adventures before removing either older app; private app data and API keys do not migrate automatically. The default v2 path neither opens nor migrates
+v1 adventures or credentials. The legacy source entry point is retained as `lib/main_legacy.dart` for historical compatibility.
 A standalone legacy **scenario JSON** import creates a custom v2 scenario; it is
 not adventure migration. Adventure backup/restore supports v2 adventures only.
 
@@ -171,10 +169,10 @@ Build a development APK with `flutter build apk --debug`; its usual output is
 `build/app/outputs/flutter-apk/app-debug.apk`. The release build configuration
 still uses debug signing and is not a signed distribution release.
 
-The workflow uploads **Storyloom_v2_M13_beta.apk** with its version, application
+The workflow uploads **StoryYou_M15_beta.apk** with its version, application
 ID, native ABIs, SHA-256 digest and signing-certificate fingerprint in a build
 receipt. It retains those beta artifacts for fourteen days. Use the delivered
-copy and [device checklist](docs/storyloom-v2/M13-DEVICE-CHECKLIST.md) for phone
+copy and [device checklist](docs/storyloom-v2/M15-DEVICE-CHECKLIST.md) for phone
 acceptance. A later debug or production build may use a different signing key;
 privately export adventures before changing builds and report installation
 conflicts instead of clearing app data.
@@ -212,8 +210,4 @@ flutter build apk --debug
 
 The [module README](lib/v2/README.md) describes dependency boundaries. Historical
 reports live in [docs/storyloom-v2](docs/storyloom-v2/), and
-[PROGRESS.md](PROGRESS.md) retains the legacy development history. The current
-sequence is **M13 beta device acceptance → M14 acceptance, main merge and
-signed release → M15 recreate all 16
-built-in stories**. The current story-preservation gate applies through M14;
-the dedicated story rebuild follows in M15.
+[PROGRESS.md](PROGRESS.md) retains the legacy development history. M15 integrates the complete audited runtime-art collection and new StoryYou branding. The verified testing release precedes promotion to main; physical device and live-provider acceptance remain explicit.

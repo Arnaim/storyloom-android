@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/infrastructure/ai/ai_transport.dart';
-import 'package:storyloom/v2/infrastructure/ai/provider_gateway.dart';
-import 'package:storyloom/v2/infrastructure/ai/provider_protocol.dart';
-import 'package:storyloom/v2/infrastructure/ai/secure_ai_settings.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/infrastructure/ai/ai_transport.dart';
+import 'package:storyyou/v2/infrastructure/ai/provider_gateway.dart';
+import 'package:storyyou/v2/infrastructure/ai/provider_protocol.dart';
+import 'package:storyyou/v2/infrastructure/ai/secure_ai_settings.dart';
 
 final class _Secrets implements AiSecretStore {
   String? value = 'fake-key';

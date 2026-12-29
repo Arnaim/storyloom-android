@@ -3,10 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/ai_usage.dart';
-import 'package:storyloom/v2/infrastructure/ai/budgeted_ai_gateway.dart';
-import 'package:storyloom/v2/infrastructure/ai/shared_ai_usage_store.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/ai_usage.dart';
+import 'package:storyyou/v2/infrastructure/ai/budgeted_ai_gateway.dart';
+import 'package:storyyou/v2/infrastructure/ai/shared_ai_usage_store.dart';
 
 final class _Store implements AiUsageStore {
   AiUsageState value = AiUsageState();

@@ -6,5 +6,5 @@ import 'legacy_app.dart';
 /// legacy build; no v1 database is opened by the v2 default entry point.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const LegacyStoryloomApp());
+  runApp(const LegacyStoryYouApp());
 }

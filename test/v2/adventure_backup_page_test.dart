@@ -2,18 +2,18 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/ui/theme.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/domain/adventure_backup.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/presentation/adventure_backup_files.dart';
-import 'package:storyloom/v2/presentation/adventure_backup_page.dart';
-import 'package:storyloom/v2/presentation/material_compat.dart';
-import 'package:storyloom/v2/presentation/reader_page.dart';
-import 'package:storyloom/v2/presentation/scenario_file_access.dart';
+import 'package:storyyou/ui/theme.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/domain/adventure_backup.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/presentation/adventure_backup_files.dart';
+import 'package:storyyou/v2/presentation/adventure_backup_page.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
+import 'package:storyyou/v2/presentation/reader_page.dart';
+import 'package:storyyou/v2/presentation/scenario_file_access.dart';
 
 import 'presentation_test_support.dart';
 

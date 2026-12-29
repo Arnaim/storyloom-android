@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/presentation/material_compat.dart';
-import 'package:storyloom/v2/presentation/storyyou_style.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
+import 'package:storyyou/v2/presentation/storyyou_style.dart';
 
 void main() {
   double contrast(Color a, Color b) {

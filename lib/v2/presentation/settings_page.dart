@@ -2,11 +2,11 @@ import '../application/ai_gateway.dart';
 import '../application/ai_usage.dart';
 import 'material_compat.dart';
 import 'storyyou_style.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 class V2SettingsPage extends StatefulWidget {
   const V2SettingsPage({super.key, required this.session});
-  final StoryloomSession session;
+  final StoryYouSession session;
 
   @override
   State<V2SettingsPage> createState() => _V2SettingsPageState();

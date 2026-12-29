@@ -18,16 +18,16 @@ OBSERVATIONS = [
     ("shell", "pm", "list", "packages"),
 ]
 DATABASE_CHECK = (
-    "shell", "run-as", "io.storyloom.storyloom.v2", "sh", "-c",
+    "shell", "run-as", "io.storyyou.app", "sh", "-c",
     "'test ! -e databases/storyloom_v2.db && test ! -e databases/storyloom.db'",
 )
 FIXTURE_CLEANUP = (
-    "shell", "run-as", "io.storyloom.storyloom.v2", "rm", "-f",
+    "shell", "run-as", "io.storyyou.app", "rm", "-f",
     "files/m13-ui-command.json", "files/m13-ui-response.json",
     "files/m13-ui-command.json.tmp", "files/m13-ui-response.json.tmp",
 )
 CLEAN_PACKAGES = b"package:android\npackage:com.android.documentsui\n"
-V2_PACKAGES = CLEAN_PACKAGES + b"package:io.storyloom.storyloom.v2\n"
+V2_PACKAGES = CLEAN_PACKAGES + b"package:io.storyyou.app\n"
 
 
 class NativePreflightTest(unittest.TestCase):

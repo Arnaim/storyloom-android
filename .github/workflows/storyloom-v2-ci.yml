@@ -1,10 +1,10 @@
-name: Storyloom v2 verification
+name: StoryYou v2 verification
 
 on:
   push:
-    branches: [storyloom-v2]
+    branches: [storyloom-v2, main]
   pull_request:
-    branches: [storyloom-v2]
+    branches: [storyloom-v2, main]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
       - name: Preserve existing scenario content and visual assets
         run: |
-          git diff --exit-code 157a7e899e88e97a0d7e00441cafb315eeecbd26 HEAD -- lib/data/seed_scenarios.dart lib/ui/theme.dart assets/covers assets/branding assets/fonts
+          git diff --exit-code 157a7e899e88e97a0d7e00441cafb315eeecbd26 HEAD -- lib/data/seed_scenarios.dart lib/ui/theme.dart assets/covers assets/fonts
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,8 +41,10 @@ jobs:
         run: |
           flutter --version
           dart --version
-      - name: Verify staged or installed StoryYou artwork
-        run: python3 tool/install_storyyou_art.py --ci-check
+      - name: Verify all 191 installed StoryYou images
+        run: python3 tool/install_storyyou_art.py --verify
+      - name: Verify approved branding and generate test resources
+        run: java -Djava.awt.headless=true tool/GenerateStoryYouBranding.java assets/branding "$RUNNER_TEMP/storyyou-branding"
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check beta receipt and native UI helpers
@@ -100,7 +102,7 @@ jobs:
               str(tools[-1]), 'dump', 'badging',
               'build/app/outputs/flutter-apk/app-release.apk',
           ], text=True)
-          assert "package: name='io.storyloom.storyloom.v2'" in output
+          assert "package: name='io.storyyou.app'" in output
           assert "application-label:'StoryYou'" in output
           print('Verified separate v2 application ID and label.')
           apk = 'build/app/outputs/flutter-apk/app-release.apk'
@@ -145,23 +147,23 @@ jobs:
                   assert re.search(r'^\s*E: ' + root + r'\b', compiled, re.MULTILINE), (attribute, path)
           print('Verified compiled Android backup exclusions and loopback-only cleartext policy.')
           PY
-      - name: Prepare identifiable M14 beta APK
-        run: python3 tool/prepare_beta_apk.py --apk build/app/outputs/flutter-apk/app-release.apk --destination build/m14-beta --commit "$GITHUB_SHA" --signing-mode "$STORYLOOM_BETA_SIGNING_MODE"
+      - name: Prepare identifiable M15 beta APK
+        run: python3 tool/prepare_beta_apk.py --apk build/app/outputs/flutter-apk/app-release.apk --destination build/m15-beta --commit "$GITHUB_SHA" --signing-mode "$STORYLOOM_BETA_SIGNING_MODE"
       - name: Save beta APK and build receipt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: storyloom-v2-m14-beta-${{ github.sha }}
-          path: build/m14-beta/
+          name: storyyou-v2-m15-beta-${{ github.sha }}
+          path: build/m15-beta/
           if-no-files-found: error
           retention-days: 30
       - name: Retain failed build diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: storyloom-v2-m14-build-diagnostics-${{ github.sha }}
+          name: storyyou-v2-m15-build-diagnostics-${{ github.sha }}
           path: |
             build/app/outputs/flutter-apk/app-release.apk
-            build/m14-beta/StoryYou_M14_apksigner.txt
+            build/m15-beta/StoryYou_M15_apksigner.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -214,3 +216,80 @@ jobs:
           path: build/m13-native-ui/
           if-no-files-found: warn
           retention-days: 14
+
+  # One-time owner-authorized release and promotion of the rebranding commit.
+  # Subsequent ordinary pushes cannot publish this preview or move main.
+  publish-beta15:
+    needs: [baseline, android-native]
+    if: ${{ github.event_name == 'push' && github.repository == 'Arnaim/storyloom-android' && github.ref == 'refs/heads/storyloom-v2' && github.event.before == '30f36e6baadd0a170a4e1b737e8b7a360fa48c0d' && needs.baseline.result == 'success' && needs.android-native.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: storyyou-v2.0.0-beta.15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: storyyou-v2-m15-beta-${{ github.sha }}
+          path: payload
+      - name: Validate exact APK and all bundled story and brand assets
+        run: python3 tool/verify_beta15_payload.py payload
+      - name: Publish verified testing APK without replacing older releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/storyloom-v2" --jq .object.sha)" = "$GITHUB_SHA"
+          if ! gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              payload/StoryYou_M15_beta.apk \
+              payload/StoryYou_M15_SHA256.txt \
+              payload/StoryYou_M15_build.json \
+              payload/StoryYou_M15_device_checklist.md \
+              --repo "$GH_REPO" --target "$GITHUB_SHA" \
+              --title "StoryYou v2.0.0-beta.15 (Preview)" \
+              --notes-file payload/release-notes.md --prerelease --latest=false
+          fi
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json url,isDraft,isPrerelease,assets > payload/published.json
+          python3 tool/verify_beta15_payload.py payload --published
+          echo "Published [StoryYou Beta 15](https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG)." >> "$GITHUB_STEP_SUMMARY"
+
+  promote-verified-main:
+    needs: publish-beta15
+    if: ${{ needs.publish-beta15.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Fast-forward main only to the verified released commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main storyloom-v2
+          test "$(git rev-parse origin/storyloom-v2)" = "$GITHUB_SHA"
+          main_sha="$(git rev-parse origin/main)"
+          if [ "$main_sha" = "$GITHUB_SHA" ]; then
+            echo "Main already points to the verified release."
+            exit 0
+          fi
+          test "$main_sha" = "157a7e899e88e97a0d7e00441cafb315eeecbd26"
+          git merge-base --is-ancestor "$main_sha" "$GITHUB_SHA"
+          git push origin "$GITHUB_SHA:refs/heads/main"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          echo "Main fast-forwarded to the verified StoryYou Beta 15 commit." >> "$GITHUB_STEP_SUMMARY"

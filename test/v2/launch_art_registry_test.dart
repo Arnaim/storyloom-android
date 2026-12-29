@@ -2,8 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/infrastructure/built_in_scenario_catalog.dart';
-import 'package:storyloom/v2/presentation/built_in_story_art.dart';
+import 'package:storyyou/v2/infrastructure/built_in_scenario_catalog.dart';
+import 'package:storyyou/v2/presentation/built_in_story_art.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

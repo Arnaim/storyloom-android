@@ -9,7 +9,7 @@ import '../domain/scenario_validation.dart';
 import 'artwork_image.dart';
 import 'material_compat.dart';
 import 'scenario_file_access.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 class V2ScenarioEditorPage extends StatefulWidget {
   const V2ScenarioEditorPage({
@@ -19,7 +19,7 @@ class V2ScenarioEditorPage extends StatefulWidget {
     this.files,
   });
 
-  final StoryloomSession session;
+  final StoryYouSession session;
   final String draftId;
   final ScenarioFileAccess? files;
 

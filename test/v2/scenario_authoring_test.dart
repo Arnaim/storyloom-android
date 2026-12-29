@@ -1,17 +1,17 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/scenario_authoring_service.dart';
-import 'package:storyloom/v2/application/scenario_catalog.dart';
-import 'package:storyloom/v2/domain/character_profile.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/scenario_assets.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/scenario_draft.dart';
-import 'package:storyloom/v2/domain/scenario_package.dart';
-import 'package:storyloom/v2/domain/scenario_validation.dart';
-import 'package:storyloom/v2/domain/world_state.dart';
-import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
+import 'package:storyyou/v2/application/scenario_authoring_service.dart';
+import 'package:storyyou/v2/application/scenario_catalog.dart';
+import 'package:storyyou/v2/domain/character_profile.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/scenario_assets.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/scenario_draft.dart';
+import 'package:storyyou/v2/domain/scenario_package.dart';
+import 'package:storyyou/v2/domain/scenario_validation.dart';
+import 'package:storyyou/v2/domain/world_state.dart';
+import 'package:storyyou/v2/infrastructure/legacy_scenario_catalog.dart';
 
 ScenarioDefinition _scenario({
   String id = 'custom:archive',

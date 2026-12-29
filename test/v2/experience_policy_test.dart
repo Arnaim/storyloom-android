@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/domain/experience_policy.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/narrative_models.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/world_event.dart';
-import 'package:storyloom/v2/domain/world_state.dart';
-import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
+import 'package:storyyou/v2/domain/experience_policy.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/narrative_models.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/world_event.dart';
+import 'package:storyyou/v2/domain/world_state.dart';
+import 'package:storyyou/v2/infrastructure/legacy_scenario_catalog.dart';
 
 ScenarioDefinition _scenario({
   Map<String, Object?>? experience,

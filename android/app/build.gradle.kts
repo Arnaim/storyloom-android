@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -13,11 +15,26 @@ val distributionKeyPassword = System.getenv("STORYLOOM_KEY_PASSWORD")
 val distributionValues = listOf(distributionKey, distributionPassword, distributionAlias, distributionKeyPassword)
 val distributionSigning = distributionValues.all { !it.isNullOrBlank() }
 require(distributionSigning || distributionValues.all { it.isNullOrBlank() }) {
-    "Incomplete Storyloom distribution signing configuration"
+    "Incomplete StoryYou distribution signing configuration"
 }
 
+// Generate density-correct launcher and splash images from the two checked-in
+// approved brand sources. The JDK is already required by Android Gradle.
+val brandingDirectory = rootProject.file("../assets/branding")
+val brandingGenerator = rootProject.file("../tool/GenerateStoryYouBranding.java")
+val generatedBranding = layout.buildDirectory.dir("generated/storyyouBranding/res")
+val generateStoryYouBranding = tasks.register<Exec>("generateStoryYouBranding") {
+    inputs.file(brandingGenerator)
+    inputs.files(brandingDirectory.resolve("logo.png"), brandingDirectory.resolve("app_icon.png"))
+    outputs.dir(generatedBranding)
+    val javaName = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "java.exe" else "java"
+    val javaExecutable = File(System.getProperty("java.home"), "bin/" + javaName)
+    commandLine(javaExecutable.absolutePath, "-Djava.awt.headless=true", brandingGenerator.absolutePath,
+        brandingDirectory.absolutePath, generatedBranding.get().asFile.absolutePath)
+}
 android {
-    namespace = "io.storyloom.storyloom.v2"
+    sourceSets.getByName("main").res.srcDir(generatedBranding)
+    namespace = "io.storyyou.app"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
@@ -27,8 +44,8 @@ android {
     }
 
     defaultConfig {
-        // Side-by-side v2 identity protects the installed v1 sandbox.
-        applicationId = "io.storyloom.storyloom.v2"
+        // StoryYou has its own application sandbox; older apps remain independent.
+        applicationId = "io.storyyou.app"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
@@ -64,4 +81,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+tasks.configureEach {
+    if (name == "preBuild" || (name.startsWith("merge") && name.endsWith("Resources"))) {
+        dependsOn(generateStoryYouBranding)
+    }
 }

@@ -120,15 +120,15 @@ def main():
         raise SystemExit("Cannot identify the beta package.")
     application_id, version_code, version_name = package.groups()
     if (application_id, version_code, version_name) != (
-        "io.storyloom.storyloom.v2", "14", "2.0.0-beta.14-v2"
+        "io.storyyou.app", "15", "2.0.0-beta.15-v2"
     ):
-        raise SystemExit("The beta identity/version does not match M14.")
+        raise SystemExit("The beta identity/version does not match M15.")
     if minimum.group(1) != "24" or "application-label:'StoryYou'" not in badging:
         raise SystemExit("The beta label or minimum Android version changed.")
     try:
         certificate = verified_signer_certificate_sha256(
             aapt.with_name("apksigner"), args.apk,
-            public_output_path=args.destination / "StoryYou_M14_apksigner.txt",
+            public_output_path=args.destination / "StoryYou_M15_apksigner.txt",
         )
     except ValueError as error:
         raise SystemExit(str(error)) from None
@@ -142,7 +142,7 @@ def main():
     with args.apk.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     args.destination.mkdir(parents=True, exist_ok=True)
-    apk_name = "StoryYou_M14_beta.apk"
+    apk_name = "StoryYou_M15_beta.apk"
     delivered = args.destination / apk_name
     shutil.copyfile(args.apk, delivered)
     receipt = {
@@ -162,15 +162,15 @@ def main():
         "acceptance": "Check the native jobs for this exact commit; packaging alone is not device acceptance.",
         "upgrade_note": "Android requires the same application ID and signing certificate for an in-place upgrade. Debug-signed CI betas may differ. Back up adventures before changing builds; do not clear data to bypass an installation error.",
     }
-    (args.destination / "StoryYou_M14_build.json").write_text(
+    (args.destination / "StoryYou_M15_build.json").write_text(
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8"
     )
-    (args.destination / "StoryYou_M14_SHA256.txt").write_text(
+    (args.destination / "StoryYou_M15_SHA256.txt").write_text(
         f"{digest}  {apk_name}\n", encoding="utf-8"
     )
     shutil.copyfile(
-        "docs/storyloom-v2/M14-DEVICE-CHECKLIST.md",
-        args.destination / "StoryYou_M14_device_checklist.md",
+        "docs/storyloom-v2/M15-DEVICE-CHECKLIST.md",
+        args.destination / "StoryYou_M15_device_checklist.md",
     )
     print(json.dumps(receipt, indent=2))
 

@@ -1,17 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/presentation/storyyou_style.dart';
-import 'package:storyloom/v2/application/local_turn_planner.dart';
-import 'package:storyloom/v2/application/timeline_repository.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/presentation/home_page.dart';
-import 'package:storyloom/v2/presentation/material_compat.dart';
-import 'package:storyloom/v2/presentation/reader_page.dart';
-import 'package:storyloom/v2/presentation/scenario_editor_page.dart';
-import 'package:storyloom/v2/presentation/scenario_transfer_page.dart';
-import 'package:storyloom/v2/presentation/settings_page.dart';
-import 'package:storyloom/v2/presentation/storyloom_session.dart';
+import 'package:storyyou/v2/presentation/storyyou_style.dart';
+import 'package:storyyou/v2/application/local_turn_planner.dart';
+import 'package:storyyou/v2/application/timeline_repository.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/presentation/home_page.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
+import 'package:storyyou/v2/presentation/reader_page.dart';
+import 'package:storyyou/v2/presentation/scenario_editor_page.dart';
+import 'package:storyyou/v2/presentation/scenario_transfer_page.dart';
+import 'package:storyyou/v2/presentation/settings_page.dart';
+import 'package:storyyou/v2/presentation/storyyou_session.dart';
 
 import 'presentation_test_support.dart';
 
@@ -72,7 +72,7 @@ Future<PresentationHarness> _harness(
 
 Future<void> _open(
   WidgetTester tester,
-  StoryloomSession session, {
+  StoryYouSession session, {
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
@@ -419,7 +419,7 @@ void main() {
     'recovery and settings notices do not block library navigation or restart work',
     (tester) async {
       final harness = await _harness(tester);
-      final session = StoryloomSession(
+      final session = StoryYouSession(
         timelines: harness.repo,
         journal: harness.repo,
         catalog: harness.repo.scenarios,

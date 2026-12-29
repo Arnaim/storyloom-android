@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/infrastructure/ai/secure_ai_settings.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/infrastructure/ai/secure_ai_settings.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

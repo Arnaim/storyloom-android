@@ -11,8 +11,8 @@ import '../infrastructure/sqlite_timeline_repository.dart';
 /// The default v2 UI shares this runtime. Startup recovery is performed exactly
 /// once, before work is exposed. Never instantiate another runtime against
 /// this database while one is active (including from another isolate).
-final class StoryloomRuntime {
-  StoryloomRuntime._(this.timelines, this.engine, this.interruptedRequests)
+final class StoryYouRuntime {
+  StoryYouRuntime._(this.timelines, this.engine, this.interruptedRequests)
     : creator = ScenarioCreator(
         catalog: timelines.scenarios,
         drafts: timelines.scenarios,
@@ -29,8 +29,8 @@ final class StoryloomRuntime {
   ScenarioCatalog get scenarios => timelines.scenarios;
   bool _closed = false;
 
-  static Future<StoryloomRuntime> open({AiGateway? gateway}) async {
-    if (_claimed) throw StateError('Storyloom runtime already active');
+  static Future<StoryYouRuntime> open({AiGateway? gateway}) async {
+    if (_claimed) throw StateError('StoryYou runtime already active');
     _claimed = true;
     SqliteTimelineRepository? opened;
     try {
@@ -38,7 +38,7 @@ final class StoryloomRuntime {
       opened = repository;
       await repository.scenarios.installBuiltIns();
       final interrupted = await repository.recoverInterrupted();
-      return StoryloomRuntime._(
+      return StoryYouRuntime._(
         repository,
         TurnOrchestrator(
           timelines: repository,

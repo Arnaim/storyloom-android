@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/presentation/storyyou_style.dart';
-import 'package:storyloom/v2/domain/character_profile.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/presentation/material_compat.dart';
-import 'package:storyloom/v2/presentation/reader_page.dart';
-import 'package:storyloom/v2/presentation/scenario_detail_page.dart';
-import 'package:storyloom/v2/presentation/scenario_transfer_page.dart';
+import 'package:storyyou/v2/presentation/storyyou_style.dart';
+import 'package:storyyou/v2/domain/character_profile.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
+import 'package:storyyou/v2/presentation/reader_page.dart';
+import 'package:storyyou/v2/presentation/scenario_detail_page.dart';
+import 'package:storyyou/v2/presentation/scenario_transfer_page.dart';
 
 import 'presentation_test_support.dart';
 

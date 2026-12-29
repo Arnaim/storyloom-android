@@ -20,7 +20,7 @@ Map<String, String> _headers(AiProfile profile, String? secret) => {
       'x-goog-api-key': secret
     else
       'Authorization': 'Bearer $secret',
-  if (profile.provider == AiProvider.openRouter) 'X-Title': 'Storyloom',
+  if (profile.provider == AiProvider.openRouter) 'X-Title': 'StoryYou',
 };
 
 AiWireRequest generationRequest(AiRequest request, String? secret) {

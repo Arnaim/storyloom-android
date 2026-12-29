@@ -9,14 +9,14 @@ import 'ui/theme.dart';
 /// Preserved v1 root, available through lib/main_legacy.dart.
 /// Wires the [AppState] (settings + story engine) into the tree
 /// and picks the theme.
-class LegacyStoryloomApp extends StatefulWidget {
-  const LegacyStoryloomApp({super.key});
+class LegacyStoryYouApp extends StatefulWidget {
+  const LegacyStoryYouApp({super.key});
 
   @override
-  State<LegacyStoryloomApp> createState() => _LegacyStoryloomAppState();
+  State<LegacyStoryYouApp> createState() => _LegacyStoryYouAppState();
 }
 
-class _LegacyStoryloomAppState extends State<LegacyStoryloomApp> {
+class _LegacyStoryYouAppState extends State<LegacyStoryYouApp> {
   late final AppState _appState;
 
   @override
@@ -33,7 +33,7 @@ class _LegacyStoryloomAppState extends State<LegacyStoryloomApp> {
       child: Consumer<AppState>(
         builder: (context, state, _) {
           return MaterialApp(
-            title: 'Storyloom',
+            title: 'StoryYou',
             debugShowCheckedModeBanner: false,
             theme: state.settings.darkMode ? AppTheme.dark() : AppTheme.light(),
             home: state.initError != null
@@ -62,7 +62,7 @@ class _InitError extends StatelessWidget {
             children: [
               const Icon(Icons.error_outline, size: 48),
               const SizedBox(height: 12),
-              Text('Storyloom could not start', style: Theme.of(context).textTheme.titleLarge),
+              Text('StoryYou could not start', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
               Text(error, textAlign: TextAlign.center),
             ],

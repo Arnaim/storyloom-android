@@ -72,7 +72,7 @@ String ratingNote(String rating) {
 
 String buildSystemPrompt(Scenario s, {bool useKaomoji = false}) {
   final parts = <String>[
-    "You are Storyloom's narrator: an immersive, masterful interactive-fiction engine.",
+    "You are StoryYou's narrator: an immersive, masterful interactive-fiction engine.",
     'SCENARIO: ${s.title}',
   ];
   if (s.narratorStyle.trim().isNotEmpty) parts.add('NARRATOR STYLE: ${s.narratorStyle}');

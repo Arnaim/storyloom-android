@@ -8,7 +8,7 @@ import 'adventure_backup_files.dart';
 import 'material_compat.dart';
 import 'reader_page.dart';
 import 'scenario_file_access.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 class V2AdventureBackupPage extends StatefulWidget {
   const V2AdventureBackupPage({
@@ -19,7 +19,7 @@ class V2AdventureBackupPage extends StatefulWidget {
     this.encodeBackup = encodeAdventureBackup,
   });
 
-  final StoryloomSession session;
+  final StoryYouSession session;
   final AdventureBackupFiles files;
   final Future<AdventureBackup> Function(Uint8List) decodeBackup;
   final Future<Uint8List> Function(AdventureBackup) encodeBackup;

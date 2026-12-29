@@ -4,10 +4,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/infrastructure/ai/ai_transport.dart';
-import 'package:storyloom/v2/infrastructure/ai/provider_gateway.dart';
-import 'package:storyloom/v2/infrastructure/ai/secure_ai_settings.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/infrastructure/ai/ai_transport.dart';
+import 'package:storyyou/v2/infrastructure/ai/provider_gateway.dart';
+import 'package:storyyou/v2/infrastructure/ai/secure_ai_settings.dart';
 
 // Flutter's test binding normally intercepts HTTP; this explicit override
 // enables only the loopback server test below.

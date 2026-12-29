@@ -6,10 +6,10 @@ import '../infrastructure/ai/provider_gateway.dart';
 import '../infrastructure/ai/secure_ai_settings.dart';
 import '../infrastructure/ai/shared_ai_usage_store.dart';
 import '../infrastructure/session_preferences_store.dart';
-import '../presentation/storyloom_session.dart';
-import 'storyloom_runtime.dart';
+import '../presentation/storyyou_session.dart';
+import 'storyyou_runtime.dart';
 
-Future<StoryloomSession> openStoryloomSession() async {
+Future<StoryYouSession> openStoryYouSession() async {
   final shared = await SharedPreferences.getInstance();
   final preferencesStore = SharedSessionPreferencesStore(shared);
   SessionPreferences preferences;
@@ -20,7 +20,7 @@ Future<StoryloomSession> openStoryloomSession() async {
     preferences = SessionPreferences();
     notice = 'Saved preferences could not be read. Choose your provider again in Settings; your adventures are preserved.';
   }
-  StoryloomSession? activeSession;
+  StoryYouSession? activeSession;
   final secrets = SecureAiSecretStore();
   final gateway = BudgetedAiGateway(
     delegate: ProviderGateway(secrets: secrets),
@@ -33,8 +33,8 @@ Future<StoryloomSession> openStoryloomSession() async {
       );
     },
   );
-  final runtime = await StoryloomRuntime.open(gateway: gateway);
-  final session = activeSession = StoryloomSession(
+  final runtime = await StoryYouRuntime.open(gateway: gateway);
+  final session = activeSession = StoryYouSession(
     timelines: runtime.timelines,
     journal: runtime.timelines,
     catalog: runtime.scenarios,

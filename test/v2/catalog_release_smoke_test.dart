@@ -3,17 +3,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/application/turn_orchestrator.dart';
-import 'package:storyloom/v2/domain/experience_policy.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/simulation_models.dart';
-import 'package:storyloom/v2/infrastructure/built_in_scenario_catalog.dart';
-import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
-import 'package:storyloom/v2/presentation/built_in_story_art.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/application/turn_orchestrator.dart';
+import 'package:storyyou/v2/domain/experience_policy.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/simulation_models.dart';
+import 'package:storyyou/v2/infrastructure/built_in_scenario_catalog.dart';
+import 'package:storyyou/v2/infrastructure/sqlite_timeline_repository.dart';
+import 'package:storyyou/v2/presentation/built_in_story_art.dart';
 
 import 'presentation_test_support.dart';
 

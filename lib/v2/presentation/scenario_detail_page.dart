@@ -11,7 +11,7 @@ import 'storyyou_style.dart';
 import 'reader_page.dart';
 import 'scenario_editor_page.dart';
 import 'scenario_transfer_page.dart';
-import 'storyloom_session.dart';
+import 'storyyou_session.dart';
 
 enum _ScenarioAction { edit, copy, export }
 
@@ -37,7 +37,7 @@ class V2ScenarioDetailPage extends StatefulWidget {
     this.revision,
   });
 
-  final StoryloomSession session;
+  final StoryYouSession session;
   final String scenarioId;
   final int? revision;
 

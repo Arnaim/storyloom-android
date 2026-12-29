@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/data/seed_scenarios.dart';
-import 'package:storyloom/models/scenario.dart';
+import 'package:storyyou/data/seed_scenarios.dart';
+import 'package:storyyou/models/scenario.dart';
 
 void main() {
   group('Legacy content baseline', () {

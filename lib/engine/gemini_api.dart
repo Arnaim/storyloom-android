@@ -67,8 +67,7 @@ class GeminiService {
     }
     if (_settings.providerType == 'openrouter' ||
         isOpenRouterModel(_modelName)) {
-      headers['HTTP-Referer'] = 'https://storyloom.app';
-      headers['X-Title'] = 'Storyloom';
+      headers['X-Title'] = 'StoryYou';
     }
     return headers;
   }
@@ -387,7 +386,7 @@ class GeminiService {
   Future<String> generateOpening(String userMessage, {String? systemPrompt}) async {
     if (_useOpenAiFormat) {
       return _openAiComplete(
-        systemPrompt ?? 'You are Storyloom\'s narrator: an immersive, masterful interactive-fiction engine. '
+        systemPrompt ?? 'You are StoryYou\'s narrator: an immersive, masterful interactive-fiction engine. '
         'Write the opening scene for this story.',
         userMessage,
         temperature: _settings.temperature,
@@ -583,8 +582,7 @@ Future<List<String>> fetchModels(AppSettings settings) async {
       break;
     case 'openrouter':
       url = 'https://openrouter.ai/api/v1/models';
-      headers['HTTP-Referer'] = 'https://storyloom.app';
-      headers['X-Title'] = 'Storyloom';
+      headers['X-Title'] = 'StoryYou';
       break;
     case 'deepseek':
       url = 'https://api.deepseek.com/v1/models';

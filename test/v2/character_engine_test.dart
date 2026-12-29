@@ -1,17 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/character_engine.dart';
-import 'package:storyloom/v2/application/turn_context.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/domain/character_profile.dart';
-import 'package:storyloom/v2/domain/character_state.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/world_event.dart';
-import 'package:storyloom/v2/domain/world_records.dart';
-import 'package:storyloom/v2/domain/world_state.dart';
-import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/character_engine.dart';
+import 'package:storyyou/v2/application/turn_context.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/domain/character_profile.dart';
+import 'package:storyyou/v2/domain/character_state.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/world_event.dart';
+import 'package:storyyou/v2/domain/world_records.dart';
+import 'package:storyyou/v2/domain/world_state.dart';
+import 'package:storyyou/v2/infrastructure/legacy_scenario_catalog.dart';
 
 void main() {
   const engine = CharacterEngine();

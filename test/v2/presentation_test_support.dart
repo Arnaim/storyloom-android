@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/ai_usage.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
-import 'package:storyloom/v2/presentation/storyloom_session.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/ai_usage.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/infrastructure/sqlite_timeline_repository.dart';
+import 'package:storyyou/v2/presentation/storyyou_session.dart';
 
 ScenarioDefinition presentationScenario({
   String id = 'ui:archive',
@@ -166,7 +166,7 @@ final class PresentationHarness {
   );
   final Directory directory;
   final SqliteTimelineRepository repo;
-  final StoryloomSession session;
+  final StoryYouSession session;
   final PresentationGateway gateway;
   final MemoryAiSecrets secrets;
   final MemorySessionPreferencesStore preferencesStore;
@@ -202,7 +202,7 @@ Future<PresentationHarness> createPresentationHarness({
   final recording = PresentationGateway(delegate: gateway);
   final secrets = MemoryAiSecrets();
   final store = MemorySessionPreferencesStore(preferences);
-  final session = StoryloomSession(
+  final session = StoryYouSession(
     timelines: repo,
     journal: repo,
     catalog: repo.scenarios,

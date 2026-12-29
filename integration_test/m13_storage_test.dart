@@ -7,21 +7,21 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:storyloom/v2/application/ai_gateway.dart';
-import 'package:storyloom/v2/application/scenario_catalog.dart';
-import 'package:storyloom/v2/application/session_preferences.dart';
-import 'package:storyloom/v2/application/turn_journal.dart';
-import 'package:storyloom/v2/application/turn_orchestrator.dart';
-import 'package:storyloom/v2/domain/adventure_backup.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/player_action.dart';
-import 'package:storyloom/v2/domain/scenario_assets.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/scenario_package.dart';
-import 'package:storyloom/v2/domain/world_state.dart';
-import 'package:storyloom/v2/infrastructure/ai/secure_ai_settings.dart';
-import 'package:storyloom/v2/infrastructure/session_preferences_store.dart';
-import 'package:storyloom/v2/infrastructure/sqlite_timeline_repository.dart';
+import 'package:storyyou/v2/application/ai_gateway.dart';
+import 'package:storyyou/v2/application/scenario_catalog.dart';
+import 'package:storyyou/v2/application/session_preferences.dart';
+import 'package:storyyou/v2/application/turn_journal.dart';
+import 'package:storyyou/v2/application/turn_orchestrator.dart';
+import 'package:storyyou/v2/domain/adventure_backup.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/scenario_assets.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/scenario_package.dart';
+import 'package:storyyou/v2/domain/world_state.dart';
+import 'package:storyyou/v2/infrastructure/ai/secure_ai_settings.dart';
+import 'package:storyyou/v2/infrastructure/session_preferences_store.dart';
+import 'package:storyyou/v2/infrastructure/sqlite_timeline_repository.dart';
 
 // This target intentionally does not start the app's normal composition root:
 // it must never open a player's database or preferences. All storage adapters

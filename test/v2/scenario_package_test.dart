@@ -3,15 +3,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:storyloom/data/seed_scenarios.dart';
-import 'package:storyloom/v2/domain/character_profile.dart';
-import 'package:storyloom/v2/domain/json_value.dart';
-import 'package:storyloom/v2/domain/scenario_assets.dart';
-import 'package:storyloom/v2/domain/scenario_definition.dart';
-import 'package:storyloom/v2/domain/scenario_package.dart';
-import 'package:storyloom/v2/domain/scenario_validation.dart';
-import 'package:storyloom/v2/infrastructure/legacy_scenario_catalog.dart';
-import 'package:storyloom/v2/infrastructure/legacy_scenario_importer.dart';
+import 'package:storyyou/data/seed_scenarios.dart';
+import 'package:storyyou/v2/domain/character_profile.dart';
+import 'package:storyyou/v2/domain/json_value.dart';
+import 'package:storyyou/v2/domain/scenario_assets.dart';
+import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/scenario_package.dart';
+import 'package:storyyou/v2/domain/scenario_validation.dart';
+import 'package:storyyou/v2/infrastructure/legacy_scenario_catalog.dart';
+import 'package:storyyou/v2/infrastructure/legacy_scenario_importer.dart';
 
 const _png =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQ908E'
