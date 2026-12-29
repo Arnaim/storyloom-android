@@ -1,4 +1,15 @@
 import java.io.File
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -18,22 +29,36 @@ require(distributionSigning || distributionValues.all { it.isNullOrBlank() }) {
     "Incomplete StoryYou distribution signing configuration"
 }
 
-// Generate density-correct launcher and splash images from the two checked-in
-// approved brand sources. The JDK is already required by Android Gradle.
-val brandingDirectory = rootProject.file("../assets/branding")
-val brandingGenerator = rootProject.file("../tool/GenerateStoryYouBranding.java")
-val generatedBranding = layout.buildDirectory.dir("generated/storyyouBranding/res")
-val generateStoryYouBranding = tasks.register<Exec>("generateStoryYouBranding") {
-    inputs.file(brandingGenerator)
-    inputs.files(brandingDirectory.resolve("logo.png"), brandingDirectory.resolve("app_icon.png"))
-    outputs.dir(generatedBranding)
-    val javaName = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "java.exe" else "java"
-    val javaExecutable = File(System.getProperty("java.home"), "bin/" + javaName)
-    commandLine(javaExecutable.absolutePath, "-Djava.awt.headless=true", brandingGenerator.absolutePath,
-        brandingDirectory.absolutePath, generatedBranding.get().asFile.absolutePath)
+// Register generated brand resources with AGP's Variant API, so every
+// build type receives the resources and the generator task dependency.
+abstract class GenerateStoryYouResources : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val brandingDirectory: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val generator: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun generate() {
+        val javaName = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "java.exe" else "java"
+        val javaExecutable = File(System.getProperty("java.home"), "bin/" + javaName)
+        execOperations.exec {
+            commandLine(javaExecutable.absolutePath, "-Djava.awt.headless=true",
+                generator.get().asFile.absolutePath, brandingDirectory.get().asFile.absolutePath,
+                outputDirectory.get().asFile.absolutePath)
+        }
+    }
 }
+
 android {
-    sourceSets.getByName("main").res.srcDir(generatedBranding)
     namespace = "io.storyyou.app"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
@@ -83,8 +108,13 @@ flutter {
     source = "../.."
 }
 
-tasks.configureEach {
-    if (name == "preBuild" || (name.startsWith("merge") && name.endsWith("Resources"))) {
-        dependsOn(generateStoryYouBranding)
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        val taskSuffix = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val generateBranding = tasks.register<GenerateStoryYouResources>("generate${taskSuffix}StoryYouBranding") {
+            brandingDirectory.set(rootProject.file("../assets/branding"))
+            generator.set(rootProject.file("../tool/GenerateStoryYouBranding.java"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(generateBranding, GenerateStoryYouResources::outputDirectory)
     }
 }

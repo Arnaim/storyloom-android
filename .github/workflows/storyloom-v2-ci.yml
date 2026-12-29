@@ -221,7 +221,7 @@ jobs:
   # Subsequent ordinary pushes cannot publish this preview or move main.
   publish-beta15:
     needs: [baseline, android-native]
-    if: ${{ github.event_name == 'push' && github.repository == 'Arnaim/storyloom-android' && github.ref == 'refs/heads/storyloom-v2' && github.event.before == '30f36e6baadd0a170a4e1b737e8b7a360fa48c0d' && needs.baseline.result == 'success' && needs.android-native.result == 'success' }}
+    if: ${{ github.event_name == 'push' && github.repository == 'Arnaim/storyloom-android' && github.ref == 'refs/heads/storyloom-v2' && github.event.before == '5b6868733c03a72c4e68109323c5fa567461f245' && needs.baseline.result == 'success' && needs.android-native.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
