@@ -76,6 +76,18 @@ flutter:
     - assets/branding/
     - assets/storyloom_v2/unhurried/
     - assets/storyloom_v2/arcanum/
+    - assets/storyloom_v2/adventurers_under_one_roof/
+    - assets/storyloom_v2/analog_heart/
+    - assets/storyloom_v2/bullies/
+    - assets/storyloom_v2/ellen/
+    - assets/storyloom_v2/hollow_crown/
+    - assets/storyloom_v2/last_light/
+    - assets/storyloom_v2/ninth_hour/
+    - assets/storyloom_v2/ones_they_cast_aside/
+    - assets/storyloom_v2/only_human_beyond_border/
+    - assets/storyloom_v2/summoned_together/
+    - assets/storyloom_v2/tower/
+    - assets/storyloom_v2/villainess/
 
   fonts:
     - family: HankenGrotesk

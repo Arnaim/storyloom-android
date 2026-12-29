@@ -41,6 +41,8 @@ jobs:
         run: |
           flutter --version
           dart --version
+      - name: Verify staged or installed StoryYou artwork
+        run: python3 tool/install_storyyou_art.py --ci-check
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check beta receipt and native UI helpers
