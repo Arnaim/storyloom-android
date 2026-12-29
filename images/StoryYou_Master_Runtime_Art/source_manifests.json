@@ -1,0 +1,3328 @@
+{
+  "legacy:arcanum-rebuilt": {
+    "scenario_id": "legacy:arcanum-rebuilt",
+    "title": "Arcanum Academy",
+    "status": "core_art_candidate_pack",
+    "source_commit": "4a28c040683a1979237372663d2042b6f508912d",
+    "portraits": {
+      "npc:elena": {
+        "name": "Elena Luminaris",
+        "age": 19,
+        "path": "assets/storyloom_v2/arcanum/portrait_elena.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 59950,
+        "sha256": "f53b306cc079fe28738177552a23c94c47095765859858a39c15f86409205ece"
+      },
+      "npc:sera": {
+        "name": "Sera Wells",
+        "age": 19,
+        "path": "assets/storyloom_v2/arcanum/portrait_sera.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 63412,
+        "sha256": "640a8a679cffb37bb1d9b8151fe88dfdc2beb23cd759e7fa54318a6408a4fcd2"
+      },
+      "npc:kira": {
+        "name": "Kira Vex",
+        "age": 19,
+        "path": "assets/storyloom_v2/arcanum/portrait_kira.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 57800,
+        "sha256": "28e771586125029a99e71e10302ddd532dbb59dce3dea640d2c440d3d067401e"
+      },
+      "npc:rhea": {
+        "name": "Rhea Scorched",
+        "age": 20,
+        "path": "assets/storyloom_v2/arcanum/portrait_rhea.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 59630,
+        "sha256": "043375908bdf8de21516989a37c90804d35daec14ce969016732a0ae9cf5a052"
+      },
+      "npc:terra": {
+        "name": "Terra Blackwood",
+        "age": 19,
+        "path": "assets/storyloom_v2/arcanum/portrait_terra.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 52226,
+        "sha256": "6025d008d08e7b5597ac00da58d8a0c4a4e81e3c153236c47dc9c309d1fbfc69"
+      },
+      "npc:lune": {
+        "name": "Lune Starweaver",
+        "age": 19,
+        "path": "assets/storyloom_v2/arcanum/portrait_lune.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 70870,
+        "sha256": "264f34687dafa6e6e24e9f3c137aa79a38e4756ed18fd2d260b163ef0d656050"
+      },
+      "npc:mira": {
+        "name": "Mira Frost",
+        "age": 19,
+        "path": "assets/storyloom_v2/arcanum/portrait_mira.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 56736,
+        "sha256": "1453665a447e30297a1054d531ab6d359417b539e56b72dc1329338b20c78b4a"
+      },
+      "npc:cassius": {
+        "name": "Cassius Ashenford",
+        "age": 20,
+        "path": "assets/storyloom_v2/arcanum/portrait_cassius.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 57608,
+        "sha256": "faecea1de73afc725eb798ae81dec988a573b7b0a41b1b2c4af2194c638217bc"
+      },
+      "npc:professor-vale": {
+        "name": "Professor Irena Vale",
+        "age": 42,
+        "path": "assets/storyloom_v2/arcanum/portrait_vale.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 63208,
+        "sha256": "ca45aad23ce9629451785346fb4d35d856eab0d6559fba11831cdcc4d7aa327a"
+      }
+    },
+    "backgrounds": {
+      "loc:arrival": {
+        "path": "assets/storyloom_v2/arcanum/bg_arrival.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 311520,
+        "sha256": "847289560c2122836c94c824c1fa85cb39a18db5612cde03b931a3206192d251"
+      },
+      "loc:courtyard": {
+        "path": "assets/storyloom_v2/arcanum/bg_courtyard.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 343998,
+        "sha256": "7cf0b3a3fca4d987661c5b5f973c4098b349ec44fba5a0cd2dc83df0fcf4d66e"
+      },
+      "loc:dorms": {
+        "path": "assets/storyloom_v2/arcanum/bg_dorms.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 326660,
+        "sha256": "13cb9326024ca5a08551c1469967767aab7327064326bbedadcf694c3688b7e8"
+      },
+      "loc:library": {
+        "path": "assets/storyloom_v2/arcanum/bg_library.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 364784,
+        "sha256": "45c98f93c94370b72a017cf38a008c4aba8909c81f2fb674c733e231cd346c24"
+      },
+      "loc:arena": {
+        "path": "assets/storyloom_v2/arcanum/bg_arena.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 354682,
+        "sha256": "95247c11d7ef85323c769007ff82e42e6931170d4c9a15a634c386c6fca49459"
+      },
+      "loc:alchemy": {
+        "path": "assets/storyloom_v2/arcanum/bg_alchemy.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 353456,
+        "sha256": "9419db510cf0e5bfc72c207f27267d8f7263d2d7abce372b0a012087ea0e88f2"
+      },
+      "loc:archive-desk": {
+        "path": "assets/storyloom_v2/arcanum/bg_archive_desk.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 318644,
+        "sha256": "34c18dff86a2d5e9d45c770a469a6d3d3dba45843bffd11f9a78fa9c18924645"
+      },
+      "loc:garden": {
+        "path": "assets/storyloom_v2/arcanum/bg_garden.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 321090,
+        "sha256": "c1b992cceebeda507a859e026c727cb952a5d4131ef7413dddd377acb48c8c76"
+      },
+      "loc:threshold": {
+        "path": "assets/storyloom_v2/arcanum/bg_threshold.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 289944,
+        "sha256": "95ecc586bcc8fc98492cfce48e45cd2571e42a302caef6641ab157892cc05734"
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/arcanum/cover.webp",
+      "width": 960,
+      "height": 1200,
+      "bytes": 362212,
+      "sha256": "2ee7fa9f32961a03075e655653d8a5f9018b67d9bb7af4bf26f70ffa820cff2b",
+      "method": "Composite of existing generated cast portraits and courtyard artwork; candidate for approval."
+    },
+    "notes": [
+      "Nine principal NPC portraits, nine canonical public location backgrounds, and one text-free composite cover.",
+      "Four supporting NPCs and expression variants are not included.",
+      "No repository changes or Flutter build/tests performed."
+    ]
+  },
+  "legacy:summoned-together": {
+    "scenario_id": "legacy:summoned-together",
+    "title": "Summoned Together: Another World's Class",
+    "status": "partial_working_pack",
+    "source_ref": "storyloom-v2",
+    "portraits": {
+      "npc:haruto": {
+        "name": "Haruto Kanzaki",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_haruto.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 72084,
+        "sha256": "8ecadaf81c271340ec13c785dc847cdd74a9a2129404abc3070091f0f885982b"
+      },
+      "npc:airi": {
+        "name": "Airi Tachibana",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_airi.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 81876,
+        "sha256": "2ac691db75d398e50e2e05056be63cd8441930df413840d682bd365c071cb41e"
+      },
+      "npc:daichi": {
+        "name": "Daichi Kurogawa",
+        "age": 19,
+        "path": "assets/storyloom_v2/summoned_together/portrait_daichi.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 58446,
+        "sha256": "e89c0408a2c41a394515140842698af5a131a0672af6373c102582bf97d369ab"
+      },
+      "npc:reina": {
+        "name": "Reina Kisaragi",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_reina.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 86174,
+        "sha256": "0f8165541d839f55ca3852afe13569f3b30f4caf0ed5ebb9831f6ca6c1fa3096"
+      },
+      "npc:miyu": {
+        "name": "Miyu Shinohara",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_miyu.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 72220,
+        "sha256": "911f17b76f693169691dc47f33bbae95169a96a429de06eb21f1be17ccfb7f76"
+      },
+      "npc:riku": {
+        "name": "Riku Hayase",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_riku.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 70404,
+        "sha256": "0234db58600875839a704d9f507291f52902d9912427320b97e075f31a6ca125"
+      },
+      "npc:yuna": {
+        "name": "Yuna Amamiya",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_yuna.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 96366,
+        "sha256": "4bef2f1b519f2da431ea0549731b2b30436a8c25e315a63d0e7604429ade0941"
+      },
+      "npc:kaito": {
+        "name": "Kaito Moriyama",
+        "age": 18,
+        "path": "assets/storyloom_v2/summoned_together/portrait_kaito.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 73620,
+        "sha256": "9190cab6be0943ae175981c967d4a18b805dce5f5fd5f1d23a798dccc28163f8"
+      },
+      "npc:aurelia": {
+        "name": "Lady Aurelia von Aster",
+        "age": 22,
+        "path": "assets/storyloom_v2/summoned_together/portrait_aurelia.webp",
+        "width": 448,
+        "height": 448,
+        "bytes": 100934,
+        "sha256": "171f4593d039f54fe8e74bbbe39ae8a2344d9181816845db6d1ab9efc8b504b2"
+      }
+    },
+    "backgrounds": {
+      "loc:academy": {
+        "name": "Royal Academy Reception and Laboratories",
+        "path": "assets/storyloom_v2/summoned_together/bg_academy.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 222984,
+        "sha256": "13e0f8ae7d6cd6cbe665b3029e03fc6d6667449c8dd7c5d4e1d354a61aa4ad1a",
+        "source_image": "a_detailed_richly_rendered_anime_style_fantasy_ac.png",
+        "note": "Supervised classroom interpretation"
+      },
+      "loc:guest-hall": {
+        "name": "Royal Guest Annex",
+        "path": "assets/storyloom_v2/summoned_together/bg_guest_hall.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 213516,
+        "sha256": "bf73b0b9cd08e36fc5b786954c271cc6af7d9d8d46f35b372f6cc6dc4c35fca7",
+        "source_image": "a_detailed_highly_illustrated_anime_style_interio.png"
+      },
+      "loc:capital": {
+        "name": "Royal Capital Plaza",
+        "path": "assets/storyloom_v2/summoned_together/bg_capital.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 271620,
+        "sha256": "bb2e9d3b03decfd1d26dd168ebf41931eec1d31985393d81c952a5bcffd3b4d8",
+        "source_image": "a_highly_detailed_polished_anime_style_fantasy_ca.png"
+      },
+      "loc:training": {
+        "name": "Royal Training Yard",
+        "path": "assets/storyloom_v2/summoned_together/bg_training.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 297722,
+        "sha256": "e1bfe1e19cff64945b59d1f075513e7d024aa505e6dc2ce2890276f0d49931f8",
+        "source_image": "a_detailed_polished_anime_style_fantasy_academy_c.png"
+      },
+      "loc:market": {
+        "name": "Eastgate Market",
+        "path": "assets/storyloom_v2/summoned_together/bg_market.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 307672,
+        "sha256": "3ed7b618b5555fd913be0f7b91853bdeea94e8c673f7248da2b7c0dff93d8aac",
+        "source_image": "a_highly_detailed_polished_anime_style_fantasy_ci.png"
+      }
+    },
+    "cover": null,
+    "missing_locations": {
+      "loc:temple": "Summoning Temple",
+      "loc:castle": "Royal Castle Audience Annex",
+      "loc:guild": "Independent Adventurer Guild",
+      "loc:workshop": "Artisans' Cooperative Workshop",
+      "loc:infirmary": "Capital Civil Infirmary",
+      "loc:archives": "Temple Public Archive",
+      "loc:exchange": "Crossroads Language and Trade House",
+      "loc:stables": "City Caravan Stables",
+      "loc:city-gate": "Eastgate Roadhead"
+    },
+    "unillustrated_npc_count": 28,
+    "drafts": {
+      "loc:archives": {
+        "name": "Temple Public Archive",
+        "note": "Low-resolution concept crop; not registered for the game; replace with standalone artwork.",
+        "path": "drafts/bg_archives.webp",
+        "width": 321,
+        "height": 180,
+        "bytes": 30248,
+        "sha256": "3cffe88b2d41c85e47e616a1c60056dc1c1b44cc26cf102f0910996edfd0ddee"
+      },
+      "loc:temple": {
+        "name": "Summoning Temple",
+        "path": "drafts/bg_temple.webp",
+        "width": 1280,
+        "height": 720,
+        "bytes": 213774,
+        "sha256": "5169573dfaeb044c7405cd53e91dbadd5b4c56ffb9d3b7b04762d59a03dbfaf6",
+        "source_image": "a_highly_detailed_cinematic_anime_style_fantasy_e.png",
+        "note": "Draft only: active luminous circle conflicts with canonical extinguished circle. Replace before registering."
+      }
+    },
+    "core_asset_count": 14,
+    "target_core_asset_count": 24
+  },
+  "legacy:villainess-rebuilt": {
+    "scenario_id": "legacy:villainess-rebuilt",
+    "title": "The Extra in the Villainess Story",
+    "source": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/villainess_rebuilt.dart",
+    "portrait_candidates": [
+      {
+        "actor_id": "npc:seraphina",
+        "file": "drafts/portraits/portrait_seraphina.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_seraphina.webp",
+        "sha256": "9de98d1ea3bc389bdc6f3ea08d83ec38340daf8d1864a588ddc9fdd677854497",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:elena",
+        "file": "drafts/portraits/portrait_elena.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_elena.webp",
+        "sha256": "1fc20045bd01dd0ef2c7c28ca1f6741b440a3e35ef06feb706b211b860a30816",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:adrian",
+        "file": "drafts/portraits/portrait_adrian.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_adrian.webp",
+        "sha256": "ec1e11833f1729e5bb52093975308c6e6acb34a604dc18a403958299ba8c1024",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:lucien",
+        "file": "drafts/portraits/portrait_lucien.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_lucien.webp",
+        "sha256": "856919812a6b765c601d8b5608879b2d69c4cd0bf380750c84188890e519789f",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:cedric",
+        "file": "drafts/portraits/portrait_cedric.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_cedric.webp",
+        "sha256": "a649311654992c7f2749982a1d2d8c528184eab3e5af35a180363afd39bcf828",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:isolde",
+        "file": "drafts/portraits/portrait_isolde.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_isolde.webp",
+        "sha256": "7e67e8c93d583b32960c20930df3439f2b5bf33b8bd501f092950ceddf345ec4",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:theo",
+        "file": "drafts/portraits/portrait_theo.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_theo.webp",
+        "sha256": "51626985cdd66d7d4c5e261d11a1af578b768d983af35c1ed78a2e082fb2f071",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:marielle",
+        "file": "drafts/portraits/portrait_marielle.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_marielle.webp",
+        "sha256": "d33fdfd84899a0a30e768694872e7cd5f30a11a09e9eb7e5c6439c754f36c0ed",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      },
+      {
+        "actor_id": "npc:felix",
+        "file": "drafts/portraits/portrait_felix.webp",
+        "target": "assets/storyloom_v2/villainess/portrait_felix.webp",
+        "sha256": "65785629906ac44dc1c14ae94603093d177436e46d4c92af44e83cedc7d5a4db",
+        "width": 448,
+        "height": 448,
+        "status": "provisional",
+        "reason": "RGB checkerboard removed; edge quality and clipping require review"
+      }
+    ],
+    "missing_backgrounds": [],
+    "cover_status": "provisional",
+    "production_ready": false,
+    "selected_core_portraits": 9,
+    "total_canonical_npcs": 16,
+    "background_candidates": [
+      {
+        "location_id": "loc:reception",
+        "name": "Lumeria Royal Academy Reception",
+        "file": "drafts/backgrounds/bg_reception.webp",
+        "target": "assets/storyloom_v2/villainess/bg_reception.webp",
+        "sha256": "882fb2e675249c6542e3379797a04f6a8832a8e8d50785db37c6895facae636d",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          830,
+          308
+        ],
+        "effective_crop_px": [
+          548,
+          308
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:commons",
+        "name": "Lower Court Commons",
+        "file": "drafts/backgrounds/bg_commons.webp",
+        "target": "assets/storyloom_v2/villainess/bg_commons.webp",
+        "sha256": "1ad77063c4f797c63fb5f49ccd3bd340a4ff88de160d89ea1391fb45e657ee76",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          830,
+          308
+        ],
+        "effective_crop_px": [
+          548,
+          308
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:salon",
+        "name": "Glassroof Salon",
+        "file": "drafts/backgrounds/bg_salon.webp",
+        "target": "assets/storyloom_v2/villainess/bg_salon.webp",
+        "sha256": "d85b45023302255acb23f5868887f620ecd8453dc1069a0864e6b788921dc22a",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          830,
+          307
+        ],
+        "effective_crop_px": [
+          546,
+          307
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:workshop",
+        "name": "Coppercourt Cooperative Workshop",
+        "file": "drafts/backgrounds/bg_workshop.webp",
+        "target": "assets/storyloom_v2/villainess/bg_workshop.webp",
+        "sha256": "fbc86bc7dc8abf3d6bd0e0831816cdd5113ca81594895cc56779f53f4b553727",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          830,
+          307
+        ],
+        "effective_crop_px": [
+          546,
+          307
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:flight-yard",
+        "name": "Tethered Flight Yard",
+        "file": "drafts/backgrounds/bg_flight_yard.webp",
+        "target": "assets/storyloom_v2/villainess/bg_flight_yard.webp",
+        "sha256": "09118d7f9bc83a53a5dccec55c0b4982eadeaedd0ddffe4a2fdad976d0f19d79",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          830,
+          308
+        ],
+        "effective_crop_px": [
+          548,
+          308
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:archive",
+        "name": "Relay Archive Reading Room",
+        "file": "drafts/backgrounds/bg_archive.webp",
+        "target": "assets/storyloom_v2/villainess/bg_archive.webp",
+        "sha256": "23746bbed431cd62fbcc3805073791cda80804882c36ea3e914310c1abc801f2",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          830,
+          308
+        ],
+        "effective_crop_px": [
+          548,
+          308
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:garden",
+        "name": "Academy Wind Conservatory",
+        "file": "drafts/backgrounds/bg_garden.webp",
+        "target": "assets/storyloom_v2/villainess/bg_garden.webp",
+        "sha256": "1b8195bb4a340eca53c586b3a8bb0e3185cc57e91d87233b5c024d2838267cc1",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          762,
+          335
+        ],
+        "effective_crop_px": [
+          596,
+          335
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:market",
+        "name": "Lower Lumeria Market",
+        "file": "drafts/backgrounds/bg_market.webp",
+        "target": "assets/storyloom_v2/villainess/bg_market.webp",
+        "sha256": "a0942ba3963f92cba69c00fbc4d8843e103d8f3ea0e0ab9210afe6ba41d2e690",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          762,
+          335
+        ],
+        "effective_crop_px": [
+          596,
+          335
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:infirmary",
+        "name": "Civil Infirmary Training Annex",
+        "file": "drafts/backgrounds/bg_infirmary.webp",
+        "target": "assets/storyloom_v2/villainess/bg_infirmary.webp",
+        "sha256": "5619676f65c026829ba55730d023339110449349c1902ee0ad1f5e73ca94b695",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          762,
+          334
+        ],
+        "effective_crop_px": [
+          594,
+          334
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:petition",
+        "name": "Royal Charter Petition Hall",
+        "file": "drafts/backgrounds/bg_petition.webp",
+        "target": "assets/storyloom_v2/villainess/bg_petition.webp",
+        "sha256": "449907cbfd7a5bf6b376f01ae927f3d0566ccfe7ebb9a66de93993218f41954b",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          762,
+          334
+        ],
+        "effective_crop_px": [
+          594,
+          334
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      },
+      {
+        "location_id": "loc:observatory",
+        "name": "Old Mage Tower Observation Deck",
+        "file": "drafts/backgrounds/bg_observatory.webp",
+        "target": "assets/storyloom_v2/villainess/bg_observatory.webp",
+        "sha256": "5fb4a09312c57b6394317d53b6561adf17a20053770e4f99cfbc265542aa35e0",
+        "width": 1280,
+        "height": 720,
+        "source_panel_px": [
+          762,
+          336
+        ],
+        "effective_crop_px": [
+          597,
+          336
+        ],
+        "status": "provisional",
+        "reason": "Cropped from six-panel generation and upscaled; replace with standalone full-resolution scene."
+      }
+    ],
+    "cover_candidate": {
+      "file": "drafts/cover.webp",
+      "target": "assets/storyloom_v2/villainess/cover.webp",
+      "sha256": "e813b8e707e629ec342da9cd19274ede40ced0dfd56bfa887d277344f5d1d783",
+      "width": 960,
+      "height": 1200,
+      "status": "provisional",
+      "reason": "Text-free montage assembled from five canon-matched provisional portraits and upscaled flight-yard panel; not a standalone final illustration."
+    },
+    "core_candidate_count": 21
+  },
+  "legacy:bullies-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:bullies-rebuilt",
+    "title": "My Bullies Got Isekaied Too!",
+    "status": "complete_core_art_candidate_pack",
+    "scope": {
+      "portraits": 5,
+      "backgrounds": 9,
+      "cover": 1,
+      "expression_variants": 0
+    },
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/bullies_rebuilt.dart",
+    "source_scenario_blob_sha": "cc985980788e521b4beaa8295867e03bb6abd325",
+    "portraits": {
+      "npc:riko": {
+        "path": "assets/storyloom_v2/bullies/portrait_riko.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 229296,
+        "sha256": "41e880ab237a10a3d10faddb579e542f1ca33efe9e32e317fcef2d78eb560598",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Riko",
+        "age": 21,
+        "expression": "neutral/default",
+        "quality": "reviewed_alpha_reconstruction",
+        "visual_direction": "Long crimson hair, black ribbon, crimson and gold embroidered fantasy adventurer jacket."
+      },
+      "npc:rei": {
+        "path": "assets/storyloom_v2/bullies/portrait_rei.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 199544,
+        "sha256": "e31d029aad5ce196ec01cef0942e07a2dea6f6d277cc8642bd7ee14f6ffa83ab",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Rei",
+        "age": 22,
+        "expression": "neutral/default",
+        "quality": "reviewed_alpha_reconstruction",
+        "visual_direction": "Long navy-indigo hair, blue ribbon and gold ornament, navy and cream mage attire, no glasses."
+      },
+      "npc:akane": {
+        "path": "assets/storyloom_v2/bullies/portrait_akane.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 220192,
+        "sha256": "16f6cb072e0dd3d5b7bd3a0fa4d89f71f0ef09ec3e3b1e8cfe89643ec1e25da0",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Akane",
+        "age": 21,
+        "expression": "neutral/default",
+        "quality": "reviewed_alpha_reconstruction",
+        "visual_direction": "Long silver-lilac hair, purple rose accessory, white and violet noble-adventurer outfit."
+      },
+      "npc:kana": {
+        "path": "assets/storyloom_v2/bullies/portrait_kana.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 206566,
+        "sha256": "a9539442952b0c6726737dd7a6d1bbd3f7f1978aa09879a5359032a2e9642639",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Kana",
+        "age": 21,
+        "expression": "neutral/default",
+        "quality": "reviewed_alpha_reconstruction",
+        "visual_direction": "Short golden blonde hair, yellow bow, practical black and gold explorer attire."
+      },
+      "npc:yui": {
+        "path": "assets/storyloom_v2/bullies/portrait_yui.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 186638,
+        "sha256": "9ffd249c7c2bc414fcd5b5c5a56aa2e2695e0a0048ff30c41bdc7096144b1625",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Yui",
+        "age": 20,
+        "expression": "neutral/default",
+        "quality": "reviewed_alpha_reconstruction",
+        "visual_direction": "Chestnut hair with long side braid, gentle expression, cream and purple travel attire."
+      }
+    },
+    "backgrounds": {
+      "loc:arrival": {
+        "path": "assets/storyloom_v2/bullies/bg_arrival.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 133584,
+        "sha256": "3ad219b687eda37a9204fda9b16e181f7b553fd7f0a51e8dee9bdac96b3879c6",
+        "name": "The Sixfold Arrival Chamber",
+        "source_crop_size": [
+          547,
+          304
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:gallery": {
+        "path": "assets/storyloom_v2/bullies/bg_gallery.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 132410,
+        "sha256": "53f152b4951a691f728568c3eb13c74ca84f298b55820e45b89b558f10a88d5a",
+        "name": "The Lantern Gallery",
+        "source_crop_size": [
+          548,
+          304
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:refuge": {
+        "path": "assets/storyloom_v2/bullies/bg_refuge.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 127510,
+        "sha256": "7527eb8a8d7ee5a21037784084f5ce44a785fe2ca52ed5bf81dcc354b8be863d",
+        "name": "The Wayfarers' Refuge",
+        "source_crop_size": [
+          547,
+          304
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:training": {
+        "path": "assets/storyloom_v2/bullies/bg_training.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 122638,
+        "sha256": "f3d74b750fa175353ee65947515bcac0367e21fe5439978ae03d12aa39eb3d7e",
+        "name": "The Echo Practice Room",
+        "source_crop_size": [
+          547,
+          303
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:passage": {
+        "path": "assets/storyloom_v2/bullies/bg_passage.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 133144,
+        "sha256": "5a24f1bf05c117035826e6ad36c40f7c628e373c3ca5147cefd8837a40eb5e4b",
+        "name": "The Service Passage",
+        "source_crop_size": [
+          548,
+          303
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:vault": {
+        "path": "assets/storyloom_v2/bullies/bg_vault.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 138178,
+        "sha256": "a13ff6a993a29611f22177316a4d1857c010b3c484220e2558e05fc6fd99d3ac",
+        "name": "The Reserve Vault Antechamber",
+        "source_crop_size": [
+          547,
+          303
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:nest": {
+        "path": "assets/storyloom_v2/bullies/bg_nest.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 145416,
+        "sha256": "97ce5aaf6c4b9d559df6f4bb3f0184422667a2bc7c3ce87724a7c921bc61e8d7",
+        "name": "The Glassmoth Observation Gallery",
+        "source_crop_size": [
+          547,
+          304
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:archive": {
+        "path": "assets/storyloom_v2/bullies/bg_archive.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 147306,
+        "sha256": "6ad4b48e1ac085598173ec305bfed7abf5e6c15556d53df6ab9ec0b3626f3ce7",
+        "name": "The Relay Archive",
+        "source_crop_size": [
+          548,
+          304
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      },
+      "loc:relay": {
+        "path": "assets/storyloom_v2/bullies/bg_relay.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 123808,
+        "sha256": "854a828509cab469f367228fd126b13ddf0f1121f2888d59590e81a67882fe42",
+        "name": "The Return Relay Landing",
+        "source_crop_size": [
+          547,
+          304
+        ],
+        "quality": "reviewed_provisional_contact_sheet_extract"
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/bullies/cover.webp",
+      "width": 1086,
+      "height": 1448,
+      "mode": "RGB",
+      "bytes": 676184,
+      "sha256": "15a4bc3205efc63afa1d57635d575eea8fd55b1b4861d21863d32874ff213253",
+      "quality": "reviewed_original_text_free_group_cover",
+      "source_dimensions": [
+        1086,
+        1448
+      ]
+    },
+    "notes": [
+      "Core scope matches recovered working manifest: five neutral character sprites, nine locations and one cover.",
+      "All characters are adult former classmates; ages and stable actor IDs are retained.",
+      "Approved visual redesign differs from the current canonical prose descriptions; synchronize public and private appearance descriptions in a future immutable art revision when integrating.",
+      "Nine backgrounds are reviewed contact-sheet extracts enlarged to 1280 x 720, not native-resolution scene renders. Retained byte-for-byte from the prior pack.",
+      "Character PNG source has a baked-in checker pattern; transparent WebP alpha was reconstructed, visually reviewed on light and dark canvases. Portraits are waist-up.",
+      "No optional expression variants, extra NPCs, time-of-day variants, or player portrait included.",
+      "Pack has not been installed, pushed, or tested in Flutter."
+    ]
+  },
+  "legacy:tower-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:tower-rebuilt",
+    "title": "Tower of Ascension",
+    "status": "complete_core_art_pack",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/tower_rebuilt.dart",
+    "scope": {
+      "core_portraits_target": 5,
+      "core_portraits_ready": 5,
+      "locations_target": 16,
+      "locations_ready": 16,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:sera": {
+        "path": "assets/storyloom_v2/tower/portrait_sera.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 232182,
+        "sha256": "33ba3210dc1798e0f51ca01a750a18a33aa6f0ecf44f32d9d63469f1bd37c9cb",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Jin Sera",
+        "age": 22,
+        "source": "transparent_manhwa_character_portrait_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          432,
+          533
+        ],
+        "expression": "default"
+      },
+      "npc:dorian": {
+        "path": "assets/storyloom_v2/tower/portrait_dorian.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 250752,
+        "sha256": "ac3ecccfb30bac0ec01364eb67b475c9c28d6a4ed3419a70b800b03a6da79558",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Dorian",
+        "age": 39,
+        "source": "transparent_manhwa_character_portrait_sheet.png",
+        "source_crop": [
+          432,
+          0,
+          945,
+          533
+        ],
+        "expression": "default"
+      },
+      "npc:aria": {
+        "path": "assets/storyloom_v2/tower/portrait_aria.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 271742,
+        "sha256": "027cb8406218de3d8545ce7753da2fdccfdad378c69e6ed1ef3b594bc9a7716f",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Aria Vell",
+        "age": 23,
+        "source": "transparent_manhwa_character_portrait_sheet.png",
+        "source_crop": [
+          945,
+          0,
+          1448,
+          533
+        ],
+        "expression": "default"
+      },
+      "npc:han": {
+        "path": "assets/storyloom_v2/tower/portrait_han.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 240502,
+        "sha256": "d1cbda654582c9f41ad1553a4d7dc7d9b0938452a0830c693a1aea53d77931d3",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Guild Master Han Do-yun",
+        "age": 82,
+        "source": "transparent_manhwa_character_portrait_sheet.png",
+        "source_crop": [
+          0,
+          533,
+          470,
+          1086
+        ],
+        "expression": "default"
+      },
+      "npc:guide": {
+        "path": "assets/storyloom_v2/tower/portrait_guide.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 270786,
+        "sha256": "7b888b1fd95c61ec2b597d3fcb2452c4db55d836bf70b98e040c0897d9533453",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "The Guide",
+        "age": null,
+        "source": "transparent_manhwa_character_portrait_sheet.png",
+        "source_crop": [
+          470,
+          533,
+          1020,
+          1086
+        ],
+        "expression": "default"
+      }
+    },
+    "backgrounds": {
+      "loc:arrival": {
+        "path": "assets/storyloom_v2/tower/bg_arrival.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 301744,
+        "sha256": "2784eb4adabb1833b419530b0a17fecb64b83ee396b05acef1396db34f396120",
+        "name": "F1 Arrival Platform",
+        "source": "arrival_platform_beneath_ascension_tower.png"
+      },
+      "loc:hall": {
+        "path": "assets/storyloom_v2/tower/bg_hall.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 374272,
+        "sha256": "66c7fc9fe10e3daf1b312356c8f2f833f6bf6d6794fc7f22b50616be9c6a0ce3",
+        "name": "F1 Threshold Guild and Civic Hall",
+        "source": "grand_ascension_guild_hall.png"
+      },
+      "loc:commons": {
+        "path": "assets/storyloom_v2/tower/bg_commons.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 437044,
+        "sha256": "b1228f7fd75e0b8fc908546dd9789983ab3f6629749d1deaf31c57c9c000d66d",
+        "name": "F1 Hearth Commons",
+        "source": "hearth_commons_beneath_the_ascension_tower.png"
+      },
+      "loc:training": {
+        "path": "assets/storyloom_v2/tower/bg_training.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 265022,
+        "sha256": "29aa8ae91ea93da4050af90d218d962dc3b82117af32d55baedc503f17267475",
+        "name": "F1 E-grade Practice Court",
+        "source": "f1_e_grade_practice_court.png"
+      },
+      "loc:forest": {
+        "path": "assets/storyloom_v2/tower/bg_forest.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 481174,
+        "sha256": "68ebdb70234a87c4f6775f098303ff58b373b5231ab28ce3782a2b8d287b79a0",
+        "name": "F1 Greenward Public Trail",
+        "source": "sunlit_ascension_tower_forest_trail.png"
+      },
+      "loc:embassy": {
+        "path": "assets/storyloom_v2/tower/bg_embassy.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 381210,
+        "sha256": "d21bb5fd1284a5d3220570c8469bbef4d6aab24a18c550a18999785d7c5de8c9",
+        "name": "F1 Embassy of the Twelve Seals",
+        "source": "embassy_of_the_twelve_seals.png"
+      },
+      "loc:wintermarket": {
+        "path": "assets/storyloom_v2/tower/bg_wintermarket.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 445928,
+        "sha256": "a79391745ace278c98d178eb52c0e0eff4b0b26d046341885dfacf5873ffb75e",
+        "name": "F2 Frostlamp Village",
+        "source": "frostlamp_village_winter_marketplace.png"
+      },
+      "loc:market": {
+        "path": "assets/storyloom_v2/tower/bg_market.webp",
+        "width": 1439,
+        "height": 810,
+        "mode": "RGB",
+        "bytes": 476450,
+        "sha256": "6ed5d6c22262e0ec4552fe1f4472159d045f244c19b3db7b967a23c97d0f1861",
+        "name": "F3 Hinge Trade Market",
+        "source": "hinge_trade_market_above_the_geothermal_valley.png"
+      },
+      "loc:lift-one": {
+        "path": "assets/storyloom_v2/tower/bg_lift_one.webp",
+        "width": 816,
+        "height": 459,
+        "mode": "RGB",
+        "bytes": 119840,
+        "sha256": "a5b2255d3090ae8cb21c9dea2262aa4cc620202aa80561e5da3b7810fb414a13",
+        "name": "F1 Threshold Lift Station",
+        "source": "threshold_winterglass_four_backgrounds.png",
+        "source_crop": [
+          8,
+          4,
+          824,
+          463
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:wintergate": {
+        "path": "assets/storyloom_v2/tower/bg_wintergate.webp",
+        "width": 816,
+        "height": 459,
+        "mode": "RGB",
+        "bytes": 118444,
+        "sha256": "6c55e547b00985a32549eeb9ec8c9236c174a86defa213d415d99a2f1acd7e9c",
+        "name": "F2 Winterglass Lift Concourse",
+        "source": "threshold_winterglass_four_backgrounds.png",
+        "source_crop": [
+          847,
+          4,
+          1663,
+          463
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:thermal": {
+        "path": "assets/storyloom_v2/tower/bg_thermal.webp",
+        "width": 832,
+        "height": 468,
+        "mode": "RGB",
+        "bytes": 135190,
+        "sha256": "d62618dc361d901e2098ad3d307e0445cf9e5fa91996cbcf0173279139d65deb",
+        "name": "F2 Thermal Works Training Bridge",
+        "source": "threshold_winterglass_four_backgrounds.png",
+        "source_crop": [
+          0,
+          473,
+          832,
+          941
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:shrine": {
+        "path": "assets/storyloom_v2/tower/bg_shrine.webp",
+        "width": 832,
+        "height": 468,
+        "mode": "RGB",
+        "bytes": 140724,
+        "sha256": "c3a3030347939df98fdb09a94ef87335db9f86d1da65160554161186ae7b6251",
+        "name": "F2 Market of Small Gods",
+        "source": "threshold_winterglass_four_backgrounds.png",
+        "source_crop": [
+          839,
+          473,
+          1671,
+          941
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:hingegate": {
+        "path": "assets/storyloom_v2/tower/bg_hingegate.webp",
+        "width": 816,
+        "height": 459,
+        "mode": "RGB",
+        "bytes": 149328,
+        "sha256": "acfaa70d3b55e29d761f10aad0aaf7da43e2e6a9c04531c9c6f875c82a703953",
+        "name": "F3 Hinge Lift Concourse",
+        "source": "hinge_four_backgrounds.png",
+        "source_crop": [
+          10,
+          5,
+          826,
+          464
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:archive": {
+        "path": "assets/storyloom_v2/tower/bg_archive.webp",
+        "width": 816,
+        "height": 459,
+        "mode": "RGB",
+        "bytes": 159866,
+        "sha256": "01bb8d2ecfd4742c53e7f58b5cd385e60c2d8cf7c83995320826093be2211e8b",
+        "name": "F3 Public Route Archive",
+        "source": "hinge_four_backgrounds.png",
+        "source_crop": [
+          846,
+          5,
+          1662,
+          464
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:cargo": {
+        "path": "assets/storyloom_v2/tower/bg_cargo.webp",
+        "width": 816,
+        "height": 459,
+        "mode": "RGB",
+        "bytes": 156476,
+        "sha256": "2b48adccb845411a4b6fcba99e1c46fb2e98742acf886b357db3f92fc76517e8",
+        "name": "F3 Cargo Qualification Yard",
+        "source": "hinge_four_backgrounds.png",
+        "source_crop": [
+          10,
+          476,
+          826,
+          935
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      },
+      "loc:council": {
+        "path": "assets/storyloom_v2/tower/bg_council.webp",
+        "width": 816,
+        "height": 459,
+        "mode": "RGB",
+        "bytes": 146258,
+        "sha256": "1532ff5ca1cce58aee0069e5ade03b6544b540003e1636dadaf131e30c7a91e3",
+        "name": "F3 Charter Council Antechamber",
+        "source": "hinge_four_backgrounds.png",
+        "source_crop": [
+          846,
+          476,
+          1662,
+          935
+        ],
+        "quality_note": "Native-resolution panel crop from four-scene sheet; no upscaling."
+      }
+    },
+    "missing_backgrounds": {},
+    "notes": [
+      "Five foreground portraits only; ten other canonical actors remain without dedicated portraits. No placeholder or unrelated artwork is mapped.",
+      "Embassy background includes an architectural remote projection; it is not evidence of a local speaking actor.",
+      "No GitHub integration has been performed.",
+      "All fourteen previously verified runtime assets were retained byte-for-byte.",
+      "Four new native-resolution landscape crops were added. Two incorrect promotional-sheet generations were rejected and excluded; they do not establish asset coverage.",
+      "All eighteen previously accepted runtime assets were retained byte-for-byte.",
+      "The final four backgrounds were cropped from one new landscape sheet without upscaling. All sixteen canonical locations are now covered."
+    ],
+    "cover": {
+      "path": "assets/storyloom_v2/tower/cover.webp",
+      "width": 800,
+      "height": 1200,
+      "mode": "RGB",
+      "bytes": 347966,
+      "sha256": "6b4e6ce8c47b6f6f258c3eca5fbd524ff2e3581b2ec22fa55e972025afe8789d",
+      "source": "tower_of_ascension_arrival_platform.png"
+    }
+  },
+  "legacy:hollow-crown-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:hollow-crown-rebuilt",
+    "title": "The Hollow Crown",
+    "status": "core_scope_complete_with_provisional_art",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/hollow_crown_rebuilt.dart",
+    "scope": {
+      "core_portraits_target": 6,
+      "core_portraits_ready": 6,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:elara": {
+        "path": "assets/storyloom_v2/hollow_crown/portrait_elara.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 226162,
+        "sha256": "0e1205653f58a88e5634373758ac917e47dc9c2632f2922dc3196a826ee8f9e2",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Princess Elara Valedorn",
+        "age": 28,
+        "source": "hollow_crown_character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          504,
+          512
+        ],
+        "expression": "default"
+      },
+      "npc:lucien": {
+        "path": "assets/storyloom_v2/hollow_crown/portrait_lucien.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 229914,
+        "sha256": "d51174c4c318892ee378a7c8a0fc88aada7af3daba844ab05d8647dceef18b10",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Prince Lucien Valedorn",
+        "age": 26,
+        "source": "hollow_crown_character_sheet.png",
+        "source_crop": [
+          504,
+          0,
+          1037,
+          512
+        ],
+        "expression": "default"
+      },
+      "npc:mirelle": {
+        "path": "assets/storyloom_v2/hollow_crown/portrait_mirelle.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 207938,
+        "sha256": "311da3949cbe2fd5afd81a5ba44d29fee188209e9bab89c3d52b692384d2fa07",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Princess Mirelle Valedorn",
+        "age": 19,
+        "source": "hollow_crown_character_sheet.png",
+        "source_crop": [
+          1037,
+          0,
+          1536,
+          512
+        ],
+        "expression": "default"
+      },
+      "npc:edric": {
+        "path": "assets/storyloom_v2/hollow_crown/portrait_edric.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 229976,
+        "sha256": "b2d9e4200b7fae9628094530422c21d6761ee0ab9c2578d2adc231f66321f787",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Chancellor Edric Vayne",
+        "age": 68,
+        "source": "hollow_crown_character_sheet.png",
+        "source_crop": [
+          0,
+          512,
+          504,
+          1024
+        ],
+        "expression": "default"
+      },
+      "npc:kael": {
+        "path": "assets/storyloom_v2/hollow_crown/portrait_kael.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 238148,
+        "sha256": "fe0cc867950fca4c358740ec8d92956929ffde7b64ae7394e0385255c7e35d43",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Ser Kael Ardent",
+        "age": 42,
+        "source": "hollow_crown_character_sheet.png",
+        "source_crop": [
+          504,
+          512,
+          1037,
+          1024
+        ],
+        "expression": "default"
+      },
+      "npc:celestine": {
+        "path": "assets/storyloom_v2/hollow_crown/portrait_celestine.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 220390,
+        "sha256": "5c420a6c301d7cb6f4caa6b0afb83d68cc0e24819fbd21d456b3c4a51b220edd",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Lady Celestine Marrow",
+        "age": 56,
+        "source": "hollow_crown_character_sheet.png",
+        "source_crop": [
+          1037,
+          512,
+          1536,
+          1024
+        ],
+        "expression": "default"
+      }
+    },
+    "backgrounds": {
+      "loc:archive": {
+        "path": "assets/storyloom_v2/hollow_crown/bg_archive.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 78272,
+        "sha256": "71b8f8d37d0a2355efc129ecfa31177354204f683826945e29d77bd009259a8e",
+        "name": "Charter and Civic Archive",
+        "source": "environment_source_montage.png",
+        "source_crop": [
+          440,
+          602,
+          964,
+          766
+        ],
+        "native_crop_size": [
+          524,
+          164
+        ],
+        "quality": "provisional low-resolution contact-sheet crop, center-cropped and upscaled; not a full-resolution original"
+      },
+      "loc:council": {
+        "path": "assets/storyloom_v2/hollow_crown/bg_council.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 161966,
+        "sha256": "dad6aca0886e5a6c1597f49baf8619c5eac1a80f914729971c0095fa2dfdd3c3",
+        "name": "Royal Council Chamber",
+        "source": "council_palace_relief_triptych.png",
+        "source_crop": [
+          0,
+          2,
+          1024,
+          510
+        ],
+        "native_crop_size": [
+          1024,
+          508
+        ],
+        "quality": "New text-free environment from a three-panel generation; center-cropped to 16:9 and lightly resampled for the compact reader."
+      },
+      "loc:palace": {
+        "path": "assets/storyloom_v2/hollow_crown/bg_palace.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 166818,
+        "sha256": "74bf279bea2ac389ada7e7d4660bfc4e7a74268783a2017a1d81ee85aade03f6",
+        "name": "Palace Outer Court",
+        "source": "council_palace_relief_triptych.png",
+        "source_crop": [
+          0,
+          514,
+          1024,
+          1022
+        ],
+        "native_crop_size": [
+          1024,
+          508
+        ],
+        "quality": "New text-free environment from a three-panel generation; center-cropped to 16:9 and lightly resampled for the compact reader."
+      },
+      "loc:relief": {
+        "path": "assets/storyloom_v2/hollow_crown/bg_relief.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 151364,
+        "sha256": "35b5b7aae65e3e766923da927dc64a3d32444e18449f2b22d23473ed83e2348f",
+        "name": "South Ward Relief Hall",
+        "source": "council_palace_relief_triptych.png",
+        "source_crop": [
+          0,
+          1026,
+          1024,
+          1534
+        ],
+        "native_crop_size": [
+          1024,
+          508
+        ],
+        "quality": "New text-free environment from a three-panel generation; center-cropped to 16:9 and lightly resampled for the compact reader."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/hollow_crown/cover.webp",
+      "width": 900,
+      "height": 1350,
+      "mode": "RGB",
+      "bytes": 298788,
+      "sha256": "21084138d644d63556d8505bf9d2675b0622ec6920a61be5231ff667082215b9",
+      "source": "composited from existing portrait_lucien.webp, portrait_mirelle.webp, portrait_elara.webp and text-free palace skyline crop",
+      "source_crop": [
+        440,
+        393,
+        958,
+        549
+      ],
+      "quality": "provisional composite cover; no newly generated illustration"
+    },
+    "missing_backgrounds": {},
+    "intentionally_unillustrated_locations": [
+      "loc:guard",
+      "loc:temple",
+      "loc:market",
+      "loc:granary",
+      "loc:salon",
+      "loc:embassy",
+      "loc:truce",
+      "loc:records"
+    ],
+    "scope_note": "Reduced core artwork scope is complete: six individual transparent portraits, four key location backgrounds and one text-free cover. The Charter and Civic Archive substitutes for the originally planned Chancery Public Review Annex; its low-resolution crop and the composite cover are provisional retained assets. The three new backgrounds use a single triptych generation. Eight other locations intentionally remain text-only. No changes to story canon or game data."
+  },
+  "legacy:ninth-hour-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:ninth-hour-rebuilt",
+    "title": "The Ninth Hour",
+    "status": "core_scope_complete_provisional",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/ninth_hour_rebuilt.dart",
+    "scope": {
+      "core_portraits_target": 5,
+      "core_portraits_ready": 5,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:elise": {
+        "path": "assets/storyloom_v2/ninth_hour/portrait_elise.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 271874,
+        "sha256": "fde3e8070659eaa4b05b0238d47e7bfd1d75e802e02d5624b3d055ae3c7eabaa",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Elise Maren",
+        "age": 24,
+        "source": "ninth_hour_character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          512,
+          512
+        ],
+        "expression": "default"
+      },
+      "npc:leon": {
+        "path": "assets/storyloom_v2/ninth_hour/portrait_leon.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 261144,
+        "sha256": "5a47204520ba28afe7605af9e127f8094d8eb10da010379a49186fc2406d2577",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Leon Varrick",
+        "age": 27,
+        "source": "ninth_hour_character_sheet.png",
+        "source_crop": [
+          512,
+          0,
+          1024,
+          512
+        ],
+        "expression": "default"
+      },
+      "npc:mira": {
+        "path": "assets/storyloom_v2/ninth_hour/portrait_mira.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 233306,
+        "sha256": "d7a1ba9c23a03aefbb8854dae87249396a9bae23e84c0d9c1e7da3f9e3f8b4df",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Mira Sol",
+        "age": 22,
+        "source": "ninth_hour_character_sheet.png",
+        "source_crop": [
+          1024,
+          0,
+          1536,
+          512
+        ],
+        "expression": "default"
+      },
+      "npc:noah": {
+        "path": "assets/storyloom_v2/ninth_hour/portrait_noah.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 252202,
+        "sha256": "5d9a626576a5b5f3e2992e98d61d3fb46c1d596f6bd8a13581fee70264b436d0",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Noah Vale",
+        "age": 23,
+        "source": "ninth_hour_character_sheet.png",
+        "source_crop": [
+          0,
+          512,
+          512,
+          1024
+        ],
+        "expression": "default"
+      },
+      "npc:clara": {
+        "path": "assets/storyloom_v2/ninth_hour/portrait_clara.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 248656,
+        "sha256": "01d9f5c0355e585afef9a764acd7976a2b96be2c7859c208ab971685b437cd12",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Clara Weiss",
+        "age": 26,
+        "source": "ninth_hour_character_sheet.png",
+        "source_crop": [
+          512,
+          512,
+          1024,
+          1024
+        ],
+        "expression": "default"
+      }
+    },
+    "backgrounds": {
+      "loc:library": {
+        "path": "assets/storyloom_v2/ninth_hour/bg_library.webp",
+        "width": 640,
+        "height": 360,
+        "mode": "RGB",
+        "bytes": 59748,
+        "sha256": "d4e90b6259f5b157ac26b1f7a35ca85098cee6900a619084db11661cab165b98",
+        "name": "Old Library",
+        "status": "provisional",
+        "source": "rejected_overview_library_source.png",
+        "source_crop": [
+          469,
+          591,
+          987,
+          768
+        ],
+        "notes": "Small reading-room crop from a rejected montage, fitted and upscaled. The final scene may be replaced by a dedicated rendition."
+      },
+      "loc:corner": {
+        "path": "assets/storyloom_v2/ninth_hour/bg_corner.webp",
+        "width": 640,
+        "height": 360,
+        "mode": "RGB",
+        "bytes": 57460,
+        "sha256": "3d15d2e2632aa0a93d50dc944b09e9cebaa84e2ffc1a93e5f162b0a4d8455489",
+        "name": "Ninth Street Corner",
+        "status": "provisional",
+        "source": "ninth_hour_additional_scene_source.png",
+        "source_crop": [
+          3,
+          988,
+          425,
+          1225
+        ],
+        "notes": "Cropped from a generated environment panel; upscaled from a small original region, with unrelated promotional artwork excluded."
+      },
+      "loc:cafe": {
+        "path": "assets/storyloom_v2/ninth_hour/bg_cafe.webp",
+        "width": 640,
+        "height": 360,
+        "mode": "RGB",
+        "bytes": 50194,
+        "sha256": "acd13bef281cb46d1894fe6610fa4498171cef66245120e04be64c8e5b5d904a",
+        "name": "Arden Cafe",
+        "status": "provisional",
+        "source": "ninth_hour_additional_scene_source.png",
+        "source_crop": [
+          433,
+          1004,
+          827,
+          1226
+        ],
+        "notes": "Cropped from a generated environment panel; upscaled from a small original region, with unrelated promotional artwork excluded."
+      },
+      "loc:shop": {
+        "path": "assets/storyloom_v2/ninth_hour/bg_shop.webp",
+        "width": 640,
+        "height": 360,
+        "mode": "RGB",
+        "bytes": 60178,
+        "sha256": "cc1c2cfdc0e0b5765b7183aacf7798d67f6d090f72ba79ba705d164eb9c35eca",
+        "name": "The Second Hand",
+        "status": "provisional",
+        "source": "ninth_hour_additional_scene_source.png",
+        "source_crop": [
+          834,
+          925,
+          1250,
+          1159
+        ],
+        "notes": "Cropped from a generated environment panel; upscaled from a small original region, with unrelated promotional artwork excluded."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/ninth_hour/cover.webp",
+      "width": 1024,
+      "height": 1536,
+      "mode": "RGB",
+      "bytes": 345348,
+      "sha256": "98d1aaf848a4ebcb858235134b0a12a1022b4e803bdb6219b1bb413914c4528d",
+      "status": "provisional",
+      "notes": "Text-free composite using the five verified portraits and provisional Old Library crop, not a dedicated generated cover."
+    },
+    "remaining_backgrounds": {},
+    "notes": [
+      "Reduced core scope complete: five adult character portraits, four backgrounds, one cover.",
+      "All seven prior runtime assets are byte-for-byte unchanged.",
+      "All backgrounds are provisional cropped/upscaled artwork. The cover remains a text-free composite.",
+      "Other locations and actors remain text-only by design; no expression variants are required in the core scope.",
+      "No source story or GitHub repository was modified. No invented time loop, school-age cast, fantasy academy or supernatural device is implied."
+    ]
+  },
+  "legacy:ellen-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:ellen-rebuilt",
+    "title": "Low Orbit: ELLEN",
+    "status": "core_art_complete_with_provisional_assets",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/ellen_rebuilt.dart",
+    "scope": {
+      "core_portraits_target": 5,
+      "core_portraits_ready": 5,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:ellen": {
+        "path": "assets/storyloom_v2/ellen/portrait_ellen.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 256894,
+        "sha256": "3e15459f82a2d20ee1dda2f4c582fe99300368d83f7156fe7d8bacf2dc349a49",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "ELLEN",
+        "age": 26,
+        "source": "ellen_character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          512,
+          512
+        ],
+        "expression": "default",
+        "notes": "ELLEN is a console display, not physically present."
+      },
+      "npc:mara": {
+        "path": "assets/storyloom_v2/ellen/portrait_mara.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 205662,
+        "sha256": "042d8d0df0f8b5b9c0730ee7ed25c8db9a176df83c5c46665746ee41cbe7f6c9",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Captain Mara Voss",
+        "age": 44,
+        "source": "ellen_character_sheet.png",
+        "source_crop": [
+          512,
+          0,
+          1024,
+          512
+        ],
+        "expression": "default",
+        "notes": "Default portrait; source-sheet resolution. Minor wardrobe/accessory variation from canonical prose."
+      },
+      "npc:elias": {
+        "path": "assets/storyloom_v2/ellen/portrait_elias.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 199610,
+        "sha256": "242aa8f77939ea6d183db921ead005e228bfb7b7ed2aae19f2d41a405f52b9ec",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Dr. Elias Chen",
+        "age": 51,
+        "source": "ellen_character_sheet.png",
+        "source_crop": [
+          1024,
+          0,
+          1536,
+          512
+        ],
+        "expression": "default",
+        "notes": "Default portrait; source-sheet resolution. Minor wardrobe/accessory variation from canonical prose."
+      },
+      "npc:sera": {
+        "path": "assets/storyloom_v2/ellen/portrait_sera.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 211110,
+        "sha256": "ba8ebb848c14a08ce2a47ea83b013b16342041fe5c22009f8bb98a398b7a6a1e",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Sera Novak",
+        "age": 33,
+        "source": "ellen_character_sheet.png",
+        "source_crop": [
+          0,
+          512,
+          512,
+          1024
+        ],
+        "expression": "default",
+        "notes": "Default portrait; source-sheet resolution. Minor wardrobe/accessory variation from canonical prose."
+      },
+      "npc:darius": {
+        "path": "assets/storyloom_v2/ellen/portrait_darius.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 200588,
+        "sha256": "893cd02a5e4c9a39e053f68f9cd08352498e478c0cdf019606d8c77e7f07a4c2",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Darius Cole",
+        "age": 39,
+        "source": "ellen_character_sheet.png",
+        "source_crop": [
+          512,
+          512,
+          1024,
+          1024
+        ],
+        "expression": "default",
+        "notes": "Default portrait; source-sheet resolution. Minor wardrobe/accessory variation from canonical prose."
+      }
+    },
+    "backgrounds": {
+      "loc:bridge": {
+        "path": "assets/storyloom_v2/ellen/bg_bridge.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 65430,
+        "sha256": "d7167161c278051fc41454eae7fb21b6d88977a84f928c6187b7e1b943566c3c",
+        "name": "Auxiliary Bridge",
+        "status": "provisional",
+        "source": "overview_source_bridge_and_orbit.png",
+        "source_crop": [
+          4,
+          733,
+          620,
+          938
+        ],
+        "notes": "Cropped and upscaled from a small illustration of a command deck. Visual adaptation of the auxiliary bridge; no access or crew state is implied."
+      },
+      "loc:ops": {
+        "path": "assets/storyloom_v2/ellen/bg_ops.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 132796,
+        "sha256": "9063ecdee0ed9983fccdd38d4f0aa8793a95da2919a7f8463c2469deab471aa6",
+        "name": "Emergency Operations Shelter",
+        "status": "ready",
+        "source": "ellen_three_ship_interiors.png",
+        "source_crop": [
+          61,
+          2,
+          962,
+          509
+        ],
+        "notes": "Individual scene cropped from the three-panel environment source, seams excluded; resized to 960 x 540 for the compact reader. Art is illustrative, not evidence of new accessible areas or live world state."
+      },
+      "loc:engineering": {
+        "path": "assets/storyloom_v2/ellen/bg_engineering.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 129534,
+        "sha256": "6f8b184c473e1ba85a4eeff8228e68db9d2bc16eb74cdcd3b7544bbef798eb77",
+        "name": "Auxiliary Engineering Bench",
+        "status": "ready",
+        "source": "ellen_three_ship_interiors.png",
+        "source_crop": [
+          60,
+          514,
+          963,
+          1022
+        ],
+        "notes": "Individual scene cropped from the three-panel environment source, seams excluded; resized to 960 x 540 for the compact reader. Art is illustrative, not evidence of new accessible areas or live world state."
+      },
+      "loc:lab": {
+        "path": "assets/storyloom_v2/ellen/bg_lab.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 109630,
+        "sha256": "10a7f5a28bbc4b03a936a6044e72c70263f0264dce2542cc7590bdd631d618a5",
+        "name": "Observation Laboratory Annex",
+        "status": "ready",
+        "source": "ellen_three_ship_interiors.png",
+        "source_crop": [
+          60,
+          1026,
+          963,
+          1534
+        ],
+        "notes": "Individual scene cropped from the three-panel environment source, seams excluded; resized to 960 x 540 for the compact reader. Art is illustrative, not evidence of new accessible areas or live world state."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/ellen/cover.webp",
+      "width": 768,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 141538,
+      "sha256": "76bbe095944d75db8894da34ae9e18bf61d60397377070198cd74745974d7e4e",
+      "status": "provisional",
+      "source": [
+        "ellen_character_sheet.png",
+        "overview_source_bridge_and_orbit.png"
+      ],
+      "notes": "Text-free composite from the accepted ELLEN sprite and an orbital vignette; ELLEN is explicitly framed as a digital display. Not a standalone generated cover."
+    },
+    "missing_backgrounds": [],
+    "text_only_locations": [
+      "loc:junction",
+      "loc:life-support",
+      "loc:infirmary",
+      "loc:comms",
+      "loc:quarters",
+      "loc:airlock"
+    ],
+    "limitations": [
+      "Source portrait sheet contains minor visual variations from prose (Sera has a larger prosthetic hand, Mara hair is tied up).",
+      "The auxiliary bridge and cover use a low-resolution crop from an otherwise rejected overview; they remain provisional. The cover is a composite, not a standalone generated illustration.",
+      "Three new backgrounds are cropped from a 1024 x 1536 triptych. Output resolution is 960 x 540, not native full-HD art.",
+      "Six unillustrated locations are intentionally text-only under the reduced art scope. Unillustrated actors retain the app fallback.",
+      "No repository changes or live app integration."
+    ]
+  },
+  "legacy:analog-heart-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:analog-heart-rebuilt",
+    "title": "Analog Heart",
+    "status": "core_scope_complete_with_provisional_assets",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/analog_heart_rebuilt.dart",
+    "scope": {
+      "core_portraits_target": 5,
+      "core_portraits_ready": 5,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:mira": {
+        "path": "assets/storyloom_v2/analog_heart/portrait_mira.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 253392,
+        "sha256": "26a1b0f8af6b5e5ca8189dc114c66dd59876f07e9145efad1c143dc37b998ff8",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Mira",
+        "age": 22,
+        "source": "analog_heart_character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          512,
+          512
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving crop on a padded 560 px canvas. Minor wardrobe/prop variations from source prose."
+      },
+      "npc:evelyn": {
+        "path": "assets/storyloom_v2/analog_heart/portrait_evelyn.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 221180,
+        "sha256": "c77a1ea08d1ff809ed2513325ee52d2091def006e94ea39e104582c7c546abea",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Dr. Evelyn Hart",
+        "age": 41,
+        "source": "analog_heart_character_sheet.png",
+        "source_crop": [
+          512,
+          0,
+          1024,
+          512
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving crop on a padded 560 px canvas. Minor wardrobe/prop variations from source prose."
+      },
+      "npc:rika": {
+        "path": "assets/storyloom_v2/analog_heart/portrait_rika.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 237802,
+        "sha256": "e36be5b6bf26503f3bfb66903a6fce029c0aa3d22db52685285cde6bd534b4a3",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Rika Sato",
+        "age": 24,
+        "source": "analog_heart_character_sheet.png",
+        "source_crop": [
+          1024,
+          0,
+          1536,
+          512
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving crop on a padded 560 px canvas. Minor wardrobe/prop variations from source prose."
+      },
+      "npc:marcus": {
+        "path": "assets/storyloom_v2/analog_heart/portrait_marcus.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 217552,
+        "sha256": "fcf624969e2979e3cd39e34fca7afdae2ffba55dff12fc8049fa02db9965f56f",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Marcus Vale",
+        "age": 37,
+        "source": "analog_heart_character_sheet.png",
+        "source_crop": [
+          0,
+          512,
+          512,
+          1024
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving crop on a padded 560 px canvas. Minor wardrobe/prop variations from source prose."
+      },
+      "npc:noah": {
+        "path": "assets/storyloom_v2/analog_heart/portrait_noah.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 229188,
+        "sha256": "d10b92869f9a20c42903e54bd7dee8bba3b56c6963aadebda703914891d45882",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Noah Bennett",
+        "age": 26,
+        "source": "analog_heart_character_sheet.png",
+        "source_crop": [
+          512,
+          512,
+          1024,
+          1024
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving crop on a padded 560 px canvas. Minor wardrobe/prop variations from source prose."
+      }
+    },
+    "backgrounds": {
+      "loc:arcade": {
+        "path": "assets/storyloom_v2/analog_heart/bg_arcade.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 112194,
+        "sha256": "2a90297adbfd0e7bb54f4f80b717ae603105a1cd30a70ad6ffc3fc8acc24716f",
+        "name": "Lower District Rain Arcade",
+        "status": "provisional",
+        "source": "overview_source_street_workshop.png",
+        "source_crop": [
+          9,
+          542,
+          376,
+          782
+        ],
+        "notes": "Low-resolution scene of a rainy commercial pedestrian street. Approximate visual adaptation of Lower District; the covered arcade is not depicted exactly."
+      },
+      "loc:garage": {
+        "path": "assets/storyloom_v2/analog_heart/bg_garage.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 94064,
+        "sha256": "e6319338ae015f7e8ad223e1a7b5f1f98538d3565e674e1b4fe8f0102d7dd6c5",
+        "name": "Noah's Garage",
+        "status": "provisional",
+        "source": "overview_source_street_workshop.png",
+        "source_crop": [
+          778,
+          542,
+          1143,
+          782
+        ],
+        "notes": "Low-resolution illustration of a repair workbench. Represents the permitted practice bench; no private access is implied."
+      },
+      "loc:station": {
+        "path": "assets/storyloom_v2/analog_heart/bg_station.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 135030,
+        "sha256": "2333755eed4c2030aac5dcfd204e3874e9834454024b3e8337a49ef1e06ff39a",
+        "name": "Old Transit Public Shelter",
+        "status": "ready",
+        "source": "station_clinic_source.png",
+        "source_crop": [
+          0,
+          0,
+          1672,
+          467
+        ],
+        "notes": "Crop of the newly generated panoramic environment panel, resized to 960 x 540. Source is lower in height than exported art."
+      },
+      "loc:clinic": {
+        "path": "assets/storyloom_v2/analog_heart/bg_clinic.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 67136,
+        "sha256": "c9475a7935ca64b5d377652e76b6a317aaab15ecad1841e929eb6afeff0f9371",
+        "name": "Independent Synthetic Care Clinic",
+        "status": "ready",
+        "source": "station_clinic_source.png",
+        "source_crop": [
+          0,
+          473,
+          1672,
+          941
+        ],
+        "notes": "Crop of the newly generated panoramic environment panel, resized to 960 x 540. Source is lower in height than exported art."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/analog_heart/cover.webp",
+      "width": 768,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 152424,
+      "sha256": "20a99ef2b326076a6e4b4e49a7128c254fd5471a17a4d02c782041c234c9121b",
+      "status": "provisional",
+      "source": [
+        "analog_heart_character_sheet.png",
+        "overview_source_street_workshop.png"
+      ],
+      "notes": "Text-free composite with the canonical Mira sprite over a rainy neon shopping street. No new cover generation."
+    },
+    "missing_backgrounds": [],
+    "text_only_locations": [
+      "loc:advocacy",
+      "loc:university",
+      "loc:helix",
+      "loc:civic",
+      "loc:market",
+      "loc:gardens",
+      "loc:records"
+    ],
+    "limitations": [
+      "Five core adult characters only; other actors use the app fallback. No optional expression variants in this scope.",
+      "Source portrait sheet has minor costume/accessory variations; the scenario definitions remain authoritative for identity, physical details, ages and world state.",
+      "Two background candidates are low-resolution crops from an otherwise rejected overview. The arcade is an illustrative neon shopping street, not an exact covered arcade. Garage shows a workshop rather than the full public reception.",
+      "Text-free cover is a composite of the correct Mira portrait and a city crop, not a separate generated illustration.",
+      "Seven further locations are intentionally text-only. No repository changes or live app integration.",
+      "Station and clinic use centered crops of the two new panoramic panels. Existing arcade, garage and composite cover remain provisional."
+    ]
+  },
+  "legacy:last-light-rebuilt": {
+    "schema": 1,
+    "scenario_id": "legacy:last-light-rebuilt",
+    "title": "Zombie Apocalypse: Last Light",
+    "status": "core_scope_complete",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/last_light_rebuilt.dart",
+    "scope": {
+      "core_portraits_target": 5,
+      "core_portraits_ready": 5,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:june": {
+        "path": "assets/storyloom_v2/last_light/portrait_june.webp",
+        "width": 560,
+        "height": 768,
+        "mode": "RGBA",
+        "bytes": 293370,
+        "sha256": "5f89d13095895c93acd6df937456b0d1f264f3e0dd3c10f42b60401050df39d7",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Juniper \"June\" Cross",
+        "age": 24,
+        "source": "post_apocalyptic_survivor_character_sheet.png",
+        "source_crop": [
+          2,
+          38,
+          371,
+          693
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving isolated component; minor clothing/prop variations from source prose."
+      },
+      "npc:hana": {
+        "path": "assets/storyloom_v2/last_light/portrait_hana.webp",
+        "width": 560,
+        "height": 768,
+        "mode": "RGBA",
+        "bytes": 301954,
+        "sha256": "8a1cc9273cce8603588e36605beb0dc385a05fe736eff9e38fb60a773256fb77",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Hana Kirishima",
+        "age": 18,
+        "source": "post_apocalyptic_survivor_character_sheet.png",
+        "source_crop": [
+          381,
+          41,
+          742,
+          693
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving isolated component; minor clothing/prop variations from source prose."
+      },
+      "npc:kaori": {
+        "path": "assets/storyloom_v2/last_light/portrait_kaori.webp",
+        "width": 560,
+        "height": 768,
+        "mode": "RGBA",
+        "bytes": 269192,
+        "sha256": "aaf5764c46b52d410d29602e451714b62605482d1fc8fb4f7f97d88fa23f8caf",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Dr. Kaori Morrow",
+        "age": 38,
+        "source": "post_apocalyptic_survivor_character_sheet.png",
+        "source_crop": [
+          752,
+          50,
+          1122,
+          693
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving isolated component; minor clothing/prop variations from source prose."
+      },
+      "npc:sergei": {
+        "path": "assets/storyloom_v2/last_light/portrait_sergei.webp",
+        "width": 560,
+        "height": 768,
+        "mode": "RGBA",
+        "bytes": 324208,
+        "sha256": "f0e788d9b7ebc1bc868418e3595c11f93c5e7de76c09a62c24bc138e5ee5d763",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Sergei \"Volkodav\" Kozlov",
+        "age": 46,
+        "source": "post_apocalyptic_survivor_character_sheet.png",
+        "source_crop": [
+          4,
+          713,
+          382,
+          1378
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving isolated component; minor clothing/prop variations from source prose."
+      },
+      "npc:riley": {
+        "path": "assets/storyloom_v2/last_light/portrait_riley.webp",
+        "width": 560,
+        "height": 768,
+        "mode": "RGBA",
+        "bytes": 342602,
+        "sha256": "89d430bd813328eaaa566b2d0ee4e8e425ff995c682345439bb7854e36b20b5e",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Riley Chen",
+        "age": 20,
+        "source": "post_apocalyptic_survivor_character_sheet.png",
+        "source_crop": [
+          383,
+          721,
+          802,
+          1379
+        ],
+        "expression": "default",
+        "notes": "Alpha-preserving isolated component; minor clothing/prop variations from source prose."
+      }
+    },
+    "backgrounds": {
+      "loc:entrance": {
+        "path": "assets/storyloom_v2/last_light/bg_entrance.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 88410,
+        "sha256": "1d4ea8b7ee95106717eaad568e727e8be62a724b16b59e747f407fa161d6fe9d",
+        "name": "Meridian Mall Shelter Entrance",
+        "status": "ready",
+        "source": "four_corners_of_the_last_light_refuge.png",
+        "source_crop": [
+          2,
+          2,
+          722,
+          541
+        ],
+        "notes": "Cropped group sheet, resized to 960 x 540. Illustration is an approximate view; it does not imply access to private rooms or unsafe areas."
+      },
+      "loc:shelter": {
+        "path": "assets/storyloom_v2/last_light/bg_shelter.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 72886,
+        "sha256": "e905de7eaaf25f5d1b91f795527ee69863adf0fd0364808df99fee2bcbe7e9d2",
+        "name": "Meridian Family Shelter",
+        "status": "ready",
+        "source": "four_corners_of_the_last_light_refuge.png",
+        "source_crop": [
+          726,
+          2,
+          1446,
+          541
+        ],
+        "notes": "Cropped group sheet, resized to 960 x 540. Illustration is an approximate view; it does not imply access to private rooms or unsafe areas."
+      },
+      "loc:infirmary": {
+        "path": "assets/storyloom_v2/last_light/bg_infirmary.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 65078,
+        "sha256": "dbcf1118143f9f96ced5acdf95c686980c0ae08e298fc3570e4285f6aa360cca",
+        "name": "Civil Infirmary Annex",
+        "status": "ready",
+        "source": "four_corners_of_the_last_light_refuge.png",
+        "source_crop": [
+          2,
+          545,
+          722,
+          1084
+        ],
+        "notes": "Cropped group sheet, resized to 960 x 540. Illustration is an approximate view; it does not imply access to private rooms or unsafe areas."
+      },
+      "loc:garage": {
+        "path": "assets/storyloom_v2/last_light/bg_garage.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 89630,
+        "sha256": "73887ebc1fb82dbd41312398aa84dd75365a37df1388859050a41a7ce9c1029b",
+        "name": "New Garage Cooperative",
+        "status": "ready",
+        "source": "four_corners_of_the_last_light_refuge.png",
+        "source_crop": [
+          726,
+          545,
+          1446,
+          1084
+        ],
+        "notes": "Cropped group sheet, resized to 960 x 540. Illustration is an approximate view; it does not imply access to private rooms or unsafe areas."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/last_light/cover.webp",
+      "width": 768,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 301752,
+      "sha256": "9b18dbab7590d6d3e1c70d9efa2f5429320d009ce73089d9317b2f8687dafb8e",
+      "status": "ready",
+      "source": "last_light_at_the_survivor_shelter.png",
+      "notes": "Original text-free illustrated cover with the five principal characters."
+    },
+    "missing_backgrounds": [],
+    "text_only_locations": [
+      "loc:stores",
+      "loc:walkway",
+      "loc:radio",
+      "loc:faithful",
+      "loc:meadow",
+      "loc:perimeter",
+      "loc:checkpoint",
+      "loc:overlook",
+      "loc:courtyard"
+    ],
+    "limitations": [
+      "Five core characters only; remaining actors use app fallback. Optional expressions excluded.",
+      "Grouped background illustrations use resized crops; source art does not establish new access rights or facts.",
+      "The source portrait sheet has minor wardrobe and prop variations. All ages and identities remain defined by the scenario.",
+      "No app integration or device testing performed."
+    ]
+  },
+  "legacy:adventurers-under-one-roof": {
+    "schema": 1,
+    "scenario_id": "legacy:adventurers-under-one-roof",
+    "title": "The Adventurers Under One Roof",
+    "status": "core_scope_complete_with_provisional_assets",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/adventurers_under_one_roof.dart",
+    "scope": {
+      "core_portraits_target": 6,
+      "core_portraits_ready": 6,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:liora": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/portrait_liora.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 247390,
+        "sha256": "f3e00f16a49e5758f6346b2b3803e3468eb2374f359e1e9408bb12a3fdc0f48e",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Liora Venn",
+        "age": 24,
+        "source": "adventurers_character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          512,
+          510
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Cropped original sheet with alpha preserved; minor costume/accessory variations."
+      },
+      "npc:tamsin": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/portrait_tamsin.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 239996,
+        "sha256": "4175a69e89fdf8d362706d65f8a3ead99a3319ca94514ec377d3f1c945b97646",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Tamsin Reed",
+        "age": 22,
+        "source": "adventurers_character_sheet.png",
+        "source_crop": [
+          512,
+          0,
+          1024,
+          510
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Cropped original sheet with alpha preserved; minor costume/accessory variations."
+      },
+      "npc:kessa": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/portrait_kessa.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 247022,
+        "sha256": "0159946eaa14382637ee277eefef2b7af055740cbb5943318999fa27d85a30bc",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Kessa Brindle",
+        "age": 23,
+        "source": "adventurers_character_sheet.png",
+        "source_crop": [
+          1024,
+          0,
+          1536,
+          510
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Cropped original sheet with alpha preserved; minor costume/accessory variations. Ear tips touch the source canvas edge."
+      },
+      "npc:orin": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/portrait_orin.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 256936,
+        "sha256": "47283c03ded65396ae24956ca30ad8253fe95f619d7d993e32812d418729d618",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Orin Bell",
+        "age": 25,
+        "source": "adventurers_character_sheet.png",
+        "source_crop": [
+          0,
+          510,
+          512,
+          1024
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Cropped original sheet with alpha preserved; minor costume/accessory variations."
+      },
+      "npc:bram": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/portrait_bram.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 245944,
+        "sha256": "28c48427c85a74135cd19b59a2049d0d46d14afe375134ff8e38ef6ae07e609d",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Bram Alder",
+        "age": 26,
+        "source": "adventurers_character_sheet.png",
+        "source_crop": [
+          512,
+          510,
+          1024,
+          1024
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Cropped original sheet with alpha preserved; minor costume/accessory variations. Source depicts a lighter skin tone than the canonical deep-brown description; requires visual approval or later correction."
+      },
+      "npc:marit": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/portrait_marit.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 245782,
+        "sha256": "4f63f211c79820c797d413de96a588ca6bf13f368da5d855eab2965a9f99e593",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Marit Hallow",
+        "age": 46,
+        "source": "adventurers_character_sheet.png",
+        "source_crop": [
+          1024,
+          510,
+          1536,
+          1024
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Cropped original sheet with alpha preserved; minor costume/accessory variations."
+      }
+    },
+    "backgrounds": {
+      "loc:common": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/bg_common.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 82388,
+        "sha256": "c34c5274e6998579b48bf967d6cceaf497a738896d92e251f564d8cdfa3b03c3",
+        "name": "Copper Kettle Common Room",
+        "status": "provisional",
+        "source": "environment_overview_source.png",
+        "source_crop": [
+          7,
+          560,
+          385,
+          750
+        ],
+        "source_dimensions": [
+          378,
+          190
+        ],
+        "notes": "Low-resolution environment crop from a generated overview, cropped above labels and fitted to 960 x 540. Suitable for compact previews; not native 960 x 540 detail. Illustrative adaptation of the canonical public location."
+      },
+      "loc:kitchen": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/bg_kitchen.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 84384,
+        "sha256": "29fde266df04c449eda5200ede91fcbf5ced2b94f05c2cbba02f86f62f09489e",
+        "name": "Copper Kettle Kitchen",
+        "status": "provisional",
+        "source": "environment_overview_source.png",
+        "source_crop": [
+          401,
+          560,
+          762,
+          750
+        ],
+        "source_dimensions": [
+          361,
+          190
+        ],
+        "notes": "Low-resolution environment crop from a generated overview, cropped above labels and fitted to 960 x 540. Suitable for compact previews; not native 960 x 540 detail. Illustrative adaptation of the canonical public location."
+      },
+      "loc:workshop": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/bg_workshop.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 75972,
+        "sha256": "2b8d052aa1d815bf928785bdc0c5ef8b76e687943bc7d3fa947404790c843645",
+        "name": "Cooperative Workshop",
+        "status": "provisional",
+        "source": "environment_overview_source.png",
+        "source_crop": [
+          778,
+          560,
+          1144,
+          750
+        ],
+        "source_dimensions": [
+          366,
+          190
+        ],
+        "notes": "Low-resolution environment crop from a generated overview, cropped above labels and fitted to 960 x 540. Suitable for compact previews; not native 960 x 540 detail. Illustrative adaptation of the canonical public location."
+      },
+      "loc:guild": {
+        "path": "assets/storyloom_v2/adventurers_under_one_roof/bg_guild.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 76420,
+        "sha256": "46aa07c9e6351280c58ee83f310565b2f49da67d0a8019d3bdc99f45650ca061",
+        "name": "Lanternreach Adventurers' Guild",
+        "status": "provisional",
+        "source": "environment_overview_source.png",
+        "source_crop": [
+          1154,
+          560,
+          1528,
+          750
+        ],
+        "source_dimensions": [
+          374,
+          190
+        ],
+        "notes": "Low-resolution environment crop from a generated overview, cropped above labels and fitted to 960 x 540. Suitable for compact previews; not native 960 x 540 detail. Illustrative adaptation of the canonical public location."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/adventurers_under_one_roof/cover.webp",
+      "width": 768,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 197750,
+      "sha256": "d608c38a04a758899824e0d0907ac37375788b575dad647b2f3bce2907f0c83f",
+      "status": "provisional",
+      "source": [
+        "adventurers_character_sheet.png",
+        "environment_overview_source.png"
+      ],
+      "notes": "Text-free composite of original Liora, Tamsin, Kessa and Marit sprites over Copper Kettle common-room artwork. No dedicated cover generation."
+    },
+    "missing_backgrounds": [],
+    "text_only_locations": [
+      "loc:room",
+      "loc:market",
+      "loc:temple",
+      "loc:canal",
+      "loc:bridge",
+      "loc:marsh",
+      "loc:inn"
+    ],
+    "limitations": [
+      "Six original character portrait candidates preserved byte-for-byte. Bram skin-tone discrepancy and cropped Kessa ear tips remain documented.",
+      "All four background images are lower-resolution, label-free crops recovered from an otherwise rejected promotional overview; the unrelated cover and cast were excluded.",
+      "Cover is a provisional text-free composite of the established character designs and common-room scene.",
+      "Seven other canonical locations intentionally remain text-only under the reduced core scope. No expression variants in scope.",
+      "No repository changes, device verification, or runtime integration."
+    ]
+  },
+  "legacy:ones-they-cast-aside": {
+    "schema": 1,
+    "scenario_id": "legacy:ones-they-cast-aside",
+    "title": "The Ones They Cast Aside",
+    "status": "core_scope_complete",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/ones_they_cast_aside.dart",
+    "scope": {
+      "core_portraits_target": 6,
+      "core_portraits_ready": 6,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:isara": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/portrait_isara.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 109618,
+        "sha256": "2cb0d8a1c0f1e19462054b8958816482c2a5611ed783ee3472662b4254911c44",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Isara Veyne",
+        "age": 27,
+        "source": "character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          512,
+          507
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding."
+      },
+      "npc:vela": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/portrait_vela.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 111412,
+        "sha256": "e130cb3d51247b883646f91a0fdf22201feec32909e9f356a003c620a0f33272",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Vela Sorn",
+        "age": 25,
+        "source": "character_sheet.png",
+        "source_crop": [
+          512,
+          0,
+          1024,
+          507
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding."
+      },
+      "npc:renwick": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/portrait_renwick.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 108380,
+        "sha256": "2c1c3329117875ebde78996f643f0a5fe73333570d8bb60b956673c151dbe67a",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Renwick Hale",
+        "age": 29,
+        "source": "character_sheet.png",
+        "source_crop": [
+          1024,
+          0,
+          1536,
+          507
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding."
+      },
+      "npc:nyra": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/portrait_nyra.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 116994,
+        "sha256": "43e679f14ef3b356ae2b512b42cbdf9974d4fc0da4e45ba087137f33ea7a99bb",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Nyra Ashfang",
+        "age": 24,
+        "source": "character_sheet.png",
+        "source_crop": [
+          0,
+          507,
+          512,
+          1024
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding. Source tail appears longer than the canonical short lynx tail."
+      },
+      "npc:celia": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/portrait_celia.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 125574,
+        "sha256": "c6fdece00f4666da0c6f981898c1991fcdffdb506062c6bed2e2e816955dfd58",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Celia Rowan",
+        "age": 26,
+        "source": "character_sheet.png",
+        "source_crop": [
+          512,
+          507,
+          1024,
+          1024
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding. Badge is shown more prominently than described."
+      },
+      "npc:maera": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/portrait_maera.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 124828,
+        "sha256": "cb062b739a63b00a5e6083fb0f96b7c2cfebd4c594e2ebc45bea98f91efa3e9b",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Maera Stonebridge",
+        "age": 55,
+        "source": "character_sheet.png",
+        "source_crop": [
+          1024,
+          507,
+          1536,
+          1024
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding."
+      }
+    },
+    "backgrounds": {
+      "loc:hearth": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/bg_hearth.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 126224,
+        "sha256": "ea78aa9ac39a9609f4194b297f30971e7d9ba3c1df9c518e8d63e946e0430d57",
+        "name": "Castaways' Hearth",
+        "status": "ready_candidate",
+        "source": "environment_source_1.png",
+        "source_crop": [
+          1,
+          1,
+          723,
+          542
+        ],
+        "source_dimensions": [
+          722,
+          541
+        ],
+        "notes": "Original dedicated environment sheet; crop from first panel."
+      },
+      "loc:market": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/bg_market.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 142544,
+        "sha256": "55211f5be5e0aeeb0938e8e4f9b9076870bf1e3ff6aec31cb299434d6aa52543",
+        "name": "Rivenmark Market",
+        "status": "ready_candidate",
+        "source": "environment_source_1.png",
+        "source_crop": [
+          725,
+          1,
+          1447,
+          542
+        ],
+        "source_dimensions": [
+          722,
+          541
+        ],
+        "notes": "Original dedicated environment sheet; crop from second panel."
+      },
+      "loc:yard": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/bg_yard.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 148358,
+        "sha256": "7e728f5bd3c6098021e424d0feb9f7d440b32581c123909b87f649e87bcd2783",
+        "name": "Independent Practice Yard",
+        "status": "ready_candidate",
+        "source": "environment_source_1.png",
+        "source_crop": [
+          1,
+          544,
+          723,
+          1085
+        ],
+        "source_dimensions": [
+          722,
+          541
+        ],
+        "notes": "Original dedicated environment sheet; crop from third panel."
+      },
+      "loc:oathcourt": {
+        "path": "assets/storyloom_v2/ones_they_cast_aside/bg_oathcourt.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 105028,
+        "sha256": "79c7edcdf4d15a1fa67116ea16897e767f75cda02270d5fff7df107da9d3f829",
+        "name": "Rivenmark Oath Court",
+        "status": "ready_candidate",
+        "source": "environment_source_1.png",
+        "source_crop": [
+          725,
+          544,
+          1447,
+          1085
+        ],
+        "source_dimensions": [
+          722,
+          541
+        ],
+        "notes": "Original dedicated environment sheet; crop from fourth panel."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/ones_they_cast_aside/cover.webp",
+      "width": 768,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 311570,
+      "sha256": "53f514bd906ab953096216e00828eab5948f3b9d48ca56aec29f8ddf5f38ca21",
+      "status": "ready_candidate",
+      "source": [
+        "cover_source.png"
+      ],
+      "notes": "Dedicated text-free generated cover, resized without distortion; features Isara, Vela, Nyra and Renwick."
+    },
+    "missing_backgrounds": [],
+    "text_only_locations": [
+      "loc:clinic",
+      "loc:forge",
+      "loc:gate",
+      "loc:ashwood",
+      "loc:relay",
+      "loc:archive",
+      "loc:aegis",
+      "loc:ridge"
+    ],
+    "limitations": [
+      "Core artwork candidates only; unillustrated NPCs and locations remain playable without art. No expression variants in the reduced scope.",
+      "No repository changes, device verification, or runtime integration.",
+      "Character/accessory differences are listed in individual portrait notes; canonical scenario text has not been changed.",
+      "Backgrounds have been center-fitted to 960 x 540; exports are not native 1920 x 1080 artwork."
+    ]
+  },
+  "legacy:only-human-beyond-border": {
+    "schema": 1,
+    "scenario_id": "legacy:only-human-beyond-border",
+    "title": "The Only Human Beyond the Border",
+    "status": "core_scope_complete_with_provisional_assets",
+    "source_scenario": "https://github.com/Arnaim/storyloom-android/blob/storyloom-v2/lib/v2/infrastructure/built_ins/only_human_beyond_border.dart",
+    "scope": {
+      "core_portraits_target": 6,
+      "core_portraits_ready": 6,
+      "locations_target": 4,
+      "locations_ready": 4,
+      "covers_target": 1,
+      "covers_ready": 1,
+      "optional_expression_variants": 0
+    },
+    "portraits": {
+      "npc:vespera": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/portrait_vespera.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 126570,
+        "sha256": "1af5ce845e17130595d23f9ca2bc0da92221d919beb4361578e87246191382d0",
+        "alpha_range": [
+          0,
+          254
+        ],
+        "name": "Vespera Nhal",
+        "age": 28,
+        "source": "character_sheet.png",
+        "source_crop": [
+          0,
+          0,
+          507,
+          505
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding."
+      },
+      "npc:kaida": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/portrait_kaida.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 122474,
+        "sha256": "d79ac1b89cc3f63289b1db05c9fa85f6648550398e669759b1300a8d1cfd98b5",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Kaida Flintmane",
+        "age": 24,
+        "source": "character_sheet.png",
+        "source_crop": [
+          507,
+          0,
+          1019,
+          505
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding. Tall ears touch the upper sheet edge; visible tail is bushier than the canonical short lynx tail."
+      },
+      "npc:dharan": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/portrait_dharan.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 104772,
+        "sha256": "6e459da752e4fafc32701531b4c4ba926747a1aa57a7089d5015a159728ff302",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Dharan Vor",
+        "age": 35,
+        "source": "character_sheet.png",
+        "source_crop": [
+          1019,
+          0,
+          1536,
+          505
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding. Silver hair is longer than the specified close crop."
+      },
+      "npc:sylune": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/portrait_sylune.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 157482,
+        "sha256": "d04860ed68571a394c49b0e5dc56b9bcf0857355fff12aca45fdb18e10d72c39",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Sylune of the Reed Lanterns",
+        "age": 32,
+        "source": "character_sheet.png",
+        "source_crop": [
+          0,
+          505,
+          507,
+          1024
+        ],
+        "expression": "default",
+        "status": "ready_candidate",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding."
+      },
+      "npc:mireth": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/portrait_mireth.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 126268,
+        "sha256": "af74940b4981a52485562c09e90d08145bdd26874462c77e485f905614886059",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Mireth Reedscale",
+        "age": 26,
+        "source": "character_sheet.png",
+        "source_crop": [
+          507,
+          505,
+          1019,
+          1024
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding. Sea-green scales are concentrated in patches; skin elsewhere is lighter than a fully scaled interpretation."
+      },
+      "npc:orrik": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/portrait_orrik.webp",
+        "width": 560,
+        "height": 560,
+        "mode": "RGBA",
+        "bytes": 129688,
+        "sha256": "5358f06eaf46fcc0bb57098d592b2f8ffd454168c8987e70a4c92b3509dddf89",
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name": "Orrik Bronzebrow",
+        "age": 43,
+        "source": "character_sheet.png",
+        "source_crop": [
+          1019,
+          505,
+          1536,
+          1024
+        ],
+        "expression": "default",
+        "status": "provisional",
+        "notes": "Original alpha preserved; normalized alpha maximum; transparent padding. Artist added a dark beard and gold mineral fissures."
+      }
+    },
+    "backgrounds": {
+      "loc:gate": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/bg_gate.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 73874,
+        "sha256": "86b54374cd81886cec8edb51f69c06882509808de71e8ddb02bf6bece033dd43",
+        "name": "Noctilume Border Concourse",
+        "status": "provisional",
+        "source": "environment_source_1.png",
+        "source_crop": [
+          9,
+          568,
+          379,
+          739
+        ],
+        "source_dimensions": [
+          370,
+          171
+        ],
+        "notes": "Recovered clean gate crop; generic stone gate approximates the basalt concourse. Guest desk is not visible."
+      },
+      "loc:guesthouse": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/bg_guesthouse.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 79168,
+        "sha256": "82e2e18b1d6ad42818efe843b52ec0828c54ad202fb0561c160e4d5238c3fd72",
+        "name": "Lantern Basin Guesthouse",
+        "status": "provisional",
+        "source": "environment_source_1.png",
+        "source_crop": [
+          780,
+          568,
+          1139,
+          739
+        ],
+        "source_dimensions": [
+          359,
+          171
+        ],
+        "notes": "Recovered common-room crop; approximates the public resting area."
+      },
+      "loc:market": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/bg_market.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 103406,
+        "sha256": "772c679888c69367216f7adea58a5151c6d6945b35c88be8cc10bb5c04e02f3f",
+        "name": "Copperwater Market",
+        "status": "provisional",
+        "source": "environment_source_2.png",
+        "source_crop": [
+          7,
+          562,
+          390,
+          745
+        ],
+        "source_dimensions": [
+          383,
+          183
+        ],
+        "notes": "Recovered market street crop; fabric canopies and stalls match, but canal is not visible."
+      },
+      "loc:grove": {
+        "path": "assets/storyloom_v2/only_human_beyond_border/bg_grove.webp",
+        "width": 960,
+        "height": 540,
+        "mode": "RGB",
+        "bytes": 111878,
+        "sha256": "c27885c99b32a4a46dd472708d4436b4d82a750508452a8b4836e4b12737e127",
+        "name": "Mossward Grove",
+        "status": "provisional",
+        "source": "environment_source_2.png",
+        "source_crop": [
+          777,
+          562,
+          1140,
+          745
+        ],
+        "source_dimensions": [
+          363,
+          183
+        ],
+        "notes": "Recovered glowing woodland crop; illustrative approximation of the public grove. Replaces the planned lantern-district illustration to conserve quota."
+      }
+    },
+    "cover": {
+      "path": "assets/storyloom_v2/only_human_beyond_border/cover.webp",
+      "width": 768,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 203046,
+      "sha256": "07e9a292cc1efdc53c1b7da6ea5c8f7d1c65aad30d20088e10536f7c74032e0b",
+      "status": "provisional",
+      "source": [
+        "character_sheet.png",
+        "environment_source_1.png"
+      ],
+      "notes": "Provisional text-free composite using the original Vespera, Kaida, Dharan and Sylune sprites and recovered border setting. No dedicated cover generation."
+    },
+    "missing_backgrounds": [],
+    "text_only_locations": [
+      "loc:workshop",
+      "loc:lanterns",
+      "loc:archive",
+      "loc:council",
+      "loc:canal",
+      "loc:clearing",
+      "loc:old-gate",
+      "loc:terrace"
+    ],
+    "limitations": [
+      "Core artwork candidates only; unillustrated NPCs and locations remain playable without art. No expression variants in the reduced scope.",
+      "No repository changes, device verification, or runtime integration.",
+      "Character/accessory differences are listed in individual portrait notes; canonical scenario text has not been changed.",
+      "Backgrounds have been center-fitted to 960 x 540; exports are not native 1920 x 1080 artwork.",
+      "Two generated overview posters had unrelated cast and titles. Their cast and text are excluded from runtime. Only the four approximate architectural crops were recovered.",
+      "Reed Lantern District is intentionally text-only; Mossward Grove is the fourth illustrated location instead. All four recovered backgrounds are provisional low-resolution crops.",
+      "Provisional text-free composite using the original Vespera, Kaida, Dharan and Sylune sprites and recovered border setting. No dedicated cover generation."
+    ]
+  }
+}
