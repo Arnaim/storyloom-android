@@ -52,6 +52,10 @@ void main() {
         final request = build();
         final data = decodeObject(request.messages.last.text);
         expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+        final system = request.messages.first.text;
+        expect(system, contains('dialogue-first roleplay'));
+        expect(system, contains('say is spoken dialogue; act is not speech'));
+        expect(system, contains('secret actions they did not witness'));
         expect(data['mode'], mode.name);
         expect(data['action'], action.toJson());
         expect(data['playerLocationAfter'], plan.state.actorLocations['player']);
