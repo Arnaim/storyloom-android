@@ -220,11 +220,21 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           ),
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: SelectableText(
-              turn.narration,
-              key: latest ? const ValueKey('reader-accepted')
-                  : ValueKey('reader-reply-$revision'),
-              style: _proseStyle(context)?.copyWith(color: colors.onSurface),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (turn.playerAction?.isPrivateInput == true) ...[
+                  Text('AI · outside the scene',
+                    style: Theme.of(context).textTheme.labelSmall),
+                  const SizedBox(height: 4),
+                ],
+                SelectableText(
+                  turn.narration,
+                  key: latest ? const ValueKey('reader-accepted')
+                      : ValueKey('reader-reply-$revision'),
+                  style: _proseStyle(context)?.copyWith(color: colors.onSurface),
+                ),
+              ],
             ),
           ),
         ),
@@ -993,7 +1003,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               },
               hintText: switch (kind) {
                 PlayerActionKind.say => 'What do you say?',
-                PlayerActionKind.think => 'Only you and the AI know this.',
+                PlayerActionKind.think => 'Not spoken to any character.',
                 PlayerActionKind.ooc => 'How should the AI portray the story?',
                 PlayerActionKind.mixed => '*I smile.* "Hello."',
                 _ => 'What do you do?',

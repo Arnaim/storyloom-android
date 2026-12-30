@@ -213,6 +213,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('private input is explicitly labeled and does not advance world time', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    final before = canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson());
+    harness.gateway.onGenerate = (_, _) => _reply('Private thought acknowledged.');
+    await _tapKey(tester, 'reader-mode-think');
+    expect(find.byKey(const ValueKey('reader-mode-ooc')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reader-mode-mixed')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), 'I distrust the guide.');
+    await _tapKey(tester, 'reader-send');
+    expect(find.text('Think · private'), findsOneWidget);
+    expect(find.text('AI · outside the scene'), findsOneWidget);
+    final head = (await tester.runAsync(() => harness.repo.head(id)))!;
+    expect(canonicalJson(head.state.toJson()), before);
+    final turns = (await tester.runAsync(() => harness.repo.history(id)))!;
+    expect(turns.last.playerAction!.kind, PlayerActionKind.think);
+    expect(turns.last.events, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('direct scene navigation is read-only and composer returns at latest', (tester) async {
     final (harness, id) = await _mount(tester, acceptedTurns: 3);
     final calls = harness.gateway.calls.length;
