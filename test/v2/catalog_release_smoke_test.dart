@@ -45,7 +45,7 @@ void main() {
   test('launch discovery and art fallback are independent of the asset packs', () async {
     final cards = await repo.scenarios.listScenarios();
     expect(cards, hasLength(14));
-    expect(cards.every((card) => card.revision == 2), isTrue);
+    expect(cards.every((card) => card.revision == 3), isTrue);
     for (final scenario in scenarios) {
       expect(BuiltInStoryArt.hasSceneArt(scenario.id, const {}), isFalse);
       expect(BuiltInStoryArt.cover(scenario.id, const {}), isNull);
