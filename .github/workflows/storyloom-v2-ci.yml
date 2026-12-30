@@ -93,6 +93,7 @@ jobs:
           import pathlib
           import re
           import subprocess
+          import zipfile
           import xml.etree.ElementTree as ET
           sdk = pathlib.Path(os.environ['ANDROID_HOME'])
           tools = sorted(sdk.glob('build-tools/*/aapt'))
@@ -106,6 +107,16 @@ jobs:
           assert "application-label:'StoryYou'" in output
           print('Verified separate v2 application ID and label.')
           apk = 'build/app/outputs/flutter-apk/app-release.apk'
+          # A source-tree asset check alone cannot prove the APK includes the art.
+          expected_art = sorted(pathlib.Path('assets/storyloom_v2').rglob('*.webp'))
+          assert len(expected_art) == 191, 'Unexpected baseline artwork count'
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+              for path in expected_art:
+                  entry = 'assets/flutter_assets/' + path.as_posix()
+                  assert entry in names, ('Missing artwork in APK', entry)
+                  assert archive.read(entry) == path.read_bytes(), ('Artwork differs in APK', entry)
+          print(f'Verified all {len(expected_art)} artwork files byte-for-byte in the release APK.')
           manifest = subprocess.check_output([
               str(tools[-1]), 'dump', 'xmltree', apk, 'AndroidManifest.xml',
           ], text=True)

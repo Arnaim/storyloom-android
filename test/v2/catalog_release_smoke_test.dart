@@ -73,7 +73,7 @@ void main() {
         expect(advanced.revision, 2);
         expect(advanced.state.minute, opened.state.minute + 15);
         expect(advanced.state.actorLocations['player'], opened.state.actorLocations['player']);
-        expect(advanced.state.scenarioRevision, 2);
+        expect(advanced.state.scenarioRevision, scenario.revision);
         expect(advanced.state.memories.containsKey('episode:${waiting.requestId}'), isTrue);
         expect(gateway.calls.length, callCount + 2);
         for (final request in gateway.calls.skip(callCount)) {
@@ -90,7 +90,7 @@ void main() {
         final backup = await repo.backups.exportAdventure(id);
         final restored = await repo.backups.restore(backup, newAdventureId: '$id-restored');
         final restoredHead = await repo.head(restored.selectedTimelineId);
-        expect(restoredHead.state.scenarioRevision, 2);
+        expect(restoredHead.state.scenarioRevision, scenario.revision);
         expect(canonicalJson(restoredHead.state.toJson()), snapshot);
         expect(canonicalJson((await repo.head(id)).state.toJson()), snapshot);
         expect(gateway.calls.length, callCount + 2);

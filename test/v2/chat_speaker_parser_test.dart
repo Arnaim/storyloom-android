@@ -21,6 +21,16 @@ void main() {
     expect(parseChatSpeakers('Ari: "Hello."', {...cast, 'npc:c': 'Ari'}).single.actorId, isNull);
     expect(parseChatSpeakers('Ari: "unfinished', cast).single.actorId, isNull);
   });
+  test('unique short names and authored nicknames resolve without guessing', () {
+    const names = {'npc:a': 'Lyra Vey', 'npc:b': 'Brynn Oakward',
+      'npc:c': 'Juniper "June" Cross'};
+    final result = parseChatSpeakers('Lyra: "Hello."\nBrynn: “Breakfast?”\nJune: "Ready."', names);
+    expect(result.map((s) => s.actorId), ['npc:a', 'npc:b', 'npc:c']);
+    expect(parseChatSpeakers('Lyra: "Hello."', {...names, 'npc:d': 'Lyra Stone'})
+      .single.actorId, isNull);
+    expect(parseChatSpeakers('Lyra smiles. "Hello."', names).single.actorId, isNull);
+  });
+
   test('speaker presence uses checkpoint locations, not the player listener', () {
     final initial = WorldState.initial(presentationScenario(),
       mode: ExperienceMode.story, playerName: 'Mina', randomSeed: 2);

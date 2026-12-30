@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyyou/v2/presentation/storyyou_style.dart';
+import 'package:storyyou/v2/infrastructure/built_ins/unhurried_road.dart';
+import 'package:storyyou/v2/presentation/reader_scene_artwork.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/turn_journal.dart';
 import 'package:storyyou/v2/domain/json_value.dart';
@@ -58,6 +60,7 @@ Future<(PresentationHarness, String)> _mount(
   int acceptedTurns = 0,
   ScenarioDefinition? scenario,
   bool configured = true,
+  String? openingReply,
   double textScale = 1,
   double keyboard = 0,
 }) async {
@@ -70,6 +73,9 @@ Future<(PresentationHarness, String)> _mount(
     ),
   ))!;
   addTearDown(harness.close);
+  if (openingReply != null) {
+    harness.gateway.onGenerate = (_, _) => _reply(openingReply);
+  }
   final id = (await tester.runAsync(() async {
     final head = await harness.session.createAdventure(
       selected,
@@ -211,6 +217,34 @@ void main() {
     expect(find.text('Ari smiles. Hello!'), findsNothing);
     await _tapKey(tester, 'reader-return-latest');
     expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('real Unhurried artwork is visible in the reader and background toggle preserves portraits', (tester) async {
+    await tester.runAsync(() => StoryArtBundle.available);
+    final (harness, id) = await _mount(tester, acceptedTurns: 1,
+      scenario: unhurriedRoadScenario(),
+      openingReply: 'Lyra: "Good morning."\nBrynn: "Breakfast is ready."');
+    final bg = find.byKey(const ValueKey('reader-fixed-background'));
+    final lyra = find.byKey(const ValueKey('reader-speaker-npc:lyra'));
+    final brynn = find.byKey(const ValueKey('reader-speaker-npc:brann'));
+    final accepted = find.byKey(const ValueKey('reader-accepted'));
+    expect(bg, findsOneWidget);
+    expect(lyra, findsOneWidget);
+    expect(brynn, findsOneWidget);
+    expect(tester.widget<SelectableText>(accepted).style!.color!.a, 1.0);
+    final before = canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson());
+    final calls = harness.gateway.calls.length;
+    await _menu(tester, 'Hide scene background');
+    expect(bg, findsNothing);
+    expect(lyra, findsOneWidget);
+    expect(brynn, findsOneWidget);
+    await _menu(tester, 'Show scene background');
+    expect(bg, findsOneWidget);
+    expect(lyra, findsOneWidget);
+    expect(brynn, findsOneWidget);
+    expect(harness.gateway.calls, hasLength(calls));
+    expect(canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson()), before);
     expect(tester.takeException(), isNull);
   });
 
