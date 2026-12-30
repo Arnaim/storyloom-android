@@ -4,6 +4,7 @@ import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
 import '../domain/narrative_director.dart';
 import '../domain/player_action.dart';
+import '../domain/story_introduction.dart';
 import '../domain/rpg_engine.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
@@ -82,8 +83,10 @@ one or a few short beats; expand only when the scene warrants it. Avoid recaps,
 ornate description, repetitive cues and forced questions. Leave room for the player.
 Response length preference: ${intent.responseStyle.guidance} Never pad to meet a target.
 For the first scene only, establish the premise, how the player arrived here and
-what is happening before the first dialogue. Take sufficient room regardless of
-ordinary response length; never start halfway through the opening guide.
+what is happening before the first dialogue. If displayedPrologue is supplied,
+the player has already read it: continue immediately from its final moment,
+without repeating it, while honoring the opening guide. Otherwise establish
+arrival and premise before dialogue. Never start halfway through the opening guide.
 Respect the explicit action type: say is spoken dialogue; act is not speech.
 For act, NPCs may react only to what they can reasonably perceive, never to
 unspoken thoughts, hidden intentions or secret actions they did not witness.
@@ -204,6 +207,8 @@ ${rules is String ? rules : ''}
     if (action.kind == PlayerActionKind.opening) {
       final opening = scenario.source['opening_scene'];
       if (opening is String) data['openingGuide'] = opening;
+      final intro = storyIntroduction(scenario.id, scenario.revision);
+      if (intro != null) data['displayedPrologue'] = intro.prologue;
     }
 
     final systemMessage = AiMessage(AiRole.system, system);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../application/timeline_repository.dart';
 import '../domain/player_action.dart';
+import '../domain/story_introduction.dart';
 import '../domain/world_state.dart';
 import 'chat_speaker_parser.dart';
 import 'material_compat.dart';
@@ -301,6 +302,25 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           ),
           const SizedBox(height: 8),
         ],
+        if (kind == PlayerActionKind.opening && _reader.visibleState != null)
+          if (storyIntroduction(_reader.visibleState!.scenarioId,
+              _reader.visibleState!.scenarioRevision) case final intro?) ...[
+            DecoratedBox(
+              decoration: BoxDecoration(color: colors.surfaceContainerHighest.withValues(alpha: opacity),
+                borderRadius: BorderRadius.circular(14)),
+              child: Padding(padding: const EdgeInsets.all(12), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(intro.title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  _roleplayText(context, intro.prologue, colors.onSurface,
+                    colors.surfaceContainerHighest, italic: true,
+                    key: const ValueKey('reader-prologue')),
+                ],
+              )),
+            ),
+            const SizedBox(height: 8),
+          ],
         _reply(context, turn, latest: latest,
           surface: colors.surfaceContainerHighest.withValues(alpha: opacity)),
         const SizedBox(height: 10),
