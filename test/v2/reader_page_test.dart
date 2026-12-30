@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyyou/v2/presentation/storyyou_style.dart';
+import 'package:storyyou/v2/infrastructure/built_ins/unhurried_road.dart';
+import 'package:storyyou/v2/presentation/reader_scene_artwork.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/turn_journal.dart';
 import 'package:storyyou/v2/domain/json_value.dart';
@@ -58,6 +60,7 @@ Future<(PresentationHarness, String)> _mount(
   int acceptedTurns = 0,
   ScenarioDefinition? scenario,
   bool configured = true,
+  String? openingReply,
   double textScale = 1,
   double keyboard = 0,
 }) async {
@@ -70,6 +73,9 @@ Future<(PresentationHarness, String)> _mount(
     ),
   ))!;
   addTearDown(harness.close);
+  if (openingReply != null) {
+    harness.gateway.onGenerate = (_, _) => _reply(openingReply);
+  }
   final id = (await tester.runAsync(() async {
     final head = await harness.session.createAdventure(
       selected,
@@ -173,6 +179,7 @@ void main() {
     expect(harness.preferencesStore.value.readerFontSize, 26);
     expect(harness.preferencesStore.value.readerLineSpacing, 1.9);
     expect(harness.preferencesStore.value.showSceneArt, isFalse);
+    expect(harness.preferencesStore.value.showCharacterPortraits, isTrue);
     expect(harness.session.preferences.profile, same(prior.profile));
     final accepted = find.byKey(const ValueKey('reader-accepted'));
     expect(tester.widget<SelectableText>(accepted).style!.fontSize, 26);
@@ -183,6 +190,94 @@ void main() {
     expect(tester.widget<SelectableText>(accepted).style!.fontSize, 26);
     expect(harness.gateway.calls, hasLength(calls));
     expect(canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson()), before);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live chat preserves accepted player and AI exchanges in order', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    harness.gateway.onGenerate = (_, _) => _reply('Ari smiles. Hello!');
+    await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), 'Hello, Ari.');
+    await _tapKey(tester, 'reader-send');
+    final earlier = find.byKey(const ValueKey('reader-reply-1'));
+    final action = find.byKey(const ValueKey('reader-player-bubble-2'));
+    final latest = find.byKey(const ValueKey('reader-accepted'));
+    expect(earlier, findsOneWidget);
+    expect(action, findsOneWidget);
+    expect(latest, findsOneWidget);
+    expect(tester.getTopLeft(earlier).dy, lessThan(tester.getTopLeft(action).dy));
+    expect(tester.getTopLeft(action).dy, lessThan(tester.getTopLeft(latest).dy));
+    expect(find.descendant(of: action, matching: find.text('Hello, Ari.')), findsOneWidget);
+    expect(find.text('Ari smiles. Hello!'), findsOneWidget);
+    final saved = await tester.runAsync(() => harness.repo.history(id));
+    expect(saved!.last.playerAction!.kind, PlayerActionKind.say);
+    expect(saved.last.narration, 'Ari smiles. Hello!');
+    await _tapKey(tester, 'reader-previous-scene');
+    expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsNothing);
+    expect(find.text('Ari smiles. Hello!'), findsNothing);
+    await _tapKey(tester, 'reader-return-latest');
+    expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('real Unhurried artwork is visible in the reader and background toggle preserves portraits', (tester) async {
+    await tester.runAsync(() => StoryArtBundle.available);
+    final (harness, id) = await _mount(tester, acceptedTurns: 1,
+      scenario: unhurriedRoadScenario(),
+      openingReply: 'Lyra: "Good morning."\nBrynn: "Breakfast is ready."');
+    final bg = find.byKey(const ValueKey('reader-fixed-background'));
+    final lyra = find.byKey(const ValueKey('reader-speaker-npc:lyra'));
+    final brynn = find.byKey(const ValueKey('reader-speaker-npc:brann'));
+    final accepted = find.byKey(const ValueKey('reader-accepted'));
+    expect(bg, findsOneWidget);
+    expect(lyra, findsOneWidget);
+    expect(brynn, findsOneWidget);
+    expect(tester.widget<SelectableText>(accepted).style!.color!.a, 1.0);
+    final before = canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson());
+    final calls = harness.gateway.calls.length;
+    await _menu(tester, 'Hide scene background');
+    expect(bg, findsNothing);
+    expect(lyra, findsOneWidget);
+    expect(brynn, findsOneWidget);
+    await _menu(tester, 'Show scene background');
+    expect(bg, findsOneWidget);
+    expect(lyra, findsOneWidget);
+    expect(brynn, findsOneWidget);
+    expect(harness.gateway.calls, hasLength(calls));
+    expect(canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson()), before);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('explicit speaker labels render separately while saved text is preserved', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    const reply = 'Ari: "Hello!"\n\nShe waves.';
+    harness.gateway.onGenerate = (_, _) => _reply(reply);
+    await _tapKey(tester, 'reader-continue');
+    expect(find.text('Ari'), findsWidgets);
+    expect(find.text('"Hello!"'), findsOneWidget);
+    expect(find.text('She waves.'), findsOneWidget);
+    final history = (await tester.runAsync(() => harness.repo.history(id)))!;
+    expect(history.last.narration, reply);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('private input is explicitly labeled and does not advance world time', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    final before = canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson());
+    harness.gateway.onGenerate = (_, _) => _reply('Private thought acknowledged.');
+    await _tapKey(tester, 'reader-mode-think');
+    expect(find.byKey(const ValueKey('reader-mode-ooc')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reader-mode-mixed')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), 'I distrust the guide.');
+    await _tapKey(tester, 'reader-send');
+    expect(find.text('Think · private'), findsOneWidget);
+    expect(find.text('AI · outside the scene'), findsOneWidget);
+    final head = (await tester.runAsync(() => harness.repo.head(id)))!;
+    expect(canonicalJson(head.state.toJson()), before);
+    final turns = (await tester.runAsync(() => harness.repo.history(id)))!;
+    expect(turns.last.playerAction!.kind, PlayerActionKind.think);
+    expect(turns.last.events, isEmpty);
     expect(tester.takeException(), isNull);
   });
 

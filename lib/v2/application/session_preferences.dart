@@ -10,16 +10,20 @@ final class SessionPreferences {
     this.readerFontSize = 18,
     this.readerLineSpacing = 1.65,
     this.showSceneArt = true,
+    this.showCharacterPortraits = true,
+    this.chatBubbleOpacity = 0.85,
     this.focusReading = false,
     this.extractObservations = false,
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
+    this.responseStyle = ResponseStyle.balanced,
     this.dailyCallLimit = 0,
     this.dailyTokenLimit = 0,
   }) {
     if (!readerFontSizes.contains(readerFontSize) ||
         !readerLineSpacings.contains(readerLineSpacing) ||
+        !chatBubbleOpacity.isFinite || chatBubbleOpacity < 0.7 || chatBubbleOpacity > 1 ||
         inputTokenBudget < 512 ||
         inputTokenBudget > 1000000 ||
         maxOutputTokens < 64 ||
@@ -43,12 +47,15 @@ final class SessionPreferences {
   final int readerFontSize;
   final double readerLineSpacing;
   final bool showSceneArt;
+  final bool showCharacterPortraits;
+  final double chatBubbleOpacity;
   /// Focus mode hides secondary reader chrome and artwork, not story text.
   final bool focusReading;
   final bool extractObservations;
   final int inputTokenBudget;
   final int maxOutputTokens;
   final double temperature;
+  final ResponseStyle responseStyle;
 
   /// Optional local caps; zero leaves that cap disabled. Provider quotas are
   /// independent and may be lower. Usage days are measured in UTC.
@@ -62,11 +69,14 @@ final class SessionPreferences {
     int? readerFontSize,
     double? readerLineSpacing,
     bool? showSceneArt,
+    bool? showCharacterPortraits,
+    double? chatBubbleOpacity,
     bool? focusReading,
     bool? extractObservations,
     int? inputTokenBudget,
     int? maxOutputTokens,
     double? temperature,
+    ResponseStyle? responseStyle,
     int? dailyCallLimit,
     int? dailyTokenLimit,
   }) => SessionPreferences(
@@ -75,11 +85,14 @@ final class SessionPreferences {
     readerFontSize: readerFontSize ?? this.readerFontSize,
     readerLineSpacing: readerLineSpacing ?? this.readerLineSpacing,
     showSceneArt: showSceneArt ?? this.showSceneArt,
+    showCharacterPortraits: showCharacterPortraits ?? this.showCharacterPortraits,
+    chatBubbleOpacity: chatBubbleOpacity ?? this.chatBubbleOpacity,
     focusReading: focusReading ?? this.focusReading,
     extractObservations: extractObservations ?? this.extractObservations,
     inputTokenBudget: inputTokenBudget ?? this.inputTokenBudget,
     maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
     temperature: temperature ?? this.temperature,
+    responseStyle: responseStyle ?? this.responseStyle,
     dailyCallLimit: dailyCallLimit ?? this.dailyCallLimit,
     dailyTokenLimit: dailyTokenLimit ?? this.dailyTokenLimit,
   );
@@ -92,11 +105,14 @@ final class SessionPreferences {
     if (readerFontSize != 18) 'readerFontSize': readerFontSize,
     if (readerLineSpacing != 1.65) 'readerLineSpacing': readerLineSpacing,
     if (!showSceneArt) 'showSceneArt': false,
+    if (!showCharacterPortraits) 'showCharacterPortraits': false,
+    if (chatBubbleOpacity != 0.85) 'chatBubbleOpacity': chatBubbleOpacity,
     if (focusReading) 'focusReading': true,
     'extractObservations': extractObservations,
     'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens,
     'temperature': temperature,
+    if (responseStyle != ResponseStyle.balanced) 'responseStyle': responseStyle.name,
     'dailyCallLimit': dailyCallLimit,
     'dailyTokenLimit': dailyTokenLimit,
   };
@@ -110,11 +126,14 @@ final class SessionPreferences {
       'readerFontSize',
       'readerLineSpacing',
       'showSceneArt',
+      'showCharacterPortraits',
+      'chatBubbleOpacity',
       'focusReading',
       'extractObservations',
       'inputTokenBudget',
       'maxOutputTokens',
       'temperature',
+      'responseStyle',
       'dailyCallLimit',
       'dailyTokenLimit',
     };
@@ -124,6 +143,8 @@ final class SessionPreferences {
         (data.containsKey('readerLineSpacing') && data['readerLineSpacing'] is! num) ||
         (data.containsKey('readerFontSize') && data['readerFontSize'] is! int) ||
         (data.containsKey('showSceneArt') && data['showSceneArt'] is! bool) ||
+        (data.containsKey('showCharacterPortraits') && data['showCharacterPortraits'] is! bool) ||
+        (data.containsKey('chatBubbleOpacity') && data['chatBubbleOpacity'] is! num) ||
         (data.containsKey('focusReading') && data['focusReading'] is! bool) ||
         data['extractObservations'] is! bool ||
         data['temperature'] is! num) {
@@ -137,11 +158,15 @@ final class SessionPreferences {
       readerFontSize: (data['readerFontSize'] as int?) ?? 18,
       readerLineSpacing: (data['readerLineSpacing'] as num?)?.toDouble() ?? 1.65,
       showSceneArt: (data['showSceneArt'] as bool?) ?? true,
+      showCharacterPortraits: (data['showCharacterPortraits'] as bool?) ?? true,
+      chatBubbleOpacity: (data['chatBubbleOpacity'] as num?)?.toDouble() ?? 0.85,
       focusReading: (data['focusReading'] as bool?) ?? false,
       extractObservations: data['extractObservations'] as bool,
       inputTokenBudget: requireInt(data['inputTokenBudget'], 'input budget'),
       maxOutputTokens: requireInt(data['maxOutputTokens'], 'output limit'),
       temperature: (data['temperature'] as num).toDouble(),
+      responseStyle: data.containsKey('responseStyle')
+          ? ResponseStyle.decode(data['responseStyle']) : ResponseStyle.balanced,
       dailyCallLimit: requireInt(
         data['dailyCallLimit'] ?? 0,
         'daily call limit',

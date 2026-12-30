@@ -199,7 +199,8 @@ final class ExperiencePolicy {
     } else {
       actions.addAll(
         PlayerActionKind.values.where(
-          (action) => action != PlayerActionKind.opening,
+          (action) => !const {PlayerActionKind.opening, PlayerActionKind.think,
+            PlayerActionKind.ooc, PlayerActionKind.mixed}.contains(action),
         ),
       );
     }
@@ -300,14 +301,27 @@ final class ExperiencePolicy {
 
   /// Physical reachability remains CharacterEngine/reducer responsibility.
   /// An authored focus is portrayal/target scope, never proof of an encounter.
+  /// Private inputs are conversation controls, not authored physical commands.
+  Set<PlayerActionKind> get textInputKinds => {
+    if (allowedActions.contains(PlayerActionKind.say)) PlayerActionKind.say,
+    if (allowedActions.contains(PlayerActionKind.act)) PlayerActionKind.act,
+    if (allowedActions.contains(PlayerActionKind.say) &&
+        allowedActions.contains(PlayerActionKind.act)) PlayerActionKind.mixed,
+    PlayerActionKind.think,
+    PlayerActionKind.ooc,
+  };
+
   void validateAction(WorldState state, PlayerAction action) {
     _validateState(state);
     // Genesis-only opening is checked by the action planner. Arc controls
     // are preferences, so disabling physical actions cannot lock them out.
-    if (action.kind == PlayerActionKind.opening || action.arcChoice != null) {
+    if (action.kind == PlayerActionKind.opening || action.arcChoice != null ||
+        action.isPrivateInput) {
       return;
     }
-    if (!allowedActions.contains(action.kind)) {
+    if (action.kind == PlayerActionKind.mixed
+        ? !textInputKinds.contains(action.kind)
+        : !allowedActions.contains(action.kind)) {
       throw const FormatException('Action is not allowed by this scenario');
     }
     final target = action.targetActorId;
@@ -317,7 +331,7 @@ final class ExperiencePolicy {
     }
     final focus = focusActorId;
     if (state.mode == ExperienceMode.character &&
-        action.kind == PlayerActionKind.say &&
+        action.hasSpeech &&
         focus != null &&
         target != null &&
         target != focus) {

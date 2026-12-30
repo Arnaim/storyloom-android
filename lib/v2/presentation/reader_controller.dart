@@ -27,12 +27,14 @@ final class ReaderRequestOptions {
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
+    this.responseStyle = ResponseStyle.balanced,
   });
   final AiProfile? profile;
   final bool extractObservations;
   final int inputTokenBudget;
   final int maxOutputTokens;
   final double temperature;
+  final ResponseStyle responseStyle;
 }
 
 final class ReaderCastEntry {
@@ -217,6 +219,7 @@ final class ReaderController extends ChangeNotifier {
   }
 
   Set<PlayerActionKind> get allowedActions => _policy?.allowedActions ?? const {};
+  Set<PlayerActionKind> get textInputKinds => _policy?.textInputKinds ?? const {};
 
   List<ScenarioEntity> get travelDestinations {
     if (_travelDestinations != null) return _travelDestinations!;
@@ -311,6 +314,11 @@ final class ReaderController extends ChangeNotifier {
         ) ??
         const <KnowledgeRecord>[],
   );
+
+  Map<String, String> get speakerNames => {
+    for (final actor in _scenario?.actors ?? const <ScenarioEntity>[])
+      actor.id: actor.name,
+  };
 
   String actorName(String id) => id == 'player'
       ? playerName
@@ -733,6 +741,7 @@ final class ReaderController extends ChangeNotifier {
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,
         temperature: settings.temperature,
+        responseStyle: settings.responseStyle,
       );
       return await _run(intent);
     } catch (failure) {
@@ -755,7 +764,10 @@ final class ReaderController extends ChangeNotifier {
               ? PlayerAction.say(text)
               : PlayerAction.sayTo(targetActorId, text),
         PlayerActionKind.act => PlayerAction.act(text),
-        _ => throw const FormatException('Text requires a Say or Do action'),
+        PlayerActionKind.think => PlayerAction.think(text),
+        PlayerActionKind.ooc => PlayerAction.ooc(text),
+        PlayerActionKind.mixed => PlayerAction.mixed(text, targetActorId: targetActorId),
+        _ => throw const FormatException('Unsupported text input mode'),
       };
       return await submit(action);
     } catch (failure) {
@@ -823,6 +835,7 @@ final class ReaderController extends ChangeNotifier {
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,
         temperature: settings.temperature,
+        responseStyle: settings.responseStyle,
       );
       if (_disposed || _cancelRequested) {
         _phase = ReaderPhase.cancelled;

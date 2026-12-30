@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import '../application/timeline_repository.dart';
 import '../domain/player_action.dart';
+import '../domain/world_state.dart';
+import 'chat_speaker_parser.dart';
 import 'material_compat.dart';
 import 'reader_controller.dart';
 import 'reader_views.dart';
@@ -27,6 +30,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _composerKey = GlobalKey();
+  final _latestExchangeKey = GlobalKey();
+  final _portraitStates = <String, Future<WorldState>>{};
   int? _lastSceneRevision;
   String? _lastSceneTimeline;
   bool _navigating = false;
@@ -55,12 +60,14 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           inputTokenBudget: preferences.inputTokenBudget,
           maxOutputTokens: preferences.maxOutputTokens,
           temperature: preferences.temperature,
+          responseStyle: preferences.responseStyle,
         );
       },
       newId: widget.session.newId,
       errorMessage: safeUiError,
       onCommitted: widget.session.refresh,
     );
+    _portraitStates.clear();
     _lastSceneRevision = null;
     _lastSceneTimeline = null;
     _reader.addListener(_sceneChanged);
@@ -82,8 +89,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     }
   }
 
-  /// Move to the beginning of a newly accepted or deliberately inspected
-  /// scene, never on streaming deltas, typing, or preference changes.
+  /// Follow newly accepted exchanges, but keep historical inspection at the
+  /// beginning of its checkpoint. Never jump on typing or streaming deltas.
   void _sceneChanged() {
     if (_reader.head == null || _reader.isLoading) return;
     final timeline = _reader.timelineId;
@@ -96,7 +103,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           timeline != _reader.timelineId || revision != _reader.visibleRevision) {
         return;
       }
-      _scroll.jumpTo(0);
+      final target = _latestExchangeKey.currentContext;
+      if (!_reader.isHistorical && revision > 1 && target != null) {
+        unawaited(Scrollable.ensureVisible(target, alignment: 0));
+      } else {
+        _scroll.jumpTo(0);
+      }
     });
   }
 
@@ -130,6 +142,156 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     );
   }
 
+  /// Only display a contiguous, bounded suffix of the active timeline. The
+  /// journal still provides access to every earlier checkpoint. Never show a
+  /// separate journal page as if it were the live conversation.
+  List<TurnCommit> get _recentExchanges {
+    final current = _reader.visibleTurn;
+    if (current == null) return const [];
+    if (_reader.isHistorical) return [current];
+    final result = <TurnCommit>[current];
+    var expected = current.expectedRevision - 1;
+    for (final turn in _reader.history.reversed) {
+      if (turn.expectedRevision >= current.expectedRevision) continue;
+      if (turn.expectedRevision != expected || result.length >= 12) break;
+      result.add(turn);
+      expected--;
+    }
+    return result.reversed.toList(growable: false);
+  }
+
+  Future<WorldState> _speakerState(TurnCommit turn) {
+    final key = '${_reader.timelineId}:${turn.expectedRevision + 1}';
+    if (_portraitStates.length >= 24 && !_portraitStates.containsKey(key)) {
+      _portraitStates.remove(_portraitStates.keys.first);
+    }
+    return _portraitStates.putIfAbsent(key, () => _reader.timelines.loadAt(
+      _reader.timelineId, turn.expectedRevision + 1));
+  }
+
+  Widget _reply(BuildContext context, TurnCommit turn,
+      {required bool latest, required Color surface}) {
+    final colors = Theme.of(context).colorScheme;
+    final revision = turn.expectedRevision + 1;
+    final private = turn.playerAction?.isPrivateInput == true;
+    final segments = private ? [ChatSpeakerSegment(turn.narration)]
+        : parseChatSpeakers(turn.narration, _reader.speakerNames);
+    final portraits = widget.session.preferences.showCharacterPortraits && !_focusReading;
+    Widget render(WorldState? state) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, segment) in segments.indexed)
+          Padding(
+            padding: EdgeInsets.only(bottom: index == segments.length - 1 ? 0 : 6),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14)),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (portraits && state != null &&
+                        segment.actorId != null &&
+                        isConfirmedChatSpeaker(segment.actorId!, state))
+                      ReaderSpeakerPortrait(scenarioId: state.scenarioId, actorId: segment.actorId!),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (private || segment.actorId != null) ...[
+                          Text(private ? 'AI · outside the scene' : _reader.actorName(segment.actorId!),
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: colors.onSurface, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                        ],
+                        SelectableText(segment.text,
+                          key: index == 0
+                              ? (latest ? const ValueKey('reader-accepted') : ValueKey('reader-reply-$revision'))
+                              : ValueKey('reader-reply-$revision-$index'),
+                          style: _proseStyle(context)?.copyWith(color: colors.onSurface)),
+                      ],
+                    )),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (!portraits || !segments.any((segment) => segment.actorId != null)) {
+      return render(null);
+    }
+    if (latest) return render(_reader.visibleState);
+    return FutureBuilder<WorldState>(
+      future: _speakerState(turn),
+      builder: (_, snapshot) => render(snapshot.data),
+    );
+  }
+
+  Widget _exchange(BuildContext context, TurnCommit turn, {required bool latest, required bool hasBackground}) {
+    final colors = Theme.of(context).colorScheme;
+    final opacity = hasBackground ? widget.session.preferences.chatBubbleOpacity : 1.0;
+    final kind = turn.playerAction?.kind;
+    final label = switch (kind) {
+      PlayerActionKind.say => 'Say',
+      PlayerActionKind.act => 'Do',
+      PlayerActionKind.think => 'Think · private',
+      PlayerActionKind.ooc => 'OOC · not spoken',
+      PlayerActionKind.mixed => 'Mixed',
+      PlayerActionKind.continueStory => 'Continue',
+      PlayerActionKind.wait => 'Wait',
+      PlayerActionKind.move => 'Travel',
+      PlayerActionKind.rpg => 'Action',
+      _ => 'Action',
+    };
+    final revision = turn.expectedRevision + 1;
+    final showAction = kind != PlayerActionKind.opening &&
+        !(turn.expectedRevision == 0 && kind == null);
+    return Column(
+      key: latest ? _latestExchangeKey : ValueKey('reader-exchange-$revision'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showAction) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: FractionallySizedBox(
+              widthFactor: 0.88,
+              child: DecoratedBox(
+                key: ValueKey('reader-player-bubble-$revision'),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(alpha: opacity),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: colors.onPrimaryContainer)),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        turn.action,
+                        style: _proseStyle(context)?.copyWith(
+                          color: colors.onPrimaryContainer,
+                          fontStyle: kind == PlayerActionKind.act || kind == PlayerActionKind.think
+                              ? FontStyle.italic : FontStyle.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        _reply(context, turn, latest: latest,
+          surface: colors.surfaceContainerHighest.withValues(alpha: opacity)),
+        const SizedBox(height: 10),
+      ],
+    );
+  }
+
   Future<void> _saveAppearance(SessionPreferences preferences) async {
     if (_savingAppearance) return;
     final session = widget.session;
@@ -151,7 +313,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     if (_savingAppearance) return;
     final session = widget.session;
     final initial = session.preferences;
-    final choice = await showDialog<({int size, double spacing, bool artwork, bool focus})>(
+    final choice = await showDialog<({int size, double spacing, bool artwork, bool focus, bool portraits, double opacity})>(
       context: context,
       builder: (_) => _ReadingPreferencesDialog(initial: initial),
     );
@@ -160,6 +322,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       readerFontSize: choice.size,
       readerLineSpacing: choice.spacing,
       showSceneArt: choice.artwork,
+      showCharacterPortraits: choice.portraits,
+      chatBubbleOpacity: choice.opacity,
       focusReading: choice.focus,
     ));
   }
@@ -313,27 +477,11 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   }
 
   PlayerActionKind? get _effectiveKind {
-    final allowed = _reader.allowedActions;
+    final allowed = _reader.textInputKinds;
     if (allowed.contains(_kind)) return _kind;
     if (allowed.contains(PlayerActionKind.say)) return PlayerActionKind.say;
     if (allowed.contains(PlayerActionKind.act)) return PlayerActionKind.act;
-    return null;
-  }
-
-  String? get _sceneSpeaker {
-    final state = _reader.visibleState;
-    if (state == null) return null;
-    final candidate = !_reader.isHistorical &&
-            _effectiveKind == PlayerActionKind.say &&
-            _reader.dialogueTargets.any((actor) => actor.id == _listener)
-        ? _listener
-        : _reader.visibleTurn?.playerAction?.targetActorId;
-    final location = state.actorLocations['player'];
-    return candidate != null &&
-            location != null &&
-            state.actorLocations[candidate] == location
-        ? candidate
-        : null;
+    return allowed.firstOrNull;
   }
 
   Future<void> _send() async {
@@ -430,6 +578,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     unawaited(_saveAppearance(widget.session.preferences.copyWith(
                       focusReading: !_focusReading,
                     )));
+                  } else if (value == 'background') {
+                    unawaited(_saveAppearance(widget.session.preferences.copyWith(
+                      showSceneArt: !widget.session.preferences.showSceneArt,
+                    )));
                   } else if (value == 'reading') {
                     unawaited(_readingPreferences());
                   } else if (value == 'diagnostics') {
@@ -462,6 +614,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     child: Text(_focusReading ? 'Exit focus mode' : 'Focus mode'),
                   ),
                   PopupMenuItem(
+                    value: 'background',
+                    enabled: !_savingAppearance,
+                    child: Text(widget.session.preferences.showSceneArt
+                        ? 'Hide scene background' : 'Show scene background'),
+                  ),
+                  PopupMenuItem(
                     value: 'reading',
                     enabled: !_savingAppearance,
                     child: const Text('Reading appearance'),
@@ -484,7 +642,11 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             top: false,
             child: _reader.head == null
                 ? _initialState(context)
-                : SingleChildScrollView(
+                : ReaderSceneBackdrop(
+                    scenarioId: _reader.visibleState?.scenarioId,
+                    locationId: _reader.visibleState?.actorLocations['player'],
+                    enabled: widget.session.preferences.showSceneArt && !_focusReading,
+                    builder: (context, hasBackground) => SingleChildScrollView(
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                     child: Center(
@@ -493,7 +655,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _sceneNavigation(),
+                            if (hasBackground)
+                              ColoredBox(color: color.surface.withValues(alpha: 0.94), child: _sceneNavigation())
+                            else
+                              _sceneNavigation(),
                             if (_reader.isHistorical) ...[
                               const SizedBox(height: 12),
                               Card(
@@ -537,26 +702,19 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                               ),
                             ],
-                            if (widget.session.preferences.showSceneArt && !_focusReading)
-                              if (_reader.visibleState case final state?)
-                                RepaintBoundary(
-                                  child: ReaderSceneArtwork(
-                                    scenarioId: state.scenarioId,
-                                    locationName: _reader.locationName,
-                                    actorLocations: state.actorLocations,
-                                    speakerId: _sceneSpeaker,
-                                    speakerName: _sceneSpeaker == null
-                                        ? null
-                                        : _reader.actorName(_sceneSpeaker!),
-                                  ),
-                                ),
                             const SizedBox(height: 10),
-                            if (_reader.acceptedNarration.isNotEmpty)
-                              SelectableText(
-                                _reader.acceptedNarration,
-                                key: const ValueKey('reader-accepted'),
-                                style: _proseStyle(context),
-                              )
+                            if (_reader.visibleTurn != null) ...[
+                              if (!_reader.isHistorical &&
+                                  _recentExchanges.first.expectedRevision > 0)
+                                ColoredBox(
+                                  color: hasBackground ? color.surface.withValues(alpha: 0.94) : Colors.transparent,
+                                  child: Text('Recent conversation · earlier turns in the journal',
+                                    style: Theme.of(context).textTheme.bodySmall),
+                                ),
+                              for (final turn in _recentExchanges)
+                                _exchange(context, turn,
+                                  latest: identical(turn, _reader.visibleTurn), hasBackground: hasBackground),
+                            ]
                             else
                               Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -736,7 +894,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(12),
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                    Text('Your next move', style: Theme.of(context).textTheme.titleMedium),
+                                    Text('Reply', style: Theme.of(context).textTheme.titleMedium),
                                     const SizedBox(height: 8),
                                     _composer(context),
                                   ]),
@@ -752,6 +910,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                       ),
                     ),
                   ),
+                ),
           ),
         ),
       );
@@ -819,29 +978,28 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (kind != null) ...[
-          if (allowed.contains(PlayerActionKind.say) &&
-              allowed.contains(PlayerActionKind.act))
-            SegmentedButton<PlayerActionKind>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: PlayerActionKind.say,
-                  icon: Icon(Icons.chat_bubble_outline, size: 18),
-                  label: Text('Say'),
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              for (final mode in _reader.textInputKinds)
+                ChoiceChip(
+                  key: ValueKey('reader-mode-${mode.name}'),
+                  label: Text(switch (mode) {
+                    PlayerActionKind.say => 'Say',
+                    PlayerActionKind.act => 'Do',
+                    PlayerActionKind.think => 'Think',
+                    PlayerActionKind.ooc => 'OOC',
+                    PlayerActionKind.mixed => 'Mixed',
+                    _ => mode.name,
+                  }),
+                  selected: kind == mode,
+                  onSelected: enabled ? (_) => setState(() => _kind = mode) : null,
                 ),
-                ButtonSegment(
-                  value: PlayerActionKind.act,
-                  icon: Icon(Icons.touch_app_outlined, size: 18),
-                  label: Text('Do'),
-                ),
-              ],
-              selected: {kind},
-              onSelectionChanged: enabled
-                  ? (value) => setState(() => _kind = value.single)
-                  : null,
-            ),
+            ],
+          ),
           const SizedBox(height: 8),
-          if (kind == PlayerActionKind.say && targets.isNotEmpty) ...[
+          if ((kind == PlayerActionKind.say || kind == PlayerActionKind.mixed) && targets.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               key: ValueKey('reader-listener-${_reader.visibleRevision}'),
               initialValue: selectedTarget,
@@ -877,12 +1035,20 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             maxLength: 8000,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: kind == PlayerActionKind.say
-                  ? 'Your words'
-                  : 'Your action',
-              hintText: kind == PlayerActionKind.say
-                  ? 'What do you say?'
-                  : 'What do you do?',
+              labelText: switch (kind) {
+                PlayerActionKind.say => 'Your words',
+                PlayerActionKind.think => 'Private thought',
+                PlayerActionKind.ooc => 'Out-of-character instruction',
+                PlayerActionKind.mixed => 'Dialogue and actions',
+                _ => 'Your action',
+              },
+              hintText: switch (kind) {
+                PlayerActionKind.say => 'What do you say?',
+                PlayerActionKind.think => 'Not spoken to any character.',
+                PlayerActionKind.ooc => 'How should the AI portray the story?',
+                PlayerActionKind.mixed => '*I smile.* "Hello."',
+                _ => 'What do you do?',
+              },
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               counterText: '',
             ),
@@ -896,7 +1062,13 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               onPressed: enabled && value.text.trim().isNotEmpty ? _send : null,
               icon: const Icon(Icons.arrow_upward, size: 18),
               label: Text(
-                kind == PlayerActionKind.say ? 'Send words' : 'Take action',
+                switch (kind) {
+                  PlayerActionKind.say => 'Send words',
+                  PlayerActionKind.think => 'Think privately',
+                  PlayerActionKind.ooc => 'Send OOC',
+                  PlayerActionKind.mixed => 'Send mixed input',
+                  _ => 'Take action',
+                },
               ),
             ),
           ),
@@ -954,6 +1126,8 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
   late int _size;
   late double _spacing;
   late bool _artwork;
+  late bool _portraits;
+  late double _opacity;
   late bool _focus;
 
   @override
@@ -962,6 +1136,8 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
     _size = widget.initial.readerFontSize;
     _spacing = widget.initial.readerLineSpacing;
     _artwork = widget.initial.showSceneArt;
+    _portraits = widget.initial.showCharacterPortraits;
+    _opacity = widget.initial.chatBubbleOpacity;
     _focus = widget.initial.focusReading;
   }
 
@@ -1004,10 +1180,24 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
         SwitchListTile(
           key: const ValueKey('reader-show-art'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show scene artwork'),
-          subtitle: const Text('Turn off for a text-only reading experience.'),
+          title: const Text('Show scene background'),
+          subtitle: const Text('Show location artwork behind the conversation.'),
           value: _artwork,
           onChanged: (value) => setState(() => _artwork = value),
+        ),
+        SwitchListTile(
+          key: const ValueKey('reader-show-portraits'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show character portraits'),
+          value: _portraits,
+          onChanged: (value) => setState(() => _portraits = value),
+        ),
+        Text('Bubble opacity: ${(_opacity * 100).round()}%'),
+        Slider(
+          key: const ValueKey('reader-bubble-opacity'),
+          value: _opacity, min: 0.7, max: 1,
+          divisions: 6, label: '${(_opacity * 100).round()}%',
+          onChanged: _artwork ? (value) => setState(() => _opacity = value) : null,
         ),
         SwitchListTile(
           key: const ValueKey('reader-focus-reading'),
@@ -1032,7 +1222,8 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
       FilledButton(
         key: const ValueKey('reader-save-appearance'),
         onPressed: () => Navigator.of(context).pop(
-          (size: _size, spacing: _spacing, artwork: _artwork, focus: _focus),
+          (size: _size, spacing: _spacing, artwork: _artwork, focus: _focus,
+            portraits: _portraits, opacity: _opacity),
         ),
         child: const Text('Apply'),
       ),

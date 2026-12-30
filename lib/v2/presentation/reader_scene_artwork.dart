@@ -27,6 +27,95 @@ abstract final class StoryArtBundle {
   }
 }
 
+/// A stationary, theme-scrimmed image behind the entire scroll viewport.
+/// The builder receives true only when a registered background is available.
+class ReaderSceneBackdrop extends StatelessWidget {
+  const ReaderSceneBackdrop({
+    super.key, required this.scenarioId, required this.locationId,
+    required this.enabled, required this.builder,
+  });
+  final String? scenarioId;
+  final String? locationId;
+  final bool enabled;
+  final Widget Function(BuildContext context, bool hasBackground) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled || scenarioId == null || !BuiltInStoryArt.supports(scenarioId!)) {
+      return builder(context, false);
+    }
+    return FutureBuilder<Set<String>>(
+      initialData: StoryArtBundle.resolved,
+      future: StoryArtBundle.available,
+      builder: (context, snapshot) {
+        final path = BuiltInStoryArt.background(
+          scenarioId!, locationId, snapshot.data ?? const <String>{});
+        final colors = Theme.of(context).colorScheme;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(child: IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: MediaQuery.of(context).disableAnimations
+                    ? Duration.zero : const Duration(milliseconds: 220),
+                child: path == null
+                    ? ColoredBox(key: const ValueKey('reader-plain-backdrop'), color: colors.surface)
+                    : Stack(
+                        key: ValueKey(path),
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: colors.surface),
+                          Image.asset(path, key: const ValueKey('reader-fixed-background'),
+                            fit: BoxFit.cover, cacheWidth: 1080,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, _, _) => ColoredBox(color: colors.surface)),
+                          ColoredBox(color: colors.surface.withValues(alpha: 0.38)),
+                        ],
+                      ),
+              ),
+            )),
+            builder(context, path != null),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Resolve only a verified, bundled portrait. No model-provided asset paths.
+class ReaderSpeakerPortrait extends StatelessWidget {
+  const ReaderSpeakerPortrait({super.key, required this.scenarioId, required this.actorId});
+  final String scenarioId;
+  final String actorId;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!BuiltInStoryArt.supports(scenarioId)) return const SizedBox.shrink();
+    return FutureBuilder<Set<String>>(
+      initialData: StoryArtBundle.resolved,
+      future: StoryArtBundle.available,
+      builder: (context, snapshot) {
+        final path = BuiltInStoryArt.publicPortrait(
+          scenarioId, actorId, snapshot.data ?? const <String>{});
+        if (path == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 48, height: 64,
+              child: Image.asset(path, key: ValueKey('reader-speaker-$actorId'),
+                fit: BoxFit.cover, alignment: Alignment.topCenter,
+                cacheHeight: 192, excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class ReaderSceneArtwork extends StatelessWidget {
   const ReaderSceneArtwork({
     super.key,

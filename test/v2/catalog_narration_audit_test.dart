@@ -26,6 +26,21 @@ void main() {
     expect(scenarios.every(BuiltInScenarioCatalog.matches), isTrue);
   });
 
+  test('response style is durable and preserved when decoding a retry', () {
+    for (final style in ResponseStyle.values) {
+      final intent = TurnIntent(
+        requestId: 'style-test', sourceId: 'audit', expectedHead: 0,
+        action: PlayerAction.opening(), profile: profile, responseStyle: style,
+      );
+      final restored = TurnIntent.fromJson(intent.toJson());
+      expect(restored.responseStyle, style);
+      expect(restored.maxOutputTokens, intent.maxOutputTokens);
+      if (style == ResponseStyle.balanced) {
+        expect(intent.toJson().containsKey('responseStyle'), isFalse);
+      }
+    }
+  });
+
   for (final scenario in scenarios) {
     final policy = ExperiencePolicy.fromScenario(scenario);
     for (final mode in policy.allowedModes) {
@@ -52,6 +67,11 @@ void main() {
         final request = build();
         final data = decodeObject(request.messages.last.text);
         expect(request.estimatedInputTokens, lessThanOrEqualTo(8000));
+        final system = request.messages.first.text;
+        expect(system, contains('dialogue-first roleplay'));
+        expect(system, contains(ResponseStyle.balanced.guidance));
+        expect(system, contains('say is spoken dialogue; act is not speech'));
+        expect(system, contains('secret actions they did not witness'));
         expect(data['mode'], mode.name);
         expect(data['action'], action.toJson());
         expect(data['playerLocationAfter'], plan.state.actorLocations['player']);

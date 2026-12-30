@@ -152,6 +152,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('fixed backdrop does not scroll and switches independently of portraits', (tester) async {
+    await tester.runAsync(() => StoryArtBundle.available);
+    Widget app(String? location, bool background, bool portraits) => MaterialApp(
+      home: Scaffold(body: ReaderSceneBackdrop(
+        scenarioId: id, locationId: location, enabled: background,
+        builder: (context, hasBackground) => SingleChildScrollView(
+          key: const ValueKey('test-chat-scroll'),
+          child: Column(children: [
+            Text(hasBackground ? 'Backdrop on' : 'Backdrop off'),
+            if (portraits) const ReaderSpeakerPortrait(scenarioId: id, actorId: 'npc:lyra'),
+            const SizedBox(height: 1600),
+          ]),
+        ),
+      )),
+    );
+    await tester.pumpWidget(app('loc:market', true, true));
+    await tester.pumpAndSettle();
+    final bg = find.byKey(const ValueKey('reader-fixed-background'));
+    final speaker = find.byKey(const ValueKey('reader-speaker-npc:lyra'));
+    expect(bg, findsOneWidget);
+    expect(speaker, findsOneWidget);
+    expect((tester.widget<Image>(bg).image as ResizeImage).imageProvider,
+        isA<AssetImage>().having((image) => image.assetName, 'asset', market));
+    final position = tester.getTopLeft(bg);
+    await tester.drag(find.byKey(const ValueKey('test-chat-scroll')), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bg), position);
+    await tester.pumpWidget(app('loc:ford', true, true));
+    await tester.pumpAndSettle();
+    expect((tester.widget<Image>(bg).image as ResizeImage).imageProvider,
+        isA<AssetImage>().having((image) => image.assetName, 'asset', ford));
+    await tester.pumpWidget(app('loc:ford', false, true));
+    await tester.pumpAndSettle();
+    expect(bg, findsNothing);
+    expect(speaker, findsOneWidget);
+    await tester.pumpWidget(app('loc:market', true, false));
+    await tester.pumpAndSettle();
+    expect(bg, findsOneWidget);
+    expect(speaker, findsNothing);
+    await tester.pumpWidget(app('loc:missing', true, true));
+    await tester.pumpAndSettle();
+    expect(bg, findsNothing);
+    expect(find.text('Backdrop off'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('absent actors, unknown actors, and missing locations use fallback', () {
     for (final target in ['npc:lyra', 'npc:unknown', null]) {
       expect(BuiltInStoryArt.portrait(

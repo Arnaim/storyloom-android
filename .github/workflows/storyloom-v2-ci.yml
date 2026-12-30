@@ -93,6 +93,7 @@ jobs:
           import pathlib
           import re
           import subprocess
+          import zipfile
           import xml.etree.ElementTree as ET
           sdk = pathlib.Path(os.environ['ANDROID_HOME'])
           tools = sorted(sdk.glob('build-tools/*/aapt'))
@@ -106,6 +107,16 @@ jobs:
           assert "application-label:'StoryYou'" in output
           print('Verified separate v2 application ID and label.')
           apk = 'build/app/outputs/flutter-apk/app-release.apk'
+          # A source-tree asset check alone cannot prove the APK includes the art.
+          expected_art = sorted(pathlib.Path('assets/storyloom_v2').rglob('*.webp'))
+          assert len(expected_art) == 191, 'Unexpected baseline artwork count'
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+              for path in expected_art:
+                  entry = 'assets/flutter_assets/' + path.as_posix()
+                  assert entry in names, ('Missing artwork in APK', entry)
+                  assert archive.read(entry) == path.read_bytes(), ('Artwork differs in APK', entry)
+          print(f'Verified all {len(expected_art)} artwork files byte-for-byte in the release APK.')
           manifest = subprocess.check_output([
               str(tools[-1]), 'dump', 'xmltree', apk, 'AndroidManifest.xml',
           ], text=True)
@@ -293,3 +304,48 @@ jobs:
           git push origin "$GITHUB_SHA:refs/heads/main"
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           echo "Main fast-forwarded to the verified StoryYou Beta 15 commit." >> "$GITHUB_STEP_SUMMARY"
+
+  # Owner-requested M6 phone-test prerelease; never promotes main.
+  publish-living-worlds-phone-test:
+    needs: baseline
+    if: ${{ github.event_name == 'pull_request' && github.repository == 'Arnaim/storyloom-android' && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'storyyou-living-worlds' && needs.baseline.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: storyyou-living-worlds-m6-test
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: storyyou-v2-m15-beta-${{ github.sha }}
+          path: payload
+      - name: Validate exact APK payload
+        run: python3 tool/verify_beta15_payload.py payload
+      - name: Publish M6 phone-test APK without replacing any release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/storyyou-living-worlds" --jq .object.sha)" = "$EXPECTED_HEAD"
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "M6 test release already exists; refusing to replace it."
+            exit 0
+          fi
+          cp payload/StoryYou_M15_beta.apk payload/StoryYou_Living_Worlds_M6_Test.apk
+          (cd payload && sha256sum StoryYou_Living_Worlds_M6_Test.apk > StoryYou_Living_Worlds_M6_SHA256.txt)
+          gh release create "$RELEASE_TAG" \
+            payload/StoryYou_Living_Worlds_M6_Test.apk \
+            payload/StoryYou_Living_Worlds_M6_SHA256.txt \
+            payload/StoryYou_M15_build.json \
+            --repo "$GH_REPO" --target "$GITHUB_SHA" \
+            --title "StoryYou Living Worlds — M6 phone test" \
+            --notes "Owner-requested phone-test build. Baseline analysis, unit/widget tests, Android release-mode build and packaged artwork verification passed. Native emulator and live Gemini validation are separate. Internal version remains 2.0.0-beta.15-v2 (code 15); back up adventures before installation. An in-place update requires the same signing certificate. Not a stable release; main is unchanged." \
+            --prerelease --latest=false
+          gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json url,isPrerelease,assets

@@ -25,6 +25,7 @@ class _V2SettingsPageState extends State<V2SettingsPage>
   late AiProvider _provider;
   late bool _dark, _extract, _json, _usage, _freeOnly;
   late double _temperature;
+  late ResponseStyle _responseStyle;
   bool _showKey = false, _busy = false, _trustedEndpoint = false;
   bool? _hasKey;
   String? _notice, _error;
@@ -59,6 +60,7 @@ class _V2SettingsPageState extends State<V2SettingsPage>
     _dark = preferences.darkMode;
     _extract = preferences.extractObservations;
     _temperature = preferences.temperature;
+    _responseStyle = preferences.responseStyle;
     _json = profile?.supportsJson ?? false;
     _usage = profile?.includeStreamUsage ?? false;
     _freeOnly = profile?.freeOnly ?? true;
@@ -226,6 +228,7 @@ class _V2SettingsPageState extends State<V2SettingsPage>
         inputTokenBudget: int.parse(_input.text),
         maxOutputTokens: int.parse(_output.text),
         temperature: _temperature,
+        responseStyle: _responseStyle,
         dailyCallLimit: int.parse(_dailyCalls.text),
         dailyTokenLimit: int.parse(_dailyTokens.text),
       );
@@ -778,6 +781,24 @@ class _V2SettingsPageState extends State<V2SettingsPage>
                       labelText: 'Maximum response tokens',
                     ),
                     validator: (value) => _integer(value, 64, 32768),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<ResponseStyle>(
+                    key: const ValueKey('response-style'),
+                    initialValue: _responseStyle,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Response style',
+                      helperText: 'A flexible length preference, not a word limit.',
+                      helperMaxLines: 2,
+                    ),
+                    items: [
+                      for (final style in ResponseStyle.values)
+                        DropdownMenuItem(value: style, child: Text(style.label)),
+                    ],
+                    onChanged: _busy ? null : (value) {
+                      if (value != null) setState(() => _responseStyle = value);
+                    },
                   ),
                   const SizedBox(height: 12),
                   Text('Creativity: ${_temperature.toStringAsFixed(1)}'),

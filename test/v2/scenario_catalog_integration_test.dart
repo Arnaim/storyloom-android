@@ -255,7 +255,7 @@ void main() {
   });
 
 
-  test('M14F editions install without rewriting an existing revision-one adventure', () async {
+  test('Living Worlds editions install without rewriting an existing revision-one adventure', () async {
     final original = BuiltInScenarioCatalog.allRevisions().firstWhere(
       (definition) => definition.id == 'legacy:unhurried-road' && definition.revision == 1);
     await adventure('old-gameplay', original);
@@ -267,8 +267,8 @@ void main() {
     final summaries = await repo.scenarios.listScenarios();
     expect(summaries, hasLength(14));
     for (final card in summaries) {
-      expect((await repo.scenarios.getScenario(card.id)).revision, 2);
-      expect(await repo.scenarios.listScenarioRevisions(card.id), [1, 2]);
+      expect((await repo.scenarios.getScenario(card.id)).revision, 3);
+      expect(await repo.scenarios.listScenarioRevisions(card.id), [1, 2, 3]);
     }
     expect((await repo.scenarioFor('old-gameplay')).revision, 1);
     expect(canonicalJson((await repo.head('old-gameplay')).state.toJson()), snapshot);
@@ -279,23 +279,23 @@ void main() {
     final latest = await repo.scenarios.getScenario(original.id);
     await adventure('new-gameplay', latest);
     await planned('new-gameplay', 'new-opening', PlayerAction.opening());
-    expect((await repo.scenarioFor('new-gameplay')).revision, 2);
+    expect((await repo.scenarioFor('new-gameplay')).revision, 3);
     expect((await repo.head('new-gameplay')).state.rpg!.inventory['m14f-provisions'], 1);
     await reopen();
     expect((await repo.scenarioFor('old-gameplay')).revision, 1);
-    expect((await repo.scenarioFor('new-gameplay')).revision, 2);
+    expect((await repo.scenarioFor('new-gameplay')).revision, 3);
   });
 
-  test('installer backfills canonical historical edition when revision two arrived first', () async {
+  test('installer backfills canonical historical edition when revision three arrived first', () async {
     final latest = BuiltInScenarioCatalog.load().firstWhere(
       (definition) => definition.id == 'legacy:unhurried-road');
-    // A trusted backup/create path can register revision two before install.
+    // A trusted backup/create path can register revision three before install.
     await adventure('new-before-install', latest);
-    expect(await repo.scenarios.listScenarioRevisions(latest.id), [2]);
+    expect(await repo.scenarios.listScenarioRevisions(latest.id), [3]);
     await repo.scenarios.installBuiltIns();
-    expect(await repo.scenarios.listScenarioRevisions(latest.id), [1, 2]);
-    expect((await repo.scenarios.getScenario(latest.id)).revision, 2);
-    expect((await repo.scenarioFor('new-before-install')).revision, 2);
+    expect(await repo.scenarios.listScenarioRevisions(latest.id), [1, 2, 3]);
+    expect((await repo.scenarios.getScenario(latest.id)).revision, 3);
+    expect((await repo.scenarioFor('new-before-install')).revision, 3);
   });
 
   test('M14 Unhurried edition has playable placements, routines, age boundaries and backup', () async {
