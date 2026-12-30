@@ -706,9 +706,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                             if (_reader.visibleTurn != null) ...[
                               if (!_reader.isHistorical &&
                                   _recentExchanges.first.expectedRevision > 0)
-                                Text(
-                                  'Recent conversation · earlier turns in the journal',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                ColoredBox(
+                                  color: hasBackground ? color.surface.withValues(alpha: 0.94) : Colors.transparent,
+                                  child: Text('Recent conversation · earlier turns in the journal',
+                                    style: Theme.of(context).textTheme.bodySmall),
                                 ),
                               for (final turn in _recentExchanges)
                                 _exchange(context, turn,

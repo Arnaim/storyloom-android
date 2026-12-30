@@ -173,6 +173,7 @@ void main() {
     expect(harness.preferencesStore.value.readerFontSize, 26);
     expect(harness.preferencesStore.value.readerLineSpacing, 1.9);
     expect(harness.preferencesStore.value.showSceneArt, isFalse);
+    expect(harness.preferencesStore.value.showCharacterPortraits, isTrue);
     expect(harness.session.preferences.profile, same(prior.profile));
     final accepted = find.byKey(const ValueKey('reader-accepted'));
     expect(tester.widget<SelectableText>(accepted).style!.fontSize, 26);
@@ -210,6 +211,19 @@ void main() {
     expect(find.text('Ari smiles. Hello!'), findsNothing);
     await _tapKey(tester, 'reader-return-latest');
     expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('explicit speaker labels render separately while saved text is preserved', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    const reply = 'Ari: "Hello!"\n\nShe waves.';
+    harness.gateway.onGenerate = (_, _) => _reply(reply);
+    await _tapKey(tester, 'reader-continue');
+    expect(find.text('Ari'), findsWidgets);
+    expect(find.text('"Hello!"'), findsOneWidget);
+    expect(find.text('She waves.'), findsOneWidget);
+    final history = (await tester.runAsync(() => harness.repo.history(id)))!;
+    expect(history.last.narration, reply);
     expect(tester.takeException(), isNull);
   });
 

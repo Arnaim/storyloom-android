@@ -41,7 +41,8 @@ List<ChatSpeakerSegment> parseChatSpeakers(String text, Map<String, String> name
     result.add(ChatSpeakerSegment(dialogue, actorId: ids.single));
   }
   flush();
-  return result.isEmpty ? [ChatSpeakerSegment(text)] : result;
+  return result.every((segment) => segment.actorId == null)
+      ? [ChatSpeakerSegment(text)] : result;
 }
 
 bool isConfirmedChatSpeaker(String actorId, WorldState state) {
