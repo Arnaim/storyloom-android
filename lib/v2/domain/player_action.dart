@@ -8,7 +8,7 @@ enum PlayerActionKind { opening, say, act, continueStory, wait, move, rpg, think
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
 final class PlayerAction {
-  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice, this.rpgCommand});
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice, this.rpgCommand, this.typedTravel = false});
 
   final PlayerActionKind kind;
   final String text;
@@ -19,6 +19,7 @@ final class PlayerAction {
   final String? arcId;
   final ArcChoice? arcChoice;
   final RpgCommand? rpgCommand;
+  final bool typedTravel;
 
   factory PlayerAction.opening() =>
       PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
@@ -128,9 +129,26 @@ final class PlayerAction {
     return PlayerAction._(PlayerActionKind.wait, 'Wait $minutes minutes', minutes, null);
   }
 
-  factory PlayerAction.move(String destinationId) {
+  /// Recognize a deliberately narrow, unambiguous typed travel command.
+  /// No inferred destinations, companions, routes, or free-form dialogue.
+  static String? roleplayTravelDestination(String text) {
+    final match = RegExp(
+      r'^\*\s*(?:I\s+)?(?:go|walk|head|travel|move)\s+(?:to|toward|towards)\s+([^*]+?)\s*[.!]?\s*\*$',
+      caseSensitive: false,
+    ).firstMatch(text.trim());
+    return match?.group(1)?.trim();
+  }
+
+  factory PlayerAction.move(String destinationId, {String? roleplayText}) {
     final id = requireText(destinationId, 'destination ID');
     if (id.length > 512) throw const FormatException('Destination ID too long');
+    if (roleplayText != null) {
+      final value = _text(roleplayText);
+      if (roleplayTravelDestination(value) == null) {
+        throw const FormatException('Invalid typed travel action');
+      }
+      return PlayerAction._(PlayerActionKind.move, value, null, id, typedTravel: true);
+    }
     return PlayerAction._(PlayerActionKind.move, 'Travel to $id', null, id);
   }
 
@@ -158,6 +176,7 @@ final class PlayerAction {
     'kind': kind.name, 'text': text,
     if (minutes != null) 'minutes': minutes,
     if (destinationId != null) 'destinationId': destinationId,
+    if (typedTravel) 'typedTravel': true,
     if (targetActorId != null) 'targetActorId': targetActorId,
     if (socialGesture != null) 'socialGesture': socialGesture!.name,
     'arcId': ?arcId,
@@ -189,7 +208,8 @@ final class PlayerAction {
               : requireText(data['targetActorId'], 'target actor')),
       PlayerActionKind.continueStory => PlayerAction.continueStory(),
       PlayerActionKind.wait => PlayerAction.wait(requireInt(data['minutes'], 'minutes', min: 1)),
-      PlayerActionKind.move => PlayerAction.move(requireText(data['destinationId'], 'destination')),
+      PlayerActionKind.move => PlayerAction.move(requireText(data['destinationId'], 'destination'),
+        roleplayText: data['typedTravel'] == true ? requireText(data['text'], 'typed travel') : null),
       PlayerActionKind.rpg => PlayerAction.rpg(RpgCommand.fromJson(data['rpgCommand'])),
     };
     if (canonicalJson(action.toJson()) != canonicalJson(data)) {

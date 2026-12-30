@@ -778,6 +778,16 @@ final class ReaderController extends ChangeNotifier {
   Future<bool> submitRoleplay(String text) async {
     if (!canAct || _disposed) return false;
     try {
+      final destination = PlayerAction.roleplayTravelDestination(text);
+      if (destination != null) {
+        String normalize(String name) => name.trim().toLowerCase()
+            .replaceFirst(RegExp(r'^the\s+'), '');
+        final matches = travelDestinations.where((place) =>
+          normalize(place.name) == normalize(destination)).toList();
+        if (matches.length == 1) {
+          return await submit(PlayerAction.move(matches.single.id, roleplayText: text));
+        }
+      }
       return await submit(PlayerAction.roleplay(text));
     } catch (failure) {
       return _inputFailure(failure);

@@ -286,7 +286,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (kind != PlayerActionKind.say && kind != PlayerActionKind.act &&
-                          kind != PlayerActionKind.mixed) ...[
+                          kind != PlayerActionKind.mixed && turn.playerAction?.typedTravel != true) ...[
                         Text(label, style: Theme.of(context).textTheme.labelSmall
                             ?.copyWith(color: colors.onPrimaryContainer)),
                         const SizedBox(height: 4),
@@ -784,10 +784,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                         if (_reader.draftText.isEmpty)
                                           const LinearProgressIndicator()
                                         else
-                                          SelectableText(
-                                            _reader.draftText,
-                                            style: _proseStyle(context),
-                                          ),
+                                          _roleplayText(context, _reader.draftText,
+                                            color.onSurface, color.surfaceContainerHighest),
                                         const SizedBox(height: 12),
                                         OutlinedButton.icon(
                                           key: const ValueKey('reader-cancel'),

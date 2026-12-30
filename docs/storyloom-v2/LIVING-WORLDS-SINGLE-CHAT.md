@@ -1,0 +1,8 @@
+# Living Worlds — single-chat redesign
+
+- One normal composer. Plain or quoted words are speech; paired asterisks mark actions, private thoughts, observation or story direction. No mode chips or listener picker. Legacy Think/OOC records remain readable. New private thoughts use normal nonspoken roleplay turns so the world continues; no NPC hears them merely because the model sees them.
+- Italics and softer opaque ink are applied to paired asterisk spans in player messages, accepted replies and streaming text. Original turn text is preserved.
+- Exact, uniquely named reachable destinations can be selected through a standalone typed *I walk to ...* action; the structured move still passes the existing planner and checkpoint validator. Ambiguous/freeform travel does not invent location changes.
+- All fourteen active worlds have spoiler-free public premises and deterministic displayed prologues. Existing canonical editions remain unchanged. The opening prompt receives the prologue to prevent repetition. Older accepted revision-three openings display the supplemental context too.
+- Built-in story details show plot, cast gallery (illustrated cast prioritized; show-all), public character sheets and starting scene. Existing cover artwork is displayed with its original aspect ratio rather than a landscape crop. No social, voice or paid image APIs.
+- Keep the approved 191-art baseline; sampled cover, portrait and background artwork from all 14 packs. No art regenerated. Unillustrated actors and locations retain fallbacks; Summoned Together still uses its legacy cover. Remaining production work: confirm CI, Android native and real Gemini phone play before M7.

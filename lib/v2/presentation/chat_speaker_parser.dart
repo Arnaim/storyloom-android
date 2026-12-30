@@ -28,7 +28,7 @@ List<ChatSpeakerSegment> parseChatSpeakers(String text, Map<String, String> name
       byName.putIfAbsent(alias, () => []).add(entry.key);
     }
   }
-  final pattern = RegExp(r'^\s*(?:\*\*)?([^:\n]{1,160}?)(?:\*\*)?:\s*(?:\*\*)?\s*(["“].*)$');
+  final pattern = RegExp(r'^\s*(?:\*\*)?([^:\n]{1,160}?)(?:\*\*)?:\s*(?:\*\*)?\s*(.+)$');
   final result = <ChatSpeakerSegment>[];
   final pending = <String>[];
   void flush() {
@@ -45,7 +45,12 @@ List<ChatSpeakerSegment> parseChatSpeakers(String text, Map<String, String> name
       continue;
     }
     final dialogue = match.group(2)!.trim();
-    if (!(dialogue.endsWith('"') || dialogue.endsWith('”'))) {
+    // Explicit, uniquely identified speaker labels may contain normal
+    // speech or quoted speech with inline *actions*. Unfinished quotes
+    // stay prose rather than being mistaken for a complete utterance.
+    if (dialogue.isEmpty ||
+        (dialogue.startsWith('"') && !dialogue.substring(1).contains('"')) ||
+        (dialogue.startsWith('“') && !dialogue.contains('”'))) {
       pending.add(line);
       continue;
     }

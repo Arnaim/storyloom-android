@@ -210,6 +210,13 @@ void main() {
     expect(PlayerAction.roleplay('Hello').kind, PlayerActionKind.say);
     expect(PlayerAction.roleplay('*wave* "Hello"').spokenText, 'Hello');
     expect(() => PlayerAction.roleplay('*unfinished'), throwsFormatException);
+    const travel = '*I walk to Copperleaf Market.*';
+    expect(PlayerAction.roleplayTravelDestination(travel), 'Copperleaf Market');
+    final move = PlayerAction.move('loc:market', roleplayText: travel);
+    expect(PlayerAction.fromJson(move.toJson()).text, travel);
+    expect(move.destinationId, 'loc:market');
+    expect(move.typedTravel, isTrue);
+    expect(PlayerAction.roleplayTravelDestination('I walk to Copperleaf Market'), isNull);
     expect(() => PlayerAction.mixed('*wave*'), throwsFormatException);
   });
 

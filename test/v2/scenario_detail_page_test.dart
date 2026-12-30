@@ -3,6 +3,7 @@ import 'package:storyyou/v2/presentation/storyyou_style.dart';
 import 'package:storyyou/v2/domain/character_profile.dart';
 import 'package:storyyou/v2/domain/json_value.dart';
 import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/presentation/reader_scene_artwork.dart';
 import 'package:storyyou/v2/presentation/material_compat.dart';
 import 'package:storyyou/v2/presentation/reader_page.dart';
 import 'package:storyyou/v2/presentation/scenario_detail_page.dart';
@@ -88,6 +89,25 @@ Future<void> _open(
 }
 
 void main() {
+  testWidgets('built-in details show the plot, illustrated cast and starting scenario before play', (tester) async {
+    final harness = await _harness(tester);
+    await tester.runAsync(() async {
+      await harness.repo.scenarios.installBuiltIns();
+      await StoryArtBundle.available;
+    });
+    await _open(tester, harness, id: 'legacy:unhurried-road', revision: 3);
+    await _show(tester, find.text('Plot'));
+    await _tap(tester, find.byKey(const ValueKey('cast-card-npc:lyra')));
+    expect(find.text('Lyra Vey'), findsWidgets);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await _settle(tester);
+    await _show(tester, find.text('Starting scenario'));
+    expect(find.text('A road without a destiny'), findsOneWidget);
+    expect(harness.gateway.calls, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'exact revisions expose only public synopsis and explicit cast introductions',
     (tester) async {

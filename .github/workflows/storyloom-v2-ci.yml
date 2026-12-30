@@ -317,7 +317,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: storyyou-living-worlds-m6-test
+      RELEASE_TAG: storyyou-living-worlds-single-chat-test
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -335,17 +335,17 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/git/ref/heads/storyyou-living-worlds" --jq .object.sha)" = "$EXPECTED_HEAD"
           if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-            echo "M6 test release already exists; refusing to replace it."
+            echo "Single-chat test release already exists; refusing to replace it."
             exit 0
           fi
-          cp payload/StoryYou_M15_beta.apk payload/StoryYou_Living_Worlds_M6_Test.apk
-          (cd payload && sha256sum StoryYou_Living_Worlds_M6_Test.apk > StoryYou_Living_Worlds_M6_SHA256.txt)
+          cp payload/StoryYou_M15_beta.apk payload/StoryYou_Living_Worlds_Single_Chat_Test.apk
+          (cd payload && sha256sum StoryYou_Living_Worlds_Single_Chat_Test.apk > StoryYou_Living_Worlds_Single_Chat_SHA256.txt)
           gh release create "$RELEASE_TAG" \
-            payload/StoryYou_Living_Worlds_M6_Test.apk \
-            payload/StoryYou_Living_Worlds_M6_SHA256.txt \
+            payload/StoryYou_Living_Worlds_Single_Chat_Test.apk \
+            payload/StoryYou_Living_Worlds_Single_Chat_SHA256.txt \
             payload/StoryYou_M15_build.json \
             --repo "$GH_REPO" --target "$GITHUB_SHA" \
-            --title "StoryYou Living Worlds — M6 phone test" \
+            --title "StoryYou Living Worlds — Single-chat phone test" \
             --notes "Owner-requested phone-test build. Baseline analysis, unit/widget tests, Android release-mode build and packaged artwork verification passed. Native emulator and live Gemini validation are separate. Internal version remains 2.0.0-beta.15-v2 (code 15); back up adventures before installation. An in-place update requires the same signing certificate. Not a stable release; main is unchanged." \
             --prerelease --latest=false
           gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json url,isPrerelease,assets

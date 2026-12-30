@@ -31,6 +31,12 @@ void main() {
     expect(parseChatSpeakers('Lyra smiles. "Hello."', names).single.actorId, isNull);
   });
 
+  test('explicit speaker supports plain dialogue and inline actions', () {
+    final result = parseChatSpeakers('Ari: Hello!\nBo: *She waves.* "Hi!"', cast);
+    expect(result.map((s) => s.actorId), ['npc:a', 'npc:b']);
+    expect(result.last.text, '*She waves.* "Hi!"');
+  });
+
   test('speaker presence uses checkpoint locations, not the player listener', () {
     final initial = WorldState.initial(presentationScenario(),
       mode: ExperienceMode.story, playerName: 'Mina', randomSeed: 2);

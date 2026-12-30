@@ -7,6 +7,7 @@ import '../domain/scenario_assets.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/story_introduction.dart';
 import 'artwork_image.dart';
+import 'built_in_story_art.dart';
 import 'material_compat.dart';
 import 'storyyou_style.dart';
 import 'reader_page.dart';
@@ -59,6 +60,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
   bool _working = false;
   bool _adultOptIn = false;
   bool _showMatureError = false;
+  bool _showAllCast = false;
   String? _error;
 
   @override
@@ -96,6 +98,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
       _error = null;
       _adultOptIn = false;
       _showMatureError = false;
+      _showAllCast = false;
     });
     try {
       final values = await Future.wait<Object>([
@@ -300,6 +303,11 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
 
   Widget _castGallery(ScenarioDefinition scenario, List<CharacterProfile> profiles) {
     final theme = Theme.of(context);
+    final expected = BuiltInStoryArt.expectedAssets(scenario.id);
+    final illustrated = profiles.where((profile) =>
+      BuiltInStoryArt.publicPortrait(scenario.id, profile.id, expected) != null).toList();
+    final ordered = [...illustrated, ...profiles.where((profile) => !illustrated.contains(profile))];
+    final visible = _showAllCast ? ordered : ordered.take(9);
     return Column(
       key: const Key('scenario-public-cast'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,7 +320,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
           final columns = constraints.maxWidth >= 500 ? 5 : 3;
           final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
           return Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final profile in profiles)
+            for (final profile in visible)
               SizedBox(width: width, child: InkWell(
                 key: ValueKey('cast-card-${profile.id}'),
                 borderRadius: BorderRadius.circular(12),
@@ -342,6 +350,13 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
               )),
           ]);
         }),
+        if (profiles.length > 9)
+          TextButton.icon(
+            key: const ValueKey('cast-show-all'),
+            onPressed: () => setState(() => _showAllCast = !_showAllCast),
+            icon: Icon(_showAllCast ? Icons.expand_less : Icons.expand_more),
+            label: Text(_showAllCast ? 'Show fewer' : 'Show all ${profiles.length} characters'),
+          ),
       ],
     );
   }
@@ -374,9 +389,12 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(22),
                     child: SizedBox(
-                      height: 230,
+                      height: intro == null ? 230 :
+                          (MediaQuery.sizeOf(context).width * 1.12).clamp(260.0, 440.0).toDouble(),
                       child: Stack(fit: StackFit.expand, children: [
-                        ScenarioArtworkImage(reference: summary.coverArt, scenarioId: summary.id, assets: _assets),
+                        ColoredBox(color: theme.colorScheme.surfaceContainerHighest),
+                        ScenarioArtworkImage(reference: summary.coverArt, scenarioId: summary.id,
+                          assets: _assets, fit: intro == null ? BoxFit.cover : BoxFit.contain),
                         const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
                           begin: Alignment.topCenter, end: Alignment.bottomCenter,
                           colors: [Colors.transparent, Color(0xAA100E19)], stops: [0.4, 1],
