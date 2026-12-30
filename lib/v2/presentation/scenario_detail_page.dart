@@ -5,7 +5,9 @@ import '../domain/character_profile.dart';
 import '../domain/experience_policy.dart';
 import '../domain/scenario_assets.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/story_introduction.dart';
 import 'artwork_image.dart';
+import 'built_in_story_art.dart';
 import 'material_compat.dart';
 import 'storyyou_style.dart';
 import 'reader_page.dart';
@@ -58,6 +60,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
   bool _working = false;
   bool _adultOptIn = false;
   bool _showMatureError = false;
+  bool _showAllCast = false;
   String? _error;
 
   @override
@@ -95,6 +98,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
       _error = null;
       _adultOptIn = false;
       _showMatureError = false;
+      _showAllCast = false;
     });
     try {
       final values = await Future.wait<Object>([
@@ -260,6 +264,9 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
   Widget _publicCast(ScenarioDefinition scenario) {
     final profiles = scenarioCharacters(scenario);
     if (profiles.isEmpty) return const Text('No cast has been introduced.');
+    if (storyIntroduction(scenario.id, scenario.revision) != null) {
+      return _castGallery(scenario, profiles);
+    }
     return Card(
       child: ExpansionTile(
         key: const Key('scenario-public-cast'),
@@ -294,6 +301,66 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
     );
   }
 
+  Widget _castGallery(ScenarioDefinition scenario, List<CharacterProfile> profiles) {
+    final theme = Theme.of(context);
+    final expected = BuiltInStoryArt.expectedAssets(scenario.id);
+    final illustrated = profiles.where((profile) =>
+      BuiltInStoryArt.publicPortrait(scenario.id, profile.id, expected) != null).toList();
+    final ordered = [...illustrated, ...profiles.where((profile) => !illustrated.contains(profile))];
+    final visible = _showAllCast ? ordered : ordered.take(9);
+    return Column(
+      key: const Key('scenario-public-cast'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StoryYouSectionHeader(title: 'Meet the cast',
+          subtitle: '${profiles.length} characters · tap to meet them',
+          icon: Icons.people_outline),
+        const SizedBox(height: 10),
+        LayoutBuilder(builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 500 ? 5 : 3;
+          final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+          return Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final profile in visible)
+              SizedBox(width: width, child: InkWell(
+                key: ValueKey('cast-card-${profile.id}'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => showModalBottomSheet<void>(context: context,
+                  showDragHandle: true,
+                  builder: (context) => SafeArea(child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Center(child: StoryYouAvatar(scenarioId: scenario.id,
+                        actorId: profile.id, size: 144)),
+                      const SizedBox(height: 12),
+                      Text(profile.name, style: theme.textTheme.headlineSmall),
+                      if (profile.publicProfession.isNotEmpty) Text(profile.publicProfession),
+                      const SizedBox(height: 8),
+                      Text(profile.publicDescription),
+                    ]),
+                  ))),
+                child: Card(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
+                  child: Padding(padding: const EdgeInsets.all(6), child: Column(children: [
+                    StoryYouAvatar(scenarioId: scenario.id, actorId: profile.id,
+                      size: (width - 12).clamp(44.0, 124.0).toDouble()),
+                    const SizedBox(height: 6),
+                    Text(profile.name, textAlign: TextAlign.center,
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium),
+                  ]))),
+              )),
+          ]);
+        }),
+        if (profiles.length > 9)
+          TextButton.icon(
+            key: const ValueKey('cast-show-all'),
+            onPressed: () => setState(() => _showAllCast = !_showAllCast),
+            icon: Icon(_showAllCast ? Icons.expand_less : Icons.expand_more),
+            label: Text(_showAllCast ? 'Show fewer' : 'Show all ${profiles.length} characters'),
+          ),
+      ],
+    );
+  }
+
   Widget _content(ScenarioDefinition scenario) {
     final theme = Theme.of(context);
     final summary = ScenarioSummary.fromDefinition(
@@ -301,10 +368,11 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
       _builtIn(scenario) ? ScenarioOrigin.builtIn : ScenarioOrigin.authored,
     );
     final policy = ExperiencePolicy.fromScenario(scenario);
+    final intro = storyIntroduction(scenario.id, scenario.revision);
     final rawSynopsis = scenario.source['description'];
-    final synopsis = rawSynopsis is String && rawSynopsis.trim().isNotEmpty
+    final synopsis = intro?.premise ?? (rawSynopsis is String && rawSynopsis.trim().isNotEmpty
         ? rawSynopsis
-        : 'No public synopsis has been provided.';
+        : 'No public synopsis has been provided.');
     final mature = scenario.rating == AudienceRating.mature;
     return ListView(
       key: const Key('scenario-detail-scroll'),
@@ -321,9 +389,12 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(22),
                     child: SizedBox(
-                      height: 230,
+                      height: intro == null ? 230 :
+                          (MediaQuery.sizeOf(context).width * 1.12).clamp(260.0, 440.0).toDouble(),
                       child: Stack(fit: StackFit.expand, children: [
-                        ScenarioArtworkImage(reference: summary.coverArt, scenarioId: summary.id, assets: _assets),
+                        ColoredBox(color: theme.colorScheme.surfaceContainerHighest),
+                        ScenarioArtworkImage(reference: summary.coverArt, scenarioId: summary.id,
+                          assets: _assets, fit: intro == null ? BoxFit.cover : BoxFit.contain),
                         const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
                           begin: Alignment.topCenter, end: Alignment.bottomCenter,
                           colors: [Colors.transparent, Color(0xAA100E19)], stops: [0.4, 1],
@@ -361,8 +432,26 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  if (intro != null) ...[
+                    const StoryYouSectionHeader(title: 'Plot', icon: Icons.auto_stories_outlined),
+                    const SizedBox(height: 8),
+                  ],
                   Text(synopsis),
                   const SizedBox(height: 24),
+                  if (intro != null) ...[
+                    _publicCast(scenario),
+                    const SizedBox(height: 24),
+                    const StoryYouSectionHeader(title: 'Starting scenario', icon: Icons.explore_outlined),
+                    const SizedBox(height: 8),
+                    Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(intro.title, style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                        Text(intro.prologue),
+                      ],
+                    ))),
+                    const SizedBox(height: 24),
+                  ],
                   DropdownButtonFormField<int>(
                     key: ValueKey('scenario-revision-${scenario.revision}'),
                     initialValue: scenario.revision,
@@ -499,7 +588,7 @@ class _V2ScenarioDetailPageState extends State<V2ScenarioDetailPage> {
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 24),
-                  _publicCast(scenario),
+                  if (intro == null) _publicCast(scenario),
                   const SizedBox(height: 24),
                 ],
               ),

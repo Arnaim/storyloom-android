@@ -183,7 +183,7 @@ final class WorldSimulation {
           .compareTo(definitions[b.payload['definitionId']]!.dueMinute);
       return authored != 0 ? authored : a.id.compareTo(b.id);
     });
-    final protectedActor = action.kind == PlayerActionKind.say
+    final protectedActor = action.hasSpeech
         ? action.targetActorId
         : null;
     final scheduledActors = <String>{};

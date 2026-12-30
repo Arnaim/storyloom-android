@@ -6,6 +6,7 @@ import 'built_ins/arcanum_rebuilt.dart';
 import 'built_ins/bullies_rebuilt.dart';
 import 'built_ins/ellen_rebuilt.dart';
 import 'built_ins/gameplay_revisions.dart';
+import 'built_ins/roleplay_revisions.dart';
 import 'built_ins/hollow_crown_rebuilt.dart';
 import 'built_ins/last_light_rebuilt.dart';
 import 'built_ins/ninth_hour_rebuilt.dart';
@@ -41,9 +42,12 @@ final class BuiltInScenarioCatalog {
     onlyHumanBeyondBorderScenario(),
   ]);
 
+  static final _gameplay = gameplayRevisions(_originals);
+
   static final List<ScenarioDefinition> _definitions = List.unmodifiable([
     ..._originals,
-    ...gameplayRevisions(_originals),
+    ..._gameplay,
+    ...roleplayRevisions(_gameplay),
   ]);
 
   static final Map<(String, int), String> _canonical = {

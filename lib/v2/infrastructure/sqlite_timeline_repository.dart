@@ -548,8 +548,8 @@ CREATE TABLE turn_requests (
         canonicalJson(turn.events.take(count).map((event) => event.toJson()).toList())) {
       throw const FormatException('Turn events do not match the local world plan');
     }
-    if (action.arcChoice != null && turn.events.length != count) {
-      throw const FormatException('Arc preference cannot mutate world state');
+    if ((action.arcChoice != null || action.isPrivateInput) && turn.events.length != count) {
+      throw const FormatException('Private input or arc preference cannot mutate world state');
     }
     // A completed narration may add scoped evidence, never retroactive world
     // effects or a fabricated scheduler observation after narrative planning.

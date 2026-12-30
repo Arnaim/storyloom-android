@@ -42,6 +42,38 @@ void main() {
     }
   });
 
+  test('scene background, portraits and bubble opacity are independent and durable', () {
+    final old = SessionPreferences().toJson();
+    final defaults = SessionPreferences.fromJson(old);
+    expect(defaults.showCharacterPortraits, isTrue);
+    expect(defaults.chatBubbleOpacity, 0.85);
+    final changed = defaults.copyWith(showSceneArt: false, chatBubbleOpacity: 0.7);
+    final restored = SessionPreferences.fromJson(changed.toJson());
+    expect(restored.showSceneArt, isFalse);
+    expect(restored.showCharacterPortraits, isTrue);
+    expect(restored.chatBubbleOpacity, 0.7);
+    expect(restored.copyWith(showCharacterPortraits: false).showSceneArt, isFalse);
+    expect(() => SessionPreferences.fromJson({...old, 'chatBubbleOpacity': 0.4}),
+        throwsFormatException);
+    expect(() => SessionPreferences.fromJson({...old, 'showCharacterPortraits': 1}),
+        throwsFormatException);
+  });
+
+  test('response style persists without changing provider output caps', () {
+    final old = SessionPreferences(maxOutputTokens: 2048).toJson();
+    expect(old.containsKey('responseStyle'), isFalse);
+    final defaults = SessionPreferences.fromJson(old);
+    expect(defaults.responseStyle, ResponseStyle.balanced);
+    for (final style in ResponseStyle.values) {
+      final saved = defaults.copyWith(responseStyle: style);
+      final restored = SessionPreferences.fromJson(saved.toJson());
+      expect(restored.responseStyle, style);
+      expect(restored.maxOutputTokens, 2048);
+    }
+    expect(() => SessionPreferences.fromJson({...old, 'responseStyle': 'bad'}),
+        throwsFormatException);
+  });
+
   test('daily app limits preserve M11 preferences and reject invalid caps', () {
     final before = SessionPreferences().toJson()
       ..remove('dailyCallLimit')

@@ -234,6 +234,24 @@ void main() {
     expect(state.characters['npc:a']?.activity, CharacterActivity.idle);
   });
 
+  test('mixed speech shares only the audible span; Do never shares speech', () {
+    final scenario = fixture();
+    final state = reduceWorld(initialized(scenario),
+      [WorldEvent.moveActor('player', 'location:hall')]);
+    final mixed = PlayerAction.mixed('*Hide the SECRET_NOTE.* "Good morning."',
+      targetActorId: 'npc:a');
+    final next = reduceWorld(state, engine.planTurn(scenario, state,
+      intent('mixed', 1, mixed)));
+    expect(next.knowledge['speech:mixed:npc:a']?.claim, 'Good morning.');
+    expect(next.memories['heard:mixed:npc:a']?.text, 'The player said: Good morning.');
+    expect(next.knowledge.containsKey('speech:mixed:npc:b'), isFalse);
+    final doEvents = engine.planTurn(scenario, state,
+      intent('silent', 1, PlayerAction.act('Think "SECRET_NOTE".')));
+    expect(doEvents.where((e) => e.kind == WorldEventKind.shareKnowledge), isEmpty);
+    expect(() => engine.planTurn(scenario, state, intent('remote-mixed', 1,
+      PlayerAction.mixed('*wave* "Hello"', targetActorId: 'npc:b'))), throwsFormatException);
+  });
+
   test('one-to-one character mode allows its explicit pair without inventing a physical location', () {
     final scenario = fixture(pair: true);
     final state = initialized(scenario, mode: ExperienceMode.character);

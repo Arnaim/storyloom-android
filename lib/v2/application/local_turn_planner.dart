@@ -62,6 +62,11 @@ final class LocalTurnPlanner {
     if (companionCommand != null && companionCommand.usesCompanion) {
       rpg.actionMinutes(scenario, before, companionCommand);
     }
+    if (action.isPrivateInput) {
+      if (revision == 1) throw const FormatException('Begin the story before private input');
+      policy.validateAction(before, action);
+      return LocalTurnPlan(const [], before);
+    }
     final events = <WorldEvent>[];
     var current = before;
     void apply(Iterable<WorldEvent> next) {
@@ -80,6 +85,17 @@ final class LocalTurnPlanner {
       }
       apply(rpg.bootstrap(scenario, current, revision));
       policy.validateAction(current, action);
+      if (action.typedTravel) {
+        String normalize(String value) => value.trim().toLowerCase()
+            .replaceFirst(RegExp(r'^the\s+'), '');
+        final named = PlayerAction.roleplayTravelDestination(action.text);
+        final destination = scenario.locations
+            .where((location) => location.id == action.destinationId).firstOrNull;
+        if (named == null || destination == null ||
+            normalize(named) != normalize(destination.name)) {
+          throw const FormatException('Typed travel does not match the authored destination');
+        }
+      }
       final command = action.rpgCommand;
       if (command == null) {
         apply(planAction(current, action, revision - 1));

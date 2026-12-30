@@ -172,6 +172,54 @@ void main() {
     expect((await repo.history('root')).last.playerAction?.destinationId, 'location:hall');
   });
 
+  test('private inputs commit to chat without advancing or mutating the world', () async {
+    gateway.scripts.add(_reply('The hall is quiet.'));
+    final opening = await engine.submit(intent('private-open', 0, action: PlayerAction.opening()));
+    final before = canonicalJson(opening.state.toJson());
+    for (final (index, action) in [
+      PlayerAction.think('PRIVATE_THOUGHT'),
+      PlayerAction.ooc('Keep replies shorter.'),
+    ].indexed) {
+      gateway.scripts.add(_reply('Acknowledged.'));
+      final result = await engine.submit(intent('private-$index', index + 1,
+          action: action, extract: true));
+      expect(result.turn.events, isEmpty);
+      expect(canonicalJson(result.state.toJson()), before);
+      expect(result.turn.playerAction!.kind, action.kind);
+      expect(PlayerAction.fromJson(action.toJson()).kind, action.kind);
+    }
+    expect(gateway.calls, hasLength(3));
+    gateway.scripts.add(_reply('The guide smiles.'));
+    await engine.submit(intent('after-private', 3, action: PlayerAction.say('Hello')));
+    final prompt = gateway.calls.last.messages.map((m) => m.text).join();
+    expect(prompt, isNot(contains('PRIVATE_THOUGHT')));
+    expect(prompt, contains('recentOocPreferences'));
+    expect(prompt, contains('Keep replies shorter.'));
+    await reopen();
+    expect((await repo.history('root'))[1].playerAction!.kind, PlayerActionKind.think);
+  });
+
+  test('mixed input recognizes only explicit quoted speech', () {
+    final action = PlayerAction.mixed('*I hide a note.* "Hello."',
+        targetActorId: 'npc:a');
+    expect(action.spokenText, 'Hello.');
+    expect(PlayerAction.fromJson(action.toJson()).spokenText, 'Hello.');
+    expect(PlayerAction.act('I think "hello"').spokenText, isNull);
+    expect(PlayerAction.roleplay('Hello *wave*').spokenText, 'Hello');
+    expect(PlayerAction.roleplay('*I wonder what happens.*').kind, PlayerActionKind.act);
+    expect(PlayerAction.roleplay('Hello').kind, PlayerActionKind.say);
+    expect(PlayerAction.roleplay('*wave* "Hello"').spokenText, 'Hello');
+    expect(() => PlayerAction.roleplay('*unfinished'), throwsFormatException);
+    const travel = '*I walk to Copperleaf Market.*';
+    expect(PlayerAction.roleplayTravelDestination(travel), 'Copperleaf Market');
+    final move = PlayerAction.move('loc:market', roleplayText: travel);
+    expect(PlayerAction.fromJson(move.toJson()).text, travel);
+    expect(move.destinationId, 'loc:market');
+    expect(move.typedTravel, isTrue);
+    expect(PlayerAction.roleplayTravelDestination('I walk to Copperleaf Market'), isNull);
+    expect(() => PlayerAction.mixed('*wave*'), throwsFormatException);
+  });
+
   test('draft streaming is not committed before completion', () async {
     final observed = Completer<void>();
     final release = Completer<void>();

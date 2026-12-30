@@ -20,7 +20,7 @@ void main() {
 
   test('fourteen gameplay editions preserve canonical IDs and first editions', () {
     expect(latest, hasLength(14));
-    expect(latest.every((scenario) => scenario.revision == 2), isTrue);
+    expect(latest.every((scenario) => scenario.revision == 3), isTrue);
     expect(latest.every(BuiltInScenarioCatalog.matches), isTrue);
     expect(latest.every((scenario) => BuiltInScenarioCatalog.matches(originals[scenario.id]!)), isTrue);
     expect(latest.where((scenario) => RpgDefinition.fromScenario(scenario)!.companions.isNotEmpty),
@@ -40,9 +40,11 @@ void main() {
       expect(canonicalJson(scenario.locations.map((location) => location.toJson()).toList()),
         canonicalJson(original.locations.map((location) => location.toJson()).toList()));
       final unchanged = Map<String, Object?>.of(scenario.source)
-        ..remove('rpg')..remove('worldSimulation');
+        ..remove('rpg')..remove('worldSimulation')
+        ..remove('opening_scene')..remove('narrator_style');
       final oldUnchanged = Map<String, Object?>.of(original.source)
-        ..remove('rpg')..remove('worldSimulation');
+        ..remove('rpg')..remove('worldSimulation')
+        ..remove('opening_scene')..remove('narrator_style');
       expect(canonicalJson(unchanged), canonicalJson(oldUnchanged));
       expect(canonicalJson(jsonObject(scenario.source['worldSimulation'])['tasks']),
         canonicalJson(jsonObject(original.source['worldSimulation'])['tasks']));
