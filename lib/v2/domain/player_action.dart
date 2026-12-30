@@ -50,13 +50,30 @@ final class PlayerAction {
 
   factory PlayerAction.act(String text) =>
       PlayerAction._(PlayerActionKind.act, _text(text), null, null);
+  /// One composer: plain/quoted text is speech; paired asterisks mark
+  /// non-spoken action, observation, thought or scene direction.
+  factory PlayerAction.roleplay(String text) {
+    final value = _text(text);
+    if (!value.contains('*')) return PlayerAction.say(value);
+    final parts = value.split('*');
+    if (parts.length.isEven) {
+      throw const FormatException('Close the action or thought with another *');
+    }
+    if (parts.indexed.where((part) => part.$1.isOdd)
+        .any((part) => part.$2.trim().isEmpty)) {
+      throw const FormatException('Write an action or thought between the asterisks');
+    }
+    final spoken = parts.indexed.where((part) => part.$1.isEven)
+        .any((part) => part.$2.trim().isNotEmpty);
+    return spoken ? PlayerAction.mixed(value) : PlayerAction.act(value);
+  }
+
   factory PlayerAction.think(String text) =>
       PlayerAction._(PlayerActionKind.think, _text(text), null, null);
   factory PlayerAction.ooc(String text) =>
       PlayerAction._(PlayerActionKind.ooc, _text(text), null, null);
 
-  /// Mixed mode is opt-in: only explicit quoted spans are audible.
-  /// Asterisks delimit physical actions; unmarked text is rejected.
+  /// Mixed input: only text outside paired asterisks is audible.
   factory PlayerAction.mixed(String text, {String? targetActorId}) {
     final value = _text(text);
     _mixedSpeech(value);
@@ -77,26 +94,26 @@ final class PlayerAction {
   };
 
   static String _mixedSpeech(String value) {
-    final pattern = RegExp(r'(?:"([^"\n]+)"|“([^”\n]+)”|\*([^*\n]+)\*)');
-    final speech = <String>[];
-    var hasAction = false;
-    var end = 0;
-    for (final match in pattern.allMatches(value)) {
-      if (value.substring(end, match.start).trim().isNotEmpty) {
-        throw const FormatException('Use quotes for speech and asterisks for actions');
-      }
-      final said = match.group(1) ?? match.group(2);
-      final body = (said ?? match.group(3)!).trim();
-      if (body.isEmpty) throw const FormatException('Empty mixed input segment');
-      if (said != null) {
-        speech.add(body);
-      } else {
-        hasAction = true;
-      }
-      end = match.end;
+    final parts = value.split('*');
+    if (parts.length < 3 || parts.length.isEven) {
+      throw const FormatException('Mixed input needs paired *actions* and speech');
     }
-    if (value.substring(end).trim().isNotEmpty || !hasAction || speech.isEmpty) {
-      throw const FormatException('Mixed input needs both *action* and "speech"');
+    final speech = <String>[];
+    for (final (index, part) in parts.indexed) {
+      final body = part.trim();
+      if (index.isOdd) {
+        if (body.isEmpty) throw const FormatException('Empty action or thought');
+        continue;
+      }
+      if (body.isEmpty) continue;
+      final quoted = body.length >= 2 &&
+          ((body.startsWith('"') && body.endsWith('"')) ||
+           (body.startsWith('“') && body.endsWith('”')));
+      final spoken = quoted ? body.substring(1, body.length - 1).trim() : body;
+      if (spoken.isNotEmpty) speech.add(spoken);
+    }
+    if (speech.isEmpty) {
+      throw const FormatException('Mixed input needs both *action* and speech');
     }
     return speech.join('\n');
   }

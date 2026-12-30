@@ -261,23 +261,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('private input is explicitly labeled and does not advance world time', (tester) async {
+  testWidgets('single input supports private thoughts and continues the scene', (tester) async {
     final (harness, id) = await _mount(tester, acceptedTurns: 1);
-    final before = canonicalJson((await tester.runAsync(() => harness.repo.head(id)))!.state.toJson());
-    harness.gateway.onGenerate = (_, _) => _reply('Private thought acknowledged.');
-    await _tapKey(tester, 'reader-mode-think');
-    expect(find.byKey(const ValueKey('reader-mode-ooc')), findsOneWidget);
-    expect(find.byKey(const ValueKey('reader-mode-mixed')), findsOneWidget);
+    final before = (await tester.runAsync(() => harness.repo.head(id)))!.state.minute;
+    harness.gateway.onGenerate = (_, _) => _reply('*The guide looks toward the window.*');
+    expect(find.byKey(const ValueKey('reader-mode-think')), findsNothing);
+    expect(find.byKey(const ValueKey('reader-mode-ooc')), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
-    await tester.enterText(find.byKey(const ValueKey('reader-input')), 'I distrust the guide.');
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), '*I distrust the guide and wait.*');
     await _tapKey(tester, 'reader-send');
-    expect(find.text('Think · private'), findsOneWidget);
-    expect(find.text('AI · outside the scene'), findsOneWidget);
+    expect(find.text('AI · outside the scene'), findsNothing);
     final head = (await tester.runAsync(() => harness.repo.head(id)))!;
-    expect(canonicalJson(head.state.toJson()), before);
+    expect(head.state.minute, greaterThan(before));
     final turns = (await tester.runAsync(() => harness.repo.history(id)))!;
-    expect(turns.last.playerAction!.kind, PlayerActionKind.think);
-    expect(turns.last.events, isEmpty);
+    expect(turns.last.playerAction!.kind, PlayerActionKind.act);
+    expect(turns.last.playerAction!.spokenText, isNull);
+    final reply = tester.widget<SelectableText>(find.byKey(const ValueKey('reader-accepted')));
+    expect(reply.textSpan!.toPlainText(), 'The guide looks toward the window.');
+    expect((reply.textSpan!.children!.single as TextSpan).style!.fontStyle, FontStyle.italic);
+    expect((reply.textSpan!.children!.single as TextSpan).style!.color!.a, 1);
     expect(tester.takeException(), isNull);
   });
 

@@ -205,7 +205,11 @@ void main() {
     expect(action.spokenText, 'Hello.');
     expect(PlayerAction.fromJson(action.toJson()).spokenText, 'Hello.');
     expect(PlayerAction.act('I think "hello"').spokenText, isNull);
-    expect(() => PlayerAction.mixed('unmarked "Hello" *wave*'), throwsFormatException);
+    expect(PlayerAction.roleplay('Hello *wave*').spokenText, 'Hello');
+    expect(PlayerAction.roleplay('*I wonder what happens.*').kind, PlayerActionKind.act);
+    expect(PlayerAction.roleplay('Hello').kind, PlayerActionKind.say);
+    expect(PlayerAction.roleplay('*wave* "Hello"').spokenText, 'Hello');
+    expect(() => PlayerAction.roleplay('*unfinished'), throwsFormatException);
     expect(() => PlayerAction.mixed('*wave*'), throwsFormatException);
   });
 

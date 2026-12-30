@@ -775,6 +775,15 @@ final class ReaderController extends ChangeNotifier {
     }
   }
 
+  Future<bool> submitRoleplay(String text) async {
+    if (!canAct || _disposed) return false;
+    try {
+      return await submit(PlayerAction.roleplay(text));
+    } catch (failure) {
+      return _inputFailure(failure);
+    }
+  }
+
   bool _inputFailure(Object failure) {
     _problem = errorMessage(failure);
     _retryIntent = null;

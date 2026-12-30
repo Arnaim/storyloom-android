@@ -37,8 +37,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   bool _navigating = false;
   bool _savingAppearance = false;
   bool get _focusReading => widget.session.preferences.focusReading;
-  PlayerActionKind _kind = PlayerActionKind.say;
-  String? _listener;
+
 
   @override
   void initState() {
@@ -83,7 +82,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       _reader.removeListener(_sceneChanged);
       _reader.dispose();
       _navigating = false;
-      _listener = null;
       _input.clear();
       _createReader();
     }
@@ -169,6 +167,27 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       _reader.timelineId, turn.expectedRevision + 1));
   }
 
+  Widget _roleplayText(BuildContext context, String value, Color ink,
+      Color surface, {Key? key, bool italic = false}) {
+    final style = _proseStyle(context)?.copyWith(color: ink);
+    final muted = Color.lerp(ink, surface.withValues(alpha: 1), 0.23)!;
+    final spans = <TextSpan>[];
+    final pattern = RegExp(r'\*([^*]+)\*');
+    var offset = 0;
+    for (final match in pattern.allMatches(value)) {
+      if (match.start > offset) spans.add(TextSpan(text: value.substring(offset, match.start)));
+      spans.add(TextSpan(text: match.group(1),
+        style: TextStyle(fontStyle: FontStyle.italic, color: muted)));
+      offset = match.end;
+    }
+    if (spans.isEmpty) {
+      return SelectableText(value, key: key,
+        style: italic ? style?.copyWith(color: muted, fontStyle: FontStyle.italic) : style);
+    }
+    if (offset < value.length) spans.add(TextSpan(text: value.substring(offset)));
+    return SelectableText.rich(TextSpan(children: spans), key: key, style: style);
+  }
+
   Widget _reply(BuildContext context, TurnCommit turn,
       {required bool latest, required Color surface}) {
     final colors = Theme.of(context).colorScheme;
@@ -203,11 +222,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                               color: colors.onSurface, fontWeight: FontWeight.w600)),
                           const SizedBox(height: 4),
                         ],
-                        SelectableText(segment.text,
+                        _roleplayText(context, segment.text, colors.onSurface, surface,
                           key: index == 0
                               ? (latest ? const ValueKey('reader-accepted') : ValueKey('reader-reply-$revision'))
-                              : ValueKey('reader-reply-$revision-$index'),
-                          style: _proseStyle(context)?.copyWith(color: colors.onSurface)),
+                              : ValueKey('reader-reply-$revision-$index')),
                       ],
                     )),
                   ],
@@ -266,17 +284,15 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label, style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: colors.onPrimaryContainer)),
-                      const SizedBox(height: 4),
-                      SelectableText(
-                        turn.action,
-                        style: _proseStyle(context)?.copyWith(
-                          color: colors.onPrimaryContainer,
-                          fontStyle: kind == PlayerActionKind.act || kind == PlayerActionKind.think
-                              ? FontStyle.italic : FontStyle.normal,
-                        ),
-                      ),
+                      if (kind != PlayerActionKind.say && kind != PlayerActionKind.act &&
+                          kind != PlayerActionKind.mixed) ...[
+                        Text(label, style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: colors.onPrimaryContainer)),
+                        const SizedBox(height: 4),
+                      ],
+                      _roleplayText(context, turn.action, colors.onPrimaryContainer,
+                        colors.primaryContainer, italic: kind == PlayerActionKind.act ||
+                            kind == PlayerActionKind.think),
                     ],
                   ),
                 ),
@@ -476,27 +492,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     if (action != null && mounted) await _reader.submit(action);
   }
 
-  PlayerActionKind? get _effectiveKind {
-    final allowed = _reader.textInputKinds;
-    if (allowed.contains(_kind)) return _kind;
-    if (allowed.contains(PlayerActionKind.say)) return PlayerActionKind.say;
-    if (allowed.contains(PlayerActionKind.act)) return PlayerActionKind.act;
-    return allowed.firstOrNull;
-  }
-
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty || !_reader.canAct || !_reader.hasProfile) return;
-    final kind = _effectiveKind;
-    if (kind == null) return;
-    final target = _reader.dialogueTargets.any((actor) => actor.id == _listener)
-        ? _listener
-        : null;
-    final accepted = await _reader.submitText(
-      text,
-      kind: kind,
-      targetActorId: target,
-    );
+    final accepted = await _reader.submitRoleplay(text);
     if (accepted && mounted) _input.clear();
   }
 
@@ -963,12 +962,9 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   );
 
   Widget _composer(BuildContext context) {
-    final kind = _effectiveKind;
     final enabled = _reader.canAct && _reader.hasProfile;
-    final targets = _reader.dialogueTargets;
-    final selectedTarget = targets.any((actor) => actor.id == _listener)
-        ? _listener
-        : '';
+    final canWrite = _reader.allowedActions.contains(PlayerActionKind.say) ||
+        _reader.allowedActions.contains(PlayerActionKind.act);
     final allowed = _reader.allowedActions;
     final extraActions =
         allowed.contains(PlayerActionKind.wait) ||
@@ -977,55 +973,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (kind != null) ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 2,
-            children: [
-              for (final mode in _reader.textInputKinds)
-                ChoiceChip(
-                  key: ValueKey('reader-mode-${mode.name}'),
-                  label: Text(switch (mode) {
-                    PlayerActionKind.say => 'Say',
-                    PlayerActionKind.act => 'Do',
-                    PlayerActionKind.think => 'Think',
-                    PlayerActionKind.ooc => 'OOC',
-                    PlayerActionKind.mixed => 'Mixed',
-                    _ => mode.name,
-                  }),
-                  selected: kind == mode,
-                  onSelected: enabled ? (_) => setState(() => _kind = mode) : null,
-                ),
-            ],
-          ),
+        if (canWrite) ...[
+          Text('Speak normally; use *asterisks* for actions or thoughts.',
+            style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 8),
-          if ((kind == PlayerActionKind.say || kind == PlayerActionKind.mixed) && targets.isNotEmpty) ...[
-            DropdownButtonFormField<String>(
-              key: ValueKey('reader-listener-${_reader.visibleRevision}'),
-              initialValue: selectedTarget,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Listener',
-                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              items: [
-                const DropdownMenuItem(
-                  value: '',
-                  child: Text('Current scene', overflow: TextOverflow.ellipsis),
-                ),
-                for (final actor in targets)
-                  DropdownMenuItem(
-                    value: actor.id,
-                    child: Text(actor.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: enabled
-                  ? (value) =>
-                        setState(() => _listener = value == '' ? null : value)
-                  : null,
-            ),
-            const SizedBox(height: 8),
-          ],
           TextField(
             key: const ValueKey('reader-input'),
             controller: _input,
@@ -1035,20 +986,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             maxLength: 8000,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: switch (kind) {
-                PlayerActionKind.say => 'Your words',
-                PlayerActionKind.think => 'Private thought',
-                PlayerActionKind.ooc => 'Out-of-character instruction',
-                PlayerActionKind.mixed => 'Dialogue and actions',
-                _ => 'Your action',
-              },
-              hintText: switch (kind) {
-                PlayerActionKind.say => 'What do you say?',
-                PlayerActionKind.think => 'Not spoken to any character.',
-                PlayerActionKind.ooc => 'How should the AI portray the story?',
-                PlayerActionKind.mixed => '*I smile.* "Hello."',
-                _ => 'What do you do?',
-              },
+              labelText: 'Your response',
+              hintText: '*I smile.* Hello!',
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               counterText: '',
             ),
@@ -1061,15 +1000,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               key: const ValueKey('reader-send'),
               onPressed: enabled && value.text.trim().isNotEmpty ? _send : null,
               icon: const Icon(Icons.arrow_upward, size: 18),
-              label: Text(
-                switch (kind) {
-                  PlayerActionKind.say => 'Send words',
-                  PlayerActionKind.think => 'Think privately',
-                  PlayerActionKind.ooc => 'Send OOC',
-                  PlayerActionKind.mixed => 'Send mixed input',
-                  _ => 'Take action',
-                },
-              ),
+              label: const Text('Send'),
             ),
           ),
           const SizedBox(height: 8),
@@ -1101,7 +1032,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             ),
           ],
         ),
-        if (kind == null &&
+        if (!canWrite &&
             !allowed.contains(PlayerActionKind.continueStory) &&
             !extraActions)
           const Padding(
