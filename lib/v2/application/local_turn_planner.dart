@@ -62,6 +62,11 @@ final class LocalTurnPlanner {
     if (companionCommand != null && companionCommand.usesCompanion) {
       rpg.actionMinutes(scenario, before, companionCommand);
     }
+    if (action.isPrivateInput) {
+      if (revision == 1) throw const FormatException('Begin the story before private input');
+      policy.validateAction(before, action);
+      return LocalTurnPlan(const [], before);
+    }
     final events = <WorldEvent>[];
     var current = before;
     void apply(Iterable<WorldEvent> next) {

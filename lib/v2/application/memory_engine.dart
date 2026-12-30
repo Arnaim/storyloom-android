@@ -58,6 +58,7 @@ final class MemoryEngine {
     required String narration,
     required Iterable<WorldEvent> observations,
   }) {
+    if (intent.action.isPrivateInput) return const [];
     final revision = intent.baseRevision + 1;
     final evidence = 'turn:${intent.requestId}';
     final records = <MemoryRecord>[];

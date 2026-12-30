@@ -3,7 +3,7 @@ import 'narrative_models.dart';
 import 'rpg_models.dart';
 import 'social_models.dart';
 
-enum PlayerActionKind { opening, say, act, continueStory, wait, move, rpg }
+enum PlayerActionKind { opening, say, act, continueStory, wait, move, rpg, think, ooc, mixed }
 
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
@@ -50,6 +50,57 @@ final class PlayerAction {
 
   factory PlayerAction.act(String text) =>
       PlayerAction._(PlayerActionKind.act, _text(text), null, null);
+  factory PlayerAction.think(String text) =>
+      PlayerAction._(PlayerActionKind.think, _text(text), null, null);
+  factory PlayerAction.ooc(String text) =>
+      PlayerAction._(PlayerActionKind.ooc, _text(text), null, null);
+
+  /// Mixed mode is opt-in: only explicit quoted spans are audible.
+  /// Asterisks delimit physical actions; unmarked text is rejected.
+  factory PlayerAction.mixed(String text, {String? targetActorId}) {
+    final value = _text(text);
+    _mixedSpeech(value);
+    final target = targetActorId == null ? null
+        : PlayerAction.sayTo(targetActorId, 'speech').targetActorId;
+    return PlayerAction._(PlayerActionKind.mixed, value, null, null,
+      targetActorId: target);
+  }
+
+  bool get isPrivateInput =>
+      kind == PlayerActionKind.think || kind == PlayerActionKind.ooc;
+  bool get hasSpeech =>
+      kind == PlayerActionKind.say || kind == PlayerActionKind.mixed;
+  String? get spokenText => switch (kind) {
+    PlayerActionKind.say => text,
+    PlayerActionKind.mixed => _mixedSpeech(text),
+    _ => null,
+  };
+
+  static String _mixedSpeech(String value) {
+    final pattern = RegExp(r'(?:"([^"\n]+)"|“([^”\n]+)”|\*([^*\n]+)\*)');
+    final speech = <String>[];
+    var hasAction = false;
+    var end = 0;
+    for (final match in pattern.allMatches(value)) {
+      if (value.substring(end, match.start).trim().isNotEmpty) {
+        throw const FormatException('Use quotes for speech and asterisks for actions');
+      }
+      final said = match.group(1) ?? match.group(2);
+      final body = (said ?? match.group(3)!).trim();
+      if (body.isEmpty) throw const FormatException('Empty mixed input segment');
+      if (said != null) {
+        speech.add(body);
+      } else {
+        hasAction = true;
+      }
+      end = match.end;
+    }
+    if (value.substring(end).trim().isNotEmpty || !hasAction || speech.isEmpty) {
+      throw const FormatException('Mixed input needs both *action* and "speech"');
+    }
+    return speech.join('\n');
+  }
+
   factory PlayerAction.continueStory() =>
       PlayerAction._(PlayerActionKind.continueStory, 'Continue story', null, null);
 
@@ -113,6 +164,12 @@ final class PlayerAction {
           ? PlayerAction.act(requireText(data['text'], 'action'))
           : PlayerAction.chooseArc(requireText(data['arcId'], 'arc ID'),
               ArcChoice.values.byName(requireText(data['arcChoice'], 'arc choice'))),
+      PlayerActionKind.think => PlayerAction.think(requireText(data['text'], 'thought')),
+      PlayerActionKind.ooc => PlayerAction.ooc(requireText(data['text'], 'OOC instruction')),
+      PlayerActionKind.mixed => PlayerAction.mixed(
+          requireText(data['text'], 'mixed input'),
+          targetActorId: data['targetActorId'] == null ? null
+              : requireText(data['targetActorId'], 'target actor')),
       PlayerActionKind.continueStory => PlayerAction.continueStory(),
       PlayerActionKind.wait => PlayerAction.wait(requireInt(data['minutes'], 'minutes', min: 1)),
       PlayerActionKind.move => PlayerAction.move(requireText(data['destinationId'], 'destination')),

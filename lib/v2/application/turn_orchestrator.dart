@@ -116,7 +116,7 @@ final class TurnOrchestrator {
               usage: const AiUsage(), attempts: 0, estimatedInputTokens: 0);
       AiCompleted? extraction;
       final observationEvents = <WorldEvent>[];
-      if (intent.extractObservations && choice == null) {
+      if (intent.extractObservations && choice == null && !intent.action.isPrivateInput) {
         // Optional second call only. No implicit escalation or retry.
         final analysisRequest = context.extraction(intent, narration.text,
           socialActors: relationships.observableActors(scenario, planned),
@@ -139,7 +139,7 @@ final class TurnOrchestrator {
       }
       // Capture only completed, accepted draft evidence. No additional AI
       // request; memory and narration share the same atomic finalization.
-      if (choice == null) {
+      if (choice == null && !intent.action.isPrivateInput) {
         final memoryEvents = memory.capture(intent: intent, scenario: scenario,
           before: before, narration: narration.text, observations: observationEvents);
         events.addAll(memoryEvents);

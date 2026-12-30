@@ -162,6 +162,9 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     final label = switch (kind) {
       PlayerActionKind.say => 'Say',
       PlayerActionKind.act => 'Do',
+      PlayerActionKind.think => 'Think · private',
+      PlayerActionKind.ooc => 'OOC · not spoken',
+      PlayerActionKind.mixed => 'Mixed',
       PlayerActionKind.continueStory => 'Continue',
       PlayerActionKind.wait => 'Wait',
       PlayerActionKind.move => 'Travel',
@@ -198,7 +201,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                         turn.action,
                         style: _proseStyle(context)?.copyWith(
                           color: colors.onPrimaryContainer,
-                          fontStyle: kind == PlayerActionKind.act
+                          fontStyle: kind == PlayerActionKind.act || kind == PlayerActionKind.think
                               ? FontStyle.italic : FontStyle.normal,
                         ),
                       ),
@@ -413,11 +416,11 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   }
 
   PlayerActionKind? get _effectiveKind {
-    final allowed = _reader.allowedActions;
+    final allowed = _reader.textInputKinds;
     if (allowed.contains(_kind)) return _kind;
     if (allowed.contains(PlayerActionKind.say)) return PlayerActionKind.say;
     if (allowed.contains(PlayerActionKind.act)) return PlayerActionKind.act;
-    return null;
+    return allowed.firstOrNull;
   }
 
   String? get _sceneSpeaker {
@@ -924,29 +927,28 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (kind != null) ...[
-          if (allowed.contains(PlayerActionKind.say) &&
-              allowed.contains(PlayerActionKind.act))
-            SegmentedButton<PlayerActionKind>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: PlayerActionKind.say,
-                  icon: Icon(Icons.chat_bubble_outline, size: 18),
-                  label: Text('Say'),
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              for (final mode in _reader.textInputKinds)
+                ChoiceChip(
+                  key: ValueKey('reader-mode-${mode.name}'),
+                  label: Text(switch (mode) {
+                    PlayerActionKind.say => 'Say',
+                    PlayerActionKind.act => 'Do',
+                    PlayerActionKind.think => 'Think',
+                    PlayerActionKind.ooc => 'OOC',
+                    PlayerActionKind.mixed => 'Mixed',
+                    _ => mode.name,
+                  }),
+                  selected: kind == mode,
+                  onSelected: enabled ? (_) => setState(() => _kind = mode) : null,
                 ),
-                ButtonSegment(
-                  value: PlayerActionKind.act,
-                  icon: Icon(Icons.touch_app_outlined, size: 18),
-                  label: Text('Do'),
-                ),
-              ],
-              selected: {kind},
-              onSelectionChanged: enabled
-                  ? (value) => setState(() => _kind = value.single)
-                  : null,
-            ),
+            ],
+          ),
           const SizedBox(height: 8),
-          if (kind == PlayerActionKind.say && targets.isNotEmpty) ...[
+          if ((kind == PlayerActionKind.say || kind == PlayerActionKind.mixed) && targets.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               key: ValueKey('reader-listener-${_reader.visibleRevision}'),
               initialValue: selectedTarget,
@@ -982,12 +984,20 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             maxLength: 8000,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: kind == PlayerActionKind.say
-                  ? 'Your words'
-                  : 'Your action',
-              hintText: kind == PlayerActionKind.say
-                  ? 'What do you say?'
-                  : 'What do you do?',
+              labelText: switch (kind) {
+                PlayerActionKind.say => 'Your words',
+                PlayerActionKind.think => 'Private thought',
+                PlayerActionKind.ooc => 'Out-of-character instruction',
+                PlayerActionKind.mixed => 'Dialogue and actions',
+                _ => 'Your action',
+              },
+              hintText: switch (kind) {
+                PlayerActionKind.say => 'What do you say?',
+                PlayerActionKind.think => 'Only you and the AI know this.',
+                PlayerActionKind.ooc => 'How should the AI portray the story?',
+                PlayerActionKind.mixed => '*I smile.* "Hello."',
+                _ => 'What do you do?',
+              },
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               counterText: '',
             ),
@@ -1001,7 +1011,13 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               onPressed: enabled && value.text.trim().isNotEmpty ? _send : null,
               icon: const Icon(Icons.arrow_upward, size: 18),
               label: Text(
-                kind == PlayerActionKind.say ? 'Send words' : 'Take action',
+                switch (kind) {
+                  PlayerActionKind.say => 'Send words',
+                  PlayerActionKind.think => 'Think privately',
+                  PlayerActionKind.ooc => 'Send OOC',
+                  PlayerActionKind.mixed => 'Send mixed input',
+                  _ => 'Take action',
+                },
               ),
             ),
           ),

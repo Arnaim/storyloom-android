@@ -219,6 +219,7 @@ final class ReaderController extends ChangeNotifier {
   }
 
   Set<PlayerActionKind> get allowedActions => _policy?.allowedActions ?? const {};
+  Set<PlayerActionKind> get textInputKinds => _policy?.textInputKinds ?? const {};
 
   List<ScenarioEntity> get travelDestinations {
     if (_travelDestinations != null) return _travelDestinations!;
@@ -758,7 +759,10 @@ final class ReaderController extends ChangeNotifier {
               ? PlayerAction.say(text)
               : PlayerAction.sayTo(targetActorId, text),
         PlayerActionKind.act => PlayerAction.act(text),
-        _ => throw const FormatException('Text requires a Say or Do action'),
+        PlayerActionKind.think => PlayerAction.think(text),
+        PlayerActionKind.ooc => PlayerAction.ooc(text),
+        PlayerActionKind.mixed => PlayerAction.mixed(text, targetActorId: targetActorId),
+        _ => throw const FormatException('Unsupported text input mode'),
       };
       return await submit(action);
     } catch (failure) {

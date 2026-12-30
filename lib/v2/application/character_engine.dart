@@ -83,7 +83,7 @@ final class CharacterEngine {
   }
 
   String? dialogueTarget(WorldState state, PlayerAction action, {String? focusActorId}) {
-    if (action.kind != PlayerActionKind.say) return null;
+    if (!action.hasSpeech) return null;
     final explicit = action.targetActorId;
     if (explicit != null) {
       if (!state.characters.containsKey(explicit) || !canConverse(state, 'player', explicit)) {
@@ -153,7 +153,7 @@ final class CharacterEngine {
       focusActorId: policy.focusedActorId(planned, action));
     if (target != null) {
       final root = 'speech:$requestId:player';
-      final claim = memoryExcerpt(action.text, 800);
+      final claim = memoryExcerpt(action.spokenText!, 800);
       events.add(WorldEvent.recordKnowledge(KnowledgeRecord(
         id: root, holderId: 'player', claim: claim, source: evidence,
         confidence: 100, origin: KnowledgeOrigin.witnessed,
