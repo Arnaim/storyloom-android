@@ -186,6 +186,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('live chat preserves accepted player and AI exchanges in order', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    harness.gateway.onGenerate = (_, _) => _reply('Ari smiles. Hello!');
+    await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), 'Hello, Ari.');
+    await _tapKey(tester, 'reader-send');
+    final earlier = find.byKey(const ValueKey('reader-reply-1'));
+    final action = find.byKey(const ValueKey('reader-player-bubble-2'));
+    final latest = find.byKey(const ValueKey('reader-accepted'));
+    expect(earlier, findsOneWidget);
+    expect(action, findsOneWidget);
+    expect(latest, findsOneWidget);
+    expect(tester.getTopLeft(earlier).dy, lessThan(tester.getTopLeft(action).dy));
+    expect(tester.getTopLeft(action).dy, lessThan(tester.getTopLeft(latest).dy));
+    expect(find.descendant(of: action, matching: find.text('Hello, Ari.')), findsOneWidget);
+    expect(find.text('Ari smiles. Hello!'), findsOneWidget);
+    final saved = await tester.runAsync(() => harness.repo.history(id));
+    expect(saved!.last.playerAction!.kind, PlayerActionKind.say);
+    expect(saved.last.narration, 'Ari smiles. Hello!');
+    await _tapKey(tester, 'reader-previous-scene');
+    expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsNothing);
+    expect(find.text('Ari smiles. Hello!'), findsNothing);
+    await _tapKey(tester, 'reader-return-latest');
+    expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('direct scene navigation is read-only and composer returns at latest', (tester) async {
     final (harness, id) = await _mount(tester, acceptedTurns: 3);
     final calls = harness.gateway.calls.length;

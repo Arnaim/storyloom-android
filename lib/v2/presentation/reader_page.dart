@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../application/timeline_repository.dart';
 import '../domain/player_action.dart';
 import 'material_compat.dart';
 import 'reader_controller.dart';
@@ -27,6 +28,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _composerKey = GlobalKey();
+  final _latestExchangeKey = GlobalKey();
   int? _lastSceneRevision;
   String? _lastSceneTimeline;
   bool _navigating = false;
@@ -82,8 +84,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     }
   }
 
-  /// Move to the beginning of a newly accepted or deliberately inspected
-  /// scene, never on streaming deltas, typing, or preference changes.
+  /// Follow newly accepted exchanges, but keep historical inspection at the
+  /// beginning of its checkpoint. Never jump on typing or streaming deltas.
   void _sceneChanged() {
     if (_reader.head == null || _reader.isLoading) return;
     final timeline = _reader.timelineId;
@@ -96,7 +98,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           timeline != _reader.timelineId || revision != _reader.visibleRevision) {
         return;
       }
-      _scroll.jumpTo(0);
+      final target = _latestExchangeKey.currentContext;
+      if (!_reader.isHistorical && revision > 1 && target != null) {
+        unawaited(Scrollable.ensureVisible(target, alignment: 0));
+      } else {
+        _scroll.jumpTo(0);
+      }
     });
   }
 
@@ -127,6 +134,98 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     return Theme.of(context).textTheme.bodyLarge?.copyWith(
       fontSize: preferences.readerFontSize.toDouble(),
       height: preferences.readerLineSpacing,
+    );
+  }
+
+  /// Only display a contiguous, bounded suffix of the active timeline. The
+  /// journal still provides access to every earlier checkpoint. Never show a
+  /// separate journal page as if it were the live conversation.
+  List<TurnCommit> get _recentExchanges {
+    final current = _reader.visibleTurn;
+    if (current == null) return const [];
+    if (_reader.isHistorical) return [current];
+    final result = <TurnCommit>[current];
+    var expected = current.expectedRevision - 1;
+    for (final turn in _reader.history.reversed) {
+      if (turn.expectedRevision >= current.expectedRevision) continue;
+      if (turn.expectedRevision != expected || result.length >= 12) break;
+      result.add(turn);
+      expected--;
+    }
+    return result.reversed.toList(growable: false);
+  }
+
+  Widget _exchange(BuildContext context, TurnCommit turn, {required bool latest}) {
+    final colors = Theme.of(context).colorScheme;
+    final kind = turn.playerAction?.kind;
+    final label = switch (kind) {
+      PlayerActionKind.say => 'Say',
+      PlayerActionKind.act => 'Do',
+      PlayerActionKind.continueStory => 'Continue',
+      PlayerActionKind.wait => 'Wait',
+      PlayerActionKind.move => 'Travel',
+      PlayerActionKind.rpg => 'Action',
+      _ => 'Action',
+    };
+    final revision = turn.expectedRevision + 1;
+    final showAction = kind != PlayerActionKind.opening &&
+        !(turn.expectedRevision == 0 && kind == null);
+    return Column(
+      key: latest ? _latestExchangeKey : ValueKey('reader-exchange-$revision'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showAction) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: FractionallySizedBox(
+              widthFactor: 0.88,
+              child: DecoratedBox(
+                key: ValueKey('reader-player-bubble-$revision'),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: colors.onPrimaryContainer)),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        turn.action,
+                        style: _proseStyle(context)?.copyWith(
+                          color: colors.onPrimaryContainer,
+                          fontStyle: kind == PlayerActionKind.act
+                              ? FontStyle.italic : FontStyle.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: SelectableText(
+              turn.narration,
+              key: latest ? const ValueKey('reader-accepted')
+                  : ValueKey('reader-reply-$revision'),
+              style: _proseStyle(context)?.copyWith(color: colors.onSurface),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
     );
   }
 
@@ -551,12 +650,17 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                   ),
                                 ),
                             const SizedBox(height: 10),
-                            if (_reader.acceptedNarration.isNotEmpty)
-                              SelectableText(
-                                _reader.acceptedNarration,
-                                key: const ValueKey('reader-accepted'),
-                                style: _proseStyle(context),
-                              )
+                            if (_reader.visibleTurn != null) ...[
+                              if (!_reader.isHistorical &&
+                                  _recentExchanges.first.expectedRevision > 0)
+                                Text(
+                                  'Recent conversation · earlier turns in the journal',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              for (final turn in _recentExchanges)
+                                _exchange(context, turn,
+                                  latest: identical(turn, _reader.visibleTurn)),
+                            ]
                             else
                               Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -736,7 +840,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(12),
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                    Text('Your next move', style: Theme.of(context).textTheme.titleMedium),
+                                    Text('Reply', style: Theme.of(context).textTheme.titleMedium),
                                     const SizedBox(height: 8),
                                     _composer(context),
                                   ]),
