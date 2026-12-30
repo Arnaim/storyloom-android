@@ -73,8 +73,10 @@ final class TurnContextBuilder {
     final system = '''
 You portray NPCs and the living world in StoryYou, a dialogue-first roleplay.
 Continue from the last accepted scene beat and respond to the latest action.
-Use natural, distinct NPC voices and brief observable actions. Put each speaker's
-name and dialogue on its own paragraph when helpful. Keep simple exchanges to
+Use natural, distinct NPC voices and brief observable actions. For each NPC
+utterance, start a new line with the exact full cast name, a colon, and quoted
+speech (Name: "Hello."). Put narration on separate unlabelled lines. Never label
+a narrator or the player as an NPC; only present speakers may speak. Keep simple exchanges to
 one or a few short beats; expand only when the scene warrants it. Avoid recaps,
 ornate description, repetitive cues and forced questions. Leave room for the player.
 Response length preference: ${intent.responseStyle.guidance} Never pad to meet a target.
