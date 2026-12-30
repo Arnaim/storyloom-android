@@ -42,6 +42,21 @@ void main() {
     }
   });
 
+  test('response style persists without changing provider output caps', () {
+    final old = SessionPreferences(maxOutputTokens: 2048).toJson();
+    expect(old.containsKey('responseStyle'), isFalse);
+    final defaults = SessionPreferences.fromJson(old);
+    expect(defaults.responseStyle, ResponseStyle.balanced);
+    for (final style in ResponseStyle.values) {
+      final saved = defaults.copyWith(responseStyle: style);
+      final restored = SessionPreferences.fromJson(saved.toJson());
+      expect(restored.responseStyle, style);
+      expect(restored.maxOutputTokens, 2048);
+    }
+    expect(() => SessionPreferences.fromJson({...old, 'responseStyle': 'bad'}),
+        throwsFormatException);
+  });
+
   test('daily app limits preserve M11 preferences and reject invalid caps', () {
     final before = SessionPreferences().toJson()
       ..remove('dailyCallLimit')

@@ -22,6 +22,7 @@ final class TurnIntent {
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
+    this.responseStyle = ResponseStyle.balanced,
     int simulationRulesVersion = legacySimulationRulesVersion,
   }) : simulationRulesVersion = requireSimulationRulesVersion(simulationRulesVersion),
        requestId = requireText(requestId, 'request ID'),
@@ -53,6 +54,7 @@ final class TurnIntent {
   final int inputTokenBudget;
   final int maxOutputTokens;
   final double temperature;
+  final ResponseStyle responseStyle;
   final int simulationRulesVersion;
   String get targetId => branchId ?? sourceId;
   int get baseRevision => branchRevision ?? expectedHead;
@@ -63,6 +65,7 @@ final class TurnIntent {
     'profile': profile.toJson(), 'branchId': branchId, 'branchRevision': branchRevision,
     'extractObservations': extractObservations, 'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens, 'temperature': temperature,
+    if (responseStyle != ResponseStyle.balanced) 'responseStyle': responseStyle.name,
     if (simulationRulesVersion != legacySimulationRulesVersion)
       'simulationRulesVersion': simulationRulesVersion,
   };
@@ -82,6 +85,8 @@ final class TurnIntent {
       inputTokenBudget: requireInt(json['inputTokenBudget'], 'input budget', min: 1),
       maxOutputTokens: requireInt(json['maxOutputTokens'], 'output budget', min: 1),
       temperature: (json['temperature'] as num).toDouble(),
+      responseStyle: json.containsKey('responseStyle')
+          ? ResponseStyle.decode(json['responseStyle']) : ResponseStyle.balanced,
       simulationRulesVersion: requireSimulationRulesVersion(
         json['simulationRulesVersion'] ?? legacySimulationRulesVersion),
     );

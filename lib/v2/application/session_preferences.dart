@@ -15,6 +15,7 @@ final class SessionPreferences {
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
+    this.responseStyle = ResponseStyle.balanced,
     this.dailyCallLimit = 0,
     this.dailyTokenLimit = 0,
   }) {
@@ -49,6 +50,7 @@ final class SessionPreferences {
   final int inputTokenBudget;
   final int maxOutputTokens;
   final double temperature;
+  final ResponseStyle responseStyle;
 
   /// Optional local caps; zero leaves that cap disabled. Provider quotas are
   /// independent and may be lower. Usage days are measured in UTC.
@@ -67,6 +69,7 @@ final class SessionPreferences {
     int? inputTokenBudget,
     int? maxOutputTokens,
     double? temperature,
+    ResponseStyle? responseStyle,
     int? dailyCallLimit,
     int? dailyTokenLimit,
   }) => SessionPreferences(
@@ -80,6 +83,7 @@ final class SessionPreferences {
     inputTokenBudget: inputTokenBudget ?? this.inputTokenBudget,
     maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
     temperature: temperature ?? this.temperature,
+    responseStyle: responseStyle ?? this.responseStyle,
     dailyCallLimit: dailyCallLimit ?? this.dailyCallLimit,
     dailyTokenLimit: dailyTokenLimit ?? this.dailyTokenLimit,
   );
@@ -97,6 +101,7 @@ final class SessionPreferences {
     'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens,
     'temperature': temperature,
+    if (responseStyle != ResponseStyle.balanced) 'responseStyle': responseStyle.name,
     'dailyCallLimit': dailyCallLimit,
     'dailyTokenLimit': dailyTokenLimit,
   };
@@ -115,6 +120,7 @@ final class SessionPreferences {
       'inputTokenBudget',
       'maxOutputTokens',
       'temperature',
+      'responseStyle',
       'dailyCallLimit',
       'dailyTokenLimit',
     };
@@ -142,6 +148,8 @@ final class SessionPreferences {
       inputTokenBudget: requireInt(data['inputTokenBudget'], 'input budget'),
       maxOutputTokens: requireInt(data['maxOutputTokens'], 'output limit'),
       temperature: (data['temperature'] as num).toDouble(),
+      responseStyle: data.containsKey('responseStyle')
+          ? ResponseStyle.decode(data['responseStyle']) : ResponseStyle.balanced,
       dailyCallLimit: requireInt(
         data['dailyCallLimit'] ?? 0,
         'daily call limit',

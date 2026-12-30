@@ -76,6 +76,7 @@ Use natural, distinct NPC voices and brief observable actions. Put each speaker'
 name and dialogue on its own paragraph when helpful. Keep simple exchanges to
 one or a few short beats; expand only when the scene warrants it. Avoid recaps,
 ornate description, repetitive cues and forced questions. Leave room for the player.
+Response length preference: ${intent.responseStyle.guidance} Never pad to meet a target.
 Respect the explicit action type: say is spoken dialogue; act is not speech.
 For act, NPCs may react only to what they can reasonably perceive, never to
 unspoken thoughts, hidden intentions or secret actions they did not witness.

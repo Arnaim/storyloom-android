@@ -27,12 +27,14 @@ final class ReaderRequestOptions {
     this.inputTokenBudget = 8000,
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
+    this.responseStyle = ResponseStyle.balanced,
   });
   final AiProfile? profile;
   final bool extractObservations;
   final int inputTokenBudget;
   final int maxOutputTokens;
   final double temperature;
+  final ResponseStyle responseStyle;
 }
 
 final class ReaderCastEntry {
@@ -733,6 +735,7 @@ final class ReaderController extends ChangeNotifier {
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,
         temperature: settings.temperature,
+        responseStyle: settings.responseStyle,
       );
       return await _run(intent);
     } catch (failure) {
@@ -823,6 +826,7 @@ final class ReaderController extends ChangeNotifier {
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,
         temperature: settings.temperature,
+        responseStyle: settings.responseStyle,
       );
       if (_disposed || _cancelRequested) {
         _phase = ReaderPhase.cancelled;

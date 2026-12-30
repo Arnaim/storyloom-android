@@ -57,6 +57,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           inputTokenBudget: preferences.inputTokenBudget,
           maxOutputTokens: preferences.maxOutputTokens,
           temperature: preferences.temperature,
+          responseStyle: preferences.responseStyle,
         );
       },
       newId: widget.session.newId,

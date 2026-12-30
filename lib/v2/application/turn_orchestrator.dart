@@ -237,6 +237,7 @@ final class TurnOrchestrator {
     int inputTokenBudget = 8000,
     int maxOutputTokens = 1024,
     double temperature = 0.8,
+    ResponseStyle responseStyle = ResponseStyle.balanced,
   }) async {
     if (replaceRevision < 1 || replaceRevision > expectedHead) {
       throw const FormatException('Invalid revision to replace');
@@ -250,6 +251,7 @@ final class TurnOrchestrator {
       branchRevision: replaceRevision - 1, action: action, profile: profile,
       extractObservations: extractObservations, inputTokenBudget: inputTokenBudget,
       maxOutputTokens: maxOutputTokens, temperature: temperature,
+      responseStyle: responseStyle,
       simulationRulesVersion: previous.simulationRulesVersion);
   }
 }

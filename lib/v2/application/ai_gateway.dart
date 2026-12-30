@@ -10,6 +10,24 @@ enum AiTask { narration, extraction, summary, character, connectionTest }
 
 enum AiOutput { text, jsonObject }
 
+/// Soft narration targets, independent of the provider's hard output cap.
+enum ResponseStyle {
+  conversational('Conversational', 'Usually 30–90 words; a brief line or reaction can be shorter.'),
+  balanced('Balanced', 'Usually 80–180 words; simple exchanges should be much shorter.'),
+  immersive('Immersive', 'Up to roughly 200–350 words when appropriate; do not pad a simple exchange.');
+
+  const ResponseStyle(this.label, this.guidance);
+  final String label;
+  final String guidance;
+
+  static ResponseStyle decode(Object? value) {
+    for (final style in values) {
+      if (style.name == value) return style;
+    }
+    throw const FormatException('Invalid response style');
+  }
+}
+
 /// Hard local ceilings, independent of provider-specific tokenization.
 abstract final class AiLimits {
   static const maxEndpointChars = 2048;
