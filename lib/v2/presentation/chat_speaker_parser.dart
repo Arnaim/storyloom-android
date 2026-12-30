@@ -48,7 +48,8 @@ List<ChatSpeakerSegment> parseChatSpeakers(String text, Map<String, String> name
     // Explicit, uniquely identified speaker labels may contain normal
     // speech or quoted speech with inline *actions*. Unfinished quotes
     // stay prose rather than being mistaken for a complete utterance.
-    if (dialogue.isEmpty ||
+    final audible = dialogue.replaceAll(RegExp(r'\*[^*]+\*'), '').trim();
+    if (audible.isEmpty ||
         (dialogue.startsWith('"') && !dialogue.substring(1).contains('"')) ||
         (dialogue.startsWith('“') && !dialogue.contains('”'))) {
       pending.add(line);

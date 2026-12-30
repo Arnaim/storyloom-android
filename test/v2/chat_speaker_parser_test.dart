@@ -35,6 +35,7 @@ void main() {
     final result = parseChatSpeakers('Ari: Hello!\nBo: *She waves.* "Hi!"', cast);
     expect(result.map((s) => s.actorId), ['npc:a', 'npc:b']);
     expect(result.last.text, '*She waves.* "Hi!"');
+    expect(parseChatSpeakers('Ari: *She waves.*', cast).single.actorId, isNull);
   });
 
   test('speaker presence uses checkpoint locations, not the player listener', () {

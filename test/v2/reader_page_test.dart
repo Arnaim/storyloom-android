@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyyou/v2/presentation/storyyou_style.dart';
 import 'package:storyyou/v2/infrastructure/built_ins/unhurried_road.dart';
+import 'package:storyyou/v2/infrastructure/built_in_scenario_catalog.dart';
 import 'package:storyyou/v2/presentation/reader_scene_artwork.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/turn_journal.dart';
@@ -61,6 +62,7 @@ Future<(PresentationHarness, String)> _mount(
   ScenarioDefinition? scenario,
   bool configured = true,
   String? openingReply,
+  bool installBuiltIns = false,
   double textScale = 1,
   double keyboard = 0,
 }) async {
@@ -68,7 +70,7 @@ Future<(PresentationHarness, String)> _mount(
   final profile = _profile();
   final harness = (await tester.runAsync(
     () => createPresentationHarness(
-      scenarios: [selected],
+      scenarios: installBuiltIns ? [] : [selected],
       preferences: SessionPreferences(profile: configured ? profile : null),
     ),
   ))!;
@@ -77,6 +79,7 @@ Future<(PresentationHarness, String)> _mount(
     harness.gateway.onGenerate = (_, _) => _reply(openingReply);
   }
   final id = (await tester.runAsync(() async {
+    if (installBuiltIns) await harness.repo.scenarios.installBuiltIns();
     final head = await harness.session.createAdventure(
       selected,
       mode: ExperienceMode.story,
@@ -217,6 +220,31 @@ void main() {
     expect(find.text('Ari smiles. Hello!'), findsNothing);
     await _tapKey(tester, 'reader-return-latest');
     expect(find.byKey(const ValueKey('reader-player-bubble-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('built-in opening shows its prologue and typed travel changes the actual backdrop', (tester) async {
+    await tester.runAsync(() => StoryArtBundle.available);
+    final story = BuiltInScenarioCatalog.load().firstWhere((s) => s.id == 'legacy:unhurried-road');
+    final (harness, id) = await _mount(tester, acceptedTurns: 1,
+      scenario: story, installBuiltIns: true,
+      openingReply: 'Lyra Vey: "Good morning."');
+    final intro = find.byKey(const ValueKey('reader-prologue'));
+    expect(intro, findsOneWidget);
+    expect(tester.widget<SelectableText>(intro).data, contains('Bramblegate Waystation'));
+    expect(find.byKey(const ValueKey('reader-speaker-npc:lyra')), findsOneWidget);
+    harness.gateway.onGenerate = (_, _) => _reply('*The market stalls are open.*');
+    await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), '*I walk to Copperleaf Market.*');
+    await _tapKey(tester, 'reader-send');
+    final state = (await tester.runAsync(() => harness.repo.head(id)))!.state;
+    expect(state.actorLocations['player'], 'loc:market');
+    final turns = (await tester.runAsync(() => harness.repo.history(id)))!;
+    expect(turns.last.playerAction!.typedTravel, isTrue);
+    final bg = tester.widget<Image>(find.byKey(const ValueKey('reader-fixed-background')));
+    expect((bg.image as ResizeImage).imageProvider,
+      isA<AssetImage>().having((image) => image.assetName, 'asset',
+        'assets/storyloom_v2/unhurried/bg_market.webp'));
     expect(tester.takeException(), isNull);
   });
 
