@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../application/ai_gateway.dart';
 import '../application/ai_usage.dart';
+import '../application/narration_validator.dart';
 import '../application/adventure_backup_store.dart';
 import '../application/scenario_authoring_service.dart';
 import '../application/scenario_catalog.dart';
@@ -194,6 +195,15 @@ final class StoryYouSession extends ChangeNotifier {
 /// No raw provider responses, file contents, secret-store values or stack
 /// traces enter product error messages.
 String safeUiError(Object failure) {
+  if (failure is NarrationRejected) {
+    final reason = switch (failure.reason) {
+      NarrationRejection.playerSpeech => 'The AI tried to speak for your character.',
+      NarrationRejection.absentSpeaker => 'The AI gave dialogue to a character confirmed elsewhere.',
+      NarrationRejection.repeatedScene => 'The AI repeated the previous scene instead of continuing.',
+      NarrationRejection.metadata => 'The AI returned internal metadata instead of a story reply.',
+    };
+    return '$reason Your saved chat is unchanged. Retry or revise your message.';
+  }
   if (failure is AdventureBackupConflict) {
     return switch (failure.kind) {
       AdventureBackupConflictKind.namespace => 'That restore destination already exists. Choose the backup again to make a fresh copy. Existing adventures were preserved.',

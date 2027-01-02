@@ -1,6 +1,7 @@
 import '../domain/json_value.dart';
 import '../domain/player_action.dart';
 import '../domain/simulation_models.dart';
+import '../domain/story_guidance.dart';
 import '../domain/world_state.dart';
 import 'ai_gateway.dart';
 import 'timeline_repository.dart';
@@ -23,7 +24,11 @@ final class TurnIntent {
     this.maxOutputTokens = 1024,
     this.temperature = 0.8,
     int simulationRulesVersion = legacySimulationRulesVersion,
-  }) : simulationRulesVersion = requireSimulationRulesVersion(simulationRulesVersion),
+    String? storyNote,
+    String? rewriteDirection,
+  }) : storyNote = normalizeStoryGuidance(storyNote),
+       rewriteDirection = normalizeStoryGuidance(rewriteDirection),
+       simulationRulesVersion = requireSimulationRulesVersion(simulationRulesVersion),
        requestId = requireText(requestId, 'request ID'),
        sourceId = requireText(sourceId, 'source timeline ID'),
        expectedHead = requireInt(expectedHead, 'expected head'),
@@ -33,6 +38,7 @@ final class TurnIntent {
         (this.branchId?.length ?? 0) > 128 ||
         (this.branchId == null) != (forkRevision == null) ||
         this.branchId == sourceId ||
+        (this.rewriteDirection != null && (this.branchId == null || action.arcChoice != null)) ||
         (forkRevision != null && (forkRevision < 0 || forkRevision >= expectedHead)) ||
         inputTokenBudget < 1 || inputTokenBudget > 1000000 ||
         maxOutputTokens < 1 || maxOutputTokens > 32768 ||
@@ -54,6 +60,8 @@ final class TurnIntent {
   final int maxOutputTokens;
   final double temperature;
   final int simulationRulesVersion;
+  final String? storyNote;
+  final String? rewriteDirection;
   String get targetId => branchId ?? sourceId;
   int get baseRevision => branchRevision ?? expectedHead;
 
@@ -63,6 +71,8 @@ final class TurnIntent {
     'profile': profile.toJson(), 'branchId': branchId, 'branchRevision': branchRevision,
     'extractObservations': extractObservations, 'inputTokenBudget': inputTokenBudget,
     'maxOutputTokens': maxOutputTokens, 'temperature': temperature,
+    if (storyNote != null) 'storyNote': storyNote,
+    if (rewriteDirection != null) 'rewriteDirection': rewriteDirection,
     if (simulationRulesVersion != legacySimulationRulesVersion)
       'simulationRulesVersion': simulationRulesVersion,
   };
@@ -82,6 +92,8 @@ final class TurnIntent {
       inputTokenBudget: requireInt(json['inputTokenBudget'], 'input budget', min: 1),
       maxOutputTokens: requireInt(json['maxOutputTokens'], 'output budget', min: 1),
       temperature: (json['temperature'] as num).toDouble(),
+      storyNote: json['storyNote'] as String?,
+      rewriteDirection: json['rewriteDirection'] as String?,
       simulationRulesVersion: requireSimulationRulesVersion(
         json['simulationRulesVersion'] ?? legacySimulationRulesVersion),
     );

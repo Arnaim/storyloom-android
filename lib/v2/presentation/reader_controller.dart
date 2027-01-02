@@ -847,7 +847,26 @@ final class ReaderController extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> regenerate({int? revision, PlayerAction? editedAction}) async {
+  bool get canEditLatestMessage {
+    final action = _headTurn?.playerAction;
+    return canAct && action != null && action.arcChoice == null &&
+      action.socialGesture == null &&
+      (action.kind == PlayerActionKind.say || action.kind == PlayerActionKind.act);
+  }
+
+  Future<bool> editLatestMessage(String text) async {
+    if (!canEditLatestMessage || _disposed) return false;
+    try {
+      final previous = _headTurn!.playerAction!;
+      final edited = PlayerAction.roleplay(text, targetActorId: previous.targetActorId);
+      return await regenerate(editedAction: edited);
+    } catch (failure) {
+      return _inputFailure(failure);
+    }
+  }
+
+  Future<bool> regenerate({int? revision, PlayerAction? editedAction,
+      String? rewriteDirection}) async {
     final head = _head;
     final replace = revision ?? visibleRevision;
     if (_disposed ||
@@ -879,6 +898,7 @@ final class ReaderController extends ChangeNotifier {
         branchId: newId('branch'),
         profile: settings.profile!,
         editedAction: editedAction,
+        rewriteDirection: rewriteDirection,
         extractObservations: settings.extractObservations,
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,

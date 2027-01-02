@@ -5,12 +5,14 @@ import '../domain/narrative_models.dart';
 import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
 import '../domain/rpg_engine.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_event.dart';
 import '../domain/world_simulation.dart';
 import 'ai_gateway.dart';
 import 'character_engine.dart';
 import 'local_turn_planner.dart';
 import 'memory_engine.dart';
+import 'narration_validator.dart';
 import 'relationship_engine.dart';
 import 'timeline_repository.dart';
 import 'transcript_recall.dart';
@@ -142,6 +144,11 @@ final class TurnOrchestrator {
       }
       final events = acceptedPlan.events.toList();
       final planned = acceptedPlan.state;
+      if (choice == null && (usesNarrativeFirst(intent.action, intent.simulationRulesVersion) ||
+          intent.rewriteDirection != null)) {
+        const NarrationValidator().validate(scenario: scenario, before: before,
+          after: planned, action: intent.action, narration: narration.text, history: history);
+      }
       AiCompleted? extraction;
       final observationEvents = <WorldEvent>[];
       if (intent.extractObservations && choice == null) {
@@ -212,6 +219,7 @@ final class TurnOrchestrator {
 
   String _code(Object error) {
     if (error is AiFailure) return 'ai.${error.kind.name}';
+    if (error is NarrationRejected) return 'narration.${error.reason.name}';
     if (error is RevisionConflict) return 'revisionConflict';
     if (error is RequestConflict) return 'requestConflict';
     if (error is FormatException || error is ArgumentError || error is TypeError) {
@@ -261,6 +269,8 @@ final class TurnOrchestrator {
     required String branchId,
     required AiProfile profile,
     PlayerAction? editedAction,
+    String? rewriteDirection,
+    String? storyNote,
     bool extractObservations = false,
     int inputTokenBudget = 8000,
     int maxOutputTokens = 1024,
@@ -278,6 +288,8 @@ final class TurnOrchestrator {
       branchRevision: replaceRevision - 1, action: action, profile: profile,
       extractObservations: extractObservations, inputTokenBudget: inputTokenBudget,
       maxOutputTokens: maxOutputTokens, temperature: temperature,
-      simulationRulesVersion: previous.simulationRulesVersion);
+      storyNote: storyNote, rewriteDirection: rewriteDirection,
+      simulationRulesVersion: editedAction?.isRoleplay == true
+          ? narrativeSimulationRulesVersion : previous.simulationRulesVersion);
   }
 }

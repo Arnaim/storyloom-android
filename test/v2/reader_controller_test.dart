@@ -246,6 +246,19 @@ void main() {
     expect(harness.gateway.calls, hasLength(count));
   });
 
+  test('edit and correction replace a reply inside one visible chat', () async {
+    await reader.submit(PlayerAction.opening());
+    expect(await reader.submitRoleplay('Will you help?'), isTrue);
+    harness.gateway.onGenerate = (_, _) => _reply('Ari considers your question.');
+    expect(await reader.editLatestMessage('May I ask a question?'), isTrue);
+    expect(reader.chatHistory.last.action, 'May I ask a question?');
+    expect(await reader.regenerate(rewriteDirection: 'Let Ari answer directly.'), isTrue);
+    expect(reader.chatHistory.last.action, 'May I ask a question?');
+    expect(reader.chatHistory, hasLength(2));
+    expect((await harness.repo.listChats()), hasLength(1));
+    expect(harness.gateway.calls.last.messages.last.text, contains('Let Ari answer directly.'));
+  });
+
   test('failed turns keep accepted narration and reopening never retries automatically', () async {
     await reader.submit(PlayerAction.opening());
     final before = canonicalJson(reader.head!.state.toJson());

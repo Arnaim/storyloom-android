@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/character_engine.dart';
 import 'package:storyyou/v2/application/memory_engine.dart';
+import 'package:storyyou/v2/application/narration_validator.dart';
 import 'package:storyyou/v2/application/local_turn_planner.dart';
 import 'package:storyyou/v2/application/relationship_engine.dart';
 import 'package:storyyou/v2/application/timeline_repository.dart';
@@ -111,6 +112,49 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('invalid narrative replies never reach accepted history or memory', () async {
+    gateway.scripts.add(_reply('A quiet hall.'));
+    await engine.submit(intent('opening-validation', 0, action: PlayerAction.opening()));
+    final snapshot = canonicalJson((await repo.head('root')).state.toJson());
+    final request = TurnIntent(requestId: 'agency-violation', sourceId: 'root',
+      expectedHead: 1, action: PlayerAction.roleplay('No, I will not go.'),
+      profile: profile, simulationRulesVersion: narrativeSimulationRulesVersion);
+    gateway.scripts.add(_reply('Player: "Yes, I agree to go."'));
+    await expectLater(engine.submit(request), throwsA(isA<NarrationRejected>()
+      .having((e) => e.reason, 'reason', NarrationRejection.playerSpeech)));
+    expect(canonicalJson((await repo.head('root')).state.toJson()), snapshot);
+    expect((await repo.history('root')), hasLength(1));
+    expect((await repo.lookup(request.requestId))?.failureCode, 'narration.playerSpeech');
+    expect(gateway.calls, hasLength(2));
+    gateway.scripts.add(_reply('Ari: "Alright. You do not have to go."'));
+    final accepted = await engine.submit(request, retry: true);
+    expect(accepted.turn.narration, contains('do not have to go'));
+    expect(accepted.state.memories.containsKey('episode:agency-violation'), isTrue);
+    expect(gateway.calls, hasLength(3));
+  });
+
+  test('out-of-character rewrite guidance is journaled separately and never spoken', () async {
+    gateway.scripts.addAll([_reply('Opening.'), _reply('An unwanted event.')]);
+    await engine.submit(intent('opening-correction', 0, action: PlayerAction.opening()));
+    final original = TurnIntent(requestId: 'original-correction', sourceId: 'root',
+      expectedHead: 1, action: PlayerAction.roleplay('Can we talk?'), profile: profile,
+      simulationRulesVersion: narrativeSimulationRulesVersion);
+    await engine.submit(original);
+    final rewrite = await engine.regeneration(requestId: 'corrected', sourceId: 'root',
+      expectedHead: 2, replaceRevision: 2, branchId: 'corrected-branch', profile: profile,
+      rewriteDirection: 'Stay in the present conversation.');
+    expect(TurnIntent.fromJson(rewrite.toJson()).rewriteDirection, rewrite.rewriteDirection);
+    gateway.scripts.add(_reply('Ari: "Of course."'));
+    final accepted = await engine.submit(rewrite);
+    final payload = decodeObject(gateway.calls.last.messages.last.text);
+    expect(payload['rewriteDirection'], 'Stay in the present conversation.');
+    expect((payload['action'] as Map)['text'], 'Can we talk?');
+    expect(accepted.turn.action, original.action.text);
+    expect(accepted.state.memories['episode:corrected']?.text, isNot(contains('Stay in the present')));
+    expect((await repo.history('root')).last.narration, 'An unwanted event.');
+    expect((await repo.listChats()).single.id, 'corrected-branch');
   });
 
   test('long chat recalls exact older evidence without a second AI request', () async {

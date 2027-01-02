@@ -58,7 +58,7 @@ final class ContextPayloadBudget {
   /// Same fields and exact byte count as canonicalPayload, but place the
   /// conversation and current player intent last instead of alphabetically.
   String get narrationPayload {
-    const tail = ['recentTurns', 'action', 'roleplaySegments'];
+    const tail = ['recentTurns', 'storyNote', 'rewriteDirection', 'action', 'roleplaySegments'];
     final keys = _fields.keys.where((key) => !tail.contains(key)).toList()..sort();
     keys.addAll(tail.where(_fields.containsKey));
     return '{${keys.map((key) => _fields[key]!.json).join(',')}}';
