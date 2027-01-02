@@ -176,6 +176,12 @@ WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
         batch.insert('turns', turn);
       }
       await batch.commit(noResult: true);
+      // The exported selection, not arbitrary branch insertion order, is
+      // the active chat when the portable adventure is restored.
+      final activity = (await tx.rawQuery(
+        'SELECT COALESCE(MAX(activity_order), 0) + 1 AS next_activity FROM timelines')).single;
+      await tx.update('timelines', {'activity_order': activity['next_activity']},
+        where: 'id = ?', whereArgs: [prepared.ids[backup.selectedTimelineId]!]);
       return AdventureRestoreReceipt(adventureId: newAdventureId,
         selectedTimelineId: prepared.ids[backup.selectedTimelineId]!,
         timelineIds: prepared.ids, turnCount: backup.turnCount);

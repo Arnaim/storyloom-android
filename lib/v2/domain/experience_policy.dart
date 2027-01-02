@@ -307,7 +307,8 @@ final class ExperiencePolicy {
     if (action.kind == PlayerActionKind.opening || action.arcChoice != null) {
       return;
     }
-    if (!allowedActions.contains(action.kind)) {
+    if (!allowedActions.contains(action.kind) ||
+        (action.isRoleplay && action.hasSpeech && !allowedActions.contains(PlayerActionKind.say))) {
       throw const FormatException('Action is not allowed by this scenario');
     }
     final target = action.targetActorId;
