@@ -116,6 +116,28 @@ BEGIN SELECT RAISE(ABORT, 'test projection failure'); END
     expect((await repo.head('root')).revision, 1);
   });
 
+  test('chat previews reflect inherited accepted history, not a discarded future', () async {
+    await createRoot();
+    await repo.commit(turn('root', 'preview-first', 0, [],
+      narration: 'The archive opens at dawn.'));
+    await repo.commit(turn('root', 'preview-future', 1, [],
+      narration: 'The discarded future.'));
+    await repo.fork(parentId: 'root', revision: 1, newTimelineId: 'preview-branch');
+    var chats = await repo.listChats();
+    expect(chats.single.id, 'preview-branch');
+    expect(chats.single.lastReplyPreview, 'The archive opens at dawn.');
+    await repo.commit(turn('preview-branch', 'preview-next', 1, [],
+      narration: 'A new scene. ${List.filled(200, '🌸').join()}'));
+    chats = await repo.listChats();
+    expect(chats.single.lastReplyPreview, startsWith('A new scene.'));
+    expect(chats.single.lastReplyPreview!.runes.length, 161);
+    await repo.close();
+    repo = await SqliteTimelineRepository.open(factory: factory, path: path);
+    expect((await repo.listChats()).single.lastReplyPreview,
+      chats.single.lastReplyPreview);
+    expect((await repo.history('root')).last.narration, 'The discarded future.');
+  });
+
   test('chat notes persist, follow rewrites, and restore without crossing conversations', () async {
     await createRoot();
     await repo.saveStoryNote('root', '  Keep the pacing gentle.  ');

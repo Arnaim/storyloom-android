@@ -46,6 +46,15 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - A single editable 1600-code-unit narrator note belongs to each independent chat, not an NPC, chapter, or individual alternate path. It saves locally without advancing the story or calling a model. New requests snapshot it in the journal so exact retry is stable. Notes and rewrite directions are distinct from fictional input and subject to authored constraints. Notes survive reopening and portable backup/restore; legacy backups without the optional field still work. Older releases may reject note-bearing backups.
 - Added regression tests for invalid response rollback, one-chat replacement, correction separation and persistent notes. Need CI plus live model tests before release.
 
+## M8 — chat reader refinement (art and stories frozen)
+
+- Owner decision: preserve all current artwork, artwork rendering, and existing story content unchanged for the test release. The owner will supply replacement artwork and updated stories later. Do not rewrite scenarios or regenerate art as part of this rebuild.
+- Reader displays marked roleplay actions/thoughts in italic text and distinguishes player bubbles from narrator replies. Formatting is presentation-only and retains the exact transcript; unpaired and escaped markers remain literal. Text stays selectable.
+- Saved text-background opacity (0–100%, default 100%) changes only backing surfaces, not text opacity or artwork. The existing separate artwork preview and expansion behavior remain unchanged.
+- Normal reader navigation presents a continuous conversation; reviewing an earlier checkpoint is now an advanced menu action. Existing timeline tools remain available. Chat list previews use a bounded excerpt of the last accepted reply on the active ancestry, including inherited replies after a fork; no discarded future or new model call.
+- Regression tests cover preferences, presentation formatting, chat preview isolation and navigation. M8 build and device verification still required.
+- M9 is a test/adaptation audit using existing stories without rewriting them. M10 remains final live model and Android verification/release.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.

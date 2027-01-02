@@ -13,6 +13,7 @@ final class TimelineHead {
     required this.forkRevision,
     required this.revision,
     required this.state,
+    this.lastReplyPreview,
   });
 
   final String id;
@@ -21,6 +22,8 @@ final class TimelineHead {
   final int forkRevision;
   final int revision;
   final WorldState state;
+  /// Bounded accepted narration for the chat list; never persisted as state.
+  final String? lastReplyPreview;
 }
 
 /// Cheap branch navigation metadata. Loading a list of references never needs

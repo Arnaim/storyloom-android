@@ -235,13 +235,14 @@ CREATE TABLE turn_requests (
     return state;
   }
 
-  TimelineHead _head(Map<String, Object?> row) => TimelineHead(
+  TimelineHead _head(Map<String, Object?> row, {String? lastReplyPreview}) => TimelineHead(
     id: row['id'] as String,
     adventureId: row['adventure_id'] as String,
     parentId: row['parent_id'] as String?,
     forkRevision: row['fork_revision'] as int,
     revision: row['head_revision'] as int,
     state: _snapshot(row, 'head_json'),
+    lastReplyPreview: lastReplyPreview,
   );
 
   TimelineReference _reference(Map<String, Object?> row) => TimelineReference(
@@ -268,8 +269,8 @@ CREATE TABLE turn_requests (
   /// per conversation. Pre-v4 and imported paths use insertion order until
   /// their next accepted turn because older data contains no activity order.
   @override
-  Future<List<TimelineHead>> listChats() async => List.unmodifiable(
-    (await _db.rawQuery('''
+  Future<List<TimelineHead>> listChats() => _db.transaction((tx) async {
+    final rows = await tx.rawQuery('''
 SELECT ${_headColumns.map((c) => 't.$c').join(', ')}
 FROM timelines t
 WHERE t.id = (
@@ -279,8 +280,43 @@ WHERE t.id = (
   LIMIT 1
 )
 ORDER BY t.activity_order DESC, t.rowid DESC
-''')).map(_head),
-  );
+''');
+    final result = <TimelineHead>[];
+    for (final row in rows) {
+      final preview = await _latestChatPreview(tx, row);
+      result.add(_head(row, lastReplyPreview: preview));
+    }
+    return List.unmodifiable(result);
+  });
+
+  /// A fork with no local turns inherits its last reply from the exact
+  /// fork revision, never the parent's discarded future.
+  Future<String?> _latestChatPreview(DatabaseExecutor tx,
+      Map<String, Object?> start) async {
+    final revision = start['head_revision'] as int;
+    if (revision == 0) return null;
+    var row = start;
+    final visited = <String>{};
+    while (true) {
+      _checkRevision(row, revision);
+      if (!visited.add(row['id'] as String)) {
+        throw StateError('Timeline ancestry cycle');
+      }
+      if (revision > (row['fork_revision'] as int)) {
+        final rows = await tx.query('turns',
+          where: 'timeline_id = ? AND revision = ?',
+          whereArgs: [row['id'], revision], limit: 1);
+        if (rows.length != 1) throw StateError('Missing chat reply');
+        final accepted = _decodeTurn(rows.single);
+        if (accepted.playerAction?.arcChoice != null) return null;
+        final text = accepted.narration.trim().replaceAll(RegExp(r'\s+'), ' ');
+        final runes = text.runes;
+        return runes.length <= 160
+            ? text : '${String.fromCharCodes(runes.take(160))}…';
+      }
+      row = await _parent(tx, row, metadataOnly: true);
+    }
+  }
 
   @override
   Future<List<TimelineReference>> related(String adventureId) async {
