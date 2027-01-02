@@ -70,6 +70,24 @@ void main() {
     requestId: id, sourceId: 'root', expectedHead: rev, action: action, profile: profile,
   );
 
+  test('mixed roleplay shares only spoken words with the chosen listener', () {
+    final scenario = fixture();
+    final before = reduceWorld(initialized(scenario), [
+      WorldEvent.moveActor('player', 'location:hall'),
+    ]);
+    final action = PlayerAction.roleplay(
+      '*I hide my suspicion.* Are you alright? *I wonder if she lied.*',
+      targetActorId: 'npc:a',
+    );
+    final events = engine.planCommand(scenario, before,
+      action: action, revision: 2, requestId: 'mixed');
+    final after = reduceWorld(before, events);
+    expect(after.knowledge['speech:mixed:npc:a']!.claim, 'Are you alright?');
+    expect(after.memories['heard:mixed:npc:a']!.text, 'The player said: Are you alright?');
+    expect(after.knowledge.values.where((k) => k.holderId == 'npc:a')
+      .map((k) => k.claim).join(' '), isNot(contains('suspicion')));
+  });
+
   test('local cast takes priority over an absent mentioned actor', () {
     final scenario = fixture();
     final state = reduceWorld(initialized(scenario), [

@@ -36,6 +36,23 @@ void main() {
     expect(budget.estimatedInputTokens, exact(expected));
   });
 
+  test('narration puts the latest intent last without changing the token count', () {
+    final data = <String, Object?>{
+      'action': {'text': 'Where are we?'},
+      'roleplaySegments': [{'channel': 'speech', 'text': 'Where are we?'}],
+      'recentTurns': [{'action': 'Earlier question'}],
+      'cast': ['Ari'],
+    };
+    final budget = ContextPayloadBudget(system: system,
+      inputTokenBudget: 8000, requiredFields: data);
+    final prompt = budget.narrationPayload;
+    expect(aiUtf8Length(prompt), aiUtf8Length(budget.canonicalPayload));
+    expect(prompt.indexOf('"cast"'), lessThan(prompt.indexOf('"recentTurns"')));
+    expect(prompt.indexOf('"recentTurns"'), lessThan(prompt.indexOf('"action":{')));
+    expect(prompt.indexOf('"roleplaySegments"'), greaterThan(prompt.indexOf('"action":{')));
+    expect(budget.estimatedInputTokens, exact(data));
+  });
+
   test('mandatory context is rejected when undersized; optional rejection is atomic', () {
     final data = <String, Object?>{'a': 'complete action', 'b': 'পাঠ'};
     final limit = exact(data);

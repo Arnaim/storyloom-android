@@ -12,9 +12,16 @@ void main() {
     expect(segments[1].text, 'Are you okay?');
     final action = PlayerAction.roleplay(text, targetActorId: 'npc:ari');
     expect(action.kind, PlayerActionKind.act);
-    expect(action.targetActorId, isNull);
+    expect(action.targetActorId, 'npc:ari');
+    expect(action.spokenText, 'Are you okay?');
     expect(action.text, text);
     expect(PlayerAction.fromJson(action.toJson()).toJson(), action.toJson());
+  });
+
+  test('private narration is never addressed to the selected listener', () {
+    final action = PlayerAction.roleplay('*I wonder why.*', targetActorId: 'npc:ari');
+    expect(action.targetActorId, isNull);
+    expect(action.hasSpeech, isFalse);
   });
 
   test('ordinary speech can retain an explicit listener', () {

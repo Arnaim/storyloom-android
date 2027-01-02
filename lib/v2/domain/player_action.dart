@@ -22,6 +22,12 @@ final class PlayerAction {
   final RpgCommand? rpgCommand;
   final bool isRoleplay;
 
+  String get spokenText => isRoleplay
+      ? parseRoleplay(text).where((s) => s.channel == RoleplayChannel.speech)
+          .map((s) => s.text).join('\n')
+      : kind == PlayerActionKind.say ? text : '';
+  bool get hasSpeech => spokenText.isNotEmpty;
+
   /// Mixed messages remain one durable turn. Their entire text must never be
   /// passed into a character's spoken-knowledge or social-gesture pipeline.
   factory PlayerAction.roleplay(String text, {String? targetActorId}) {
@@ -34,8 +40,11 @@ final class PlayerAction {
       return PlayerAction._(speech.kind, speech.text, null, null,
         targetActorId: speech.targetActorId, isRoleplay: true);
     }
+    final containsSpeech = segments.any((s) => s.channel == RoleplayChannel.speech);
+    final target = containsSpeech && targetActorId != null
+        ? PlayerAction.sayTo(targetActorId, value).targetActorId : null;
     return PlayerAction._(PlayerActionKind.act, value, null, null,
-      isRoleplay: true);
+      targetActorId: target, isRoleplay: true);
   }
 
   factory PlayerAction.opening() =>

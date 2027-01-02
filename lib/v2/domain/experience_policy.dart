@@ -317,7 +317,7 @@ final class ExperiencePolicy {
     }
     final focus = focusActorId;
     if (state.mode == ExperienceMode.character &&
-        action.kind == PlayerActionKind.say &&
+        action.hasSpeech &&
         focus != null &&
         target != null &&
         target != focus) {
