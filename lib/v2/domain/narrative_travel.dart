@@ -17,7 +17,9 @@ final class NarrativeTravel {
   static NarrativeTravel? candidate(ScenarioDefinition scenario,
       WorldState state, PlayerAction action, int version) {
     if (!usesNarrativeFirst(action, version) ||
-        state.mode == ExperienceMode.character || action.hasSpeech) return null;
+        state.mode == ExperienceMode.character || action.hasSpeech) {
+      return null;
+    }
     final parts = parseRoleplay(action.text);
     if (parts.length != 1 || parts.single.channel != RoleplayChannel.narrated) {
       return null;
@@ -34,7 +36,9 @@ final class NarrativeTravel {
         withoutArticle(location.name.trim().toLowerCase()) ==
         withoutArticle(requested)).toList();
     if (matches.length != 1 ||
-        matches.single.id == state.actorLocations['player']) return null;
+        matches.single.id == state.actorLocations['player']) {
+      return null;
+    }
     final destination = matches.single;
     try {
       ExperiencePolicy.fromScenario(scenario)
