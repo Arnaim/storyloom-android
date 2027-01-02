@@ -246,6 +246,22 @@ void main() {
     expect(harness.gateway.calls, hasLength(count));
   });
 
+  test('persistent narrator notes are separate from messages and exact retries', () async {
+    expect(await reader.saveStoryNote('Keep the conversation slow.'), isTrue);
+    expect(reader.head!.revision, 0);
+    expect(harness.gateway.calls, isEmpty);
+    expect(await reader.submit(PlayerAction.opening()), isTrue);
+    expect(harness.gateway.calls.last.messages.last.text, contains('Keep the conversation slow.'));
+    expect(await reader.load(), isTrue);
+    expect(reader.storyNote, 'Keep the conversation slow.');
+    expect(await reader.saveStoryNote(''), isTrue);
+    expect(reader.storyNote, isNull);
+    expect(reader.head!.revision, 1);
+    expect(await reader.submitRoleplay('Hello.'), isTrue);
+    expect(harness.gateway.calls.last.messages.last.text,
+      isNot(contains('Keep the conversation slow.')));
+  });
+
   test('edit and correction replace a reply inside one visible chat', () async {
     await reader.submit(PlayerAction.opening());
     expect(await reader.submitRoleplay('Will you help?'), isTrue);

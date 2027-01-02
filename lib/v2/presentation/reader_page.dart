@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../application/timeline_repository.dart';
 import '../domain/player_action.dart';
+import '../domain/story_guidance.dart';
 import 'material_compat.dart';
 import 'reader_controller.dart';
 import 'reader_views.dart';
@@ -434,6 +435,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     unawaited(_saveAppearance(widget.session.preferences.copyWith(
                       focusReading: !_focusReading,
                     )));
+                  } else if (value == 'story-note') {
+                    unawaited(_editStoryNote());
                   } else if (value == 'reading') {
                     unawaited(_readingPreferences());
                   } else if (value == 'diagnostics') {
@@ -451,6 +454,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     value: 'memory',
                     child: Text('Your memory'),
                   ),
+                  if (_reader.supportsStoryNotes)
+                    PopupMenuItem(
+                      value: 'story-note',
+                      enabled: _reader.canEditStoryNote,
+                      child: const Text('Story notes (OOC)'),
+                    ),
                   const PopupMenuItem(
                     value: 'timeline',
                     child: Text('Timeline & branches'),
@@ -589,7 +598,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                   ],
                                 ),
                               ),
-                            if (_reader.isWorking) ...[
+                            if (!_reader.isHistorical && _reader.visibleTurn?.playerAction != null &&
+                                 _reader.visibleTurn?.playerAction?.arcChoice == null)
+                               _replyControls(),
+                             if (_reader.isWorking) ...[
                               const SizedBox(height: 24),
                               Semantics(
                                 liveRegion: true,
@@ -810,6 +822,110 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       ),
     ),
   );
+
+  Future<String?> _messageDialog({
+    required String title, required String explanation, required String initial,
+    required int maxLength, required String confirm,
+  }) async {
+    var value = initial;
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(explanation),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const ValueKey('reader-guidance-input'),
+              initialValue: initial, minLines: 3, maxLines: 6,
+              maxLength: maxLength, autofocus: true,
+              onChanged: (text) => value = text,
+            ),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(value.trim()),
+            child: Text(confirm)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _correctReply() async {
+    final reader = _reader;
+    final revision = reader.visibleRevision;
+    final timeline = reader.timelineId;
+    final value = await _messageDialog(title: 'Correct reply',
+      explanation: 'Tell the narrator what to fix. Your character will not say this. '
+          'The previous reply stays saved until its replacement succeeds.',
+      initial: '', maxLength: maxStoryGuidanceLength, confirm: 'Regenerate');
+    if (!mounted || !identical(reader, _reader) || reader.timelineId != timeline ||
+        reader.visibleRevision != revision || value == null || value.isEmpty ||
+        !reader.canAct) {
+      return;
+    }
+    await reader.regenerate(revision: revision, rewriteDirection: value);
+  }
+
+  Future<void> _editMessage() async {
+    final reader = _reader;
+    final revision = reader.visibleRevision;
+    final timeline = reader.timelineId;
+    final action = reader.visibleTurn?.playerAction;
+    if (action == null || !reader.canEditLatestMessage) return;
+    final initial = !action.isRoleplay && action.kind == PlayerActionKind.act
+        ? '*${action.text.replaceAll('*', r'\*')}*' : action.text;
+    final value = await _messageDialog(title: 'Edit your message',
+      explanation: 'Edit your last message, then regenerate the response from the same point.',
+      initial: initial, maxLength: 8000, confirm: 'Send edit');
+    if (!mounted || !identical(reader, _reader) || reader.timelineId != timeline ||
+        reader.visibleRevision != revision || value == null || value.isEmpty ||
+        value == initial) {
+      return;
+    }
+    await reader.editLatestMessage(value);
+  }
+
+  Future<void> _editStoryNote() async {
+    final reader = _reader;
+    final timeline = reader.timelineId;
+    if (!reader.canEditStoryNote) return;
+    final value = await _messageDialog(title: 'Story notes (OOC)',
+      explanation: 'Persistent guidance for this chat only. Use it for pacing, '
+          'facts the narrator should remember, or boundaries. Characters do not '
+          'hear these notes. Clear the field to remove the note.',
+      initial: reader.storyNote ?? '', maxLength: maxStoryGuidanceLength,
+      confirm: 'Save');
+    if (!mounted || !identical(reader, _reader) ||
+        reader.timelineId != timeline || value == null) {
+      return;
+    }
+    await reader.saveStoryNote(value);
+  }
+
+  Widget _replyControls() {
+    final enabled = _reader.canAct && _reader.hasProfile;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(spacing: 0, children: [
+        IconButton(key: const ValueKey('reader-regenerate-latest'),
+          tooltip: 'Regenerate reply', icon: const Icon(Icons.refresh, size: 19),
+          onPressed: enabled ? () => unawaited(_reader.regenerate()) : null),
+        IconButton(key: const ValueKey('reader-correct-reply'),
+          tooltip: 'Correct reply (out of character)', icon: const Icon(Icons.tune, size: 19),
+          onPressed: enabled ? _correctReply : null),
+        if (_reader.canEditLatestMessage)
+          IconButton(key: const ValueKey('reader-edit-message'),
+            tooltip: 'Edit your last message', icon: const Icon(Icons.edit_outlined, size: 19),
+            onPressed: enabled ? _editMessage : null),
+      ]),
+    );
+  }
 
   Widget _playerBubble(BuildContext context, TurnCommit turn) => Align(
     alignment: Alignment.centerRight,

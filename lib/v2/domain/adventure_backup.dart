@@ -10,7 +10,8 @@ import 'world_state.dart';
 export 'adventure_backup_codec.dart';
 
 /// A bounded, immutable historical ledger. This format has no provider,
-/// credential, request-intent, preference or draft fields. Hidden story
+/// credential, request-intent, provider preference or draft fields. An optional
+/// chat-scoped narrator note is included. Hidden story
 /// material is deliberately preserved, so the file should be treated as
 /// private player data.
 final class AdventureBackup {

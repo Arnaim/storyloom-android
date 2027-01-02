@@ -39,6 +39,13 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - Search is lexical and bounded; it cannot guarantee semantic recall, and SQLite's default case folding is limited for some scripts. Live long-session evaluation and Android performance remain required. Editable pinned notes and correction controls still need their user-facing transactional flow (M7).
 - Prior CI passed strict analysis and 548 tests with one old schema-version assertion (3 versus 4); the assertion now tracks the actual schema constant.
 
+## M7 — reply validation and user correction
+
+- V3 ordinary roleplay and directed rewrites undergo conservative structural checks before observation extraction and atomic commit: explicit protagonist speech, quoted named dialogue from confirmed-away actors, substantial exact repetition of the previous scene after changed input, and leaked OOC/structured metadata. Failed replies cannot alter accepted transcript or memory; retry remains a deliberate user action. A streamed draft may appear temporarily, then clears on failure. These checks do not establish semantic correctness or detect every kind of agency violation.
+- Compact latest-reply controls: regenerate, correct reply (one-time out-of-character direction), and edit the latest free-form player message. Successful rewrites replace the active path under the same chat entry; rejected/cancelled rewrites preserve the original. Earlier revisions remain available in the advanced timeline inspector. Editing arbitrary earlier bubbles is not yet exposed directly.
+- A single editable 1600-code-unit narrator note belongs to each independent chat, not an NPC, chapter, or individual alternate path. It saves locally without advancing the story or calling a model. New requests snapshot it in the journal so exact retry is stable. Notes and rewrite directions are distinct from fictional input and subject to authored constraints. Notes survive reopening and portable backup/restore; legacy backups without the optional field still work. Older releases may reject note-bearing backups.
+- Added regression tests for invalid response rollback, one-chat replacement, correction separation and persistent notes. Need CI plus live model tests before release.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.
