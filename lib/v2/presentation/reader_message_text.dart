@@ -1,3 +1,4 @@
+import '../domain/dialogue_speakers.dart';
 import 'material_compat.dart';
 
 /// Presentation only: retain the exact stored text (including punctuation,
@@ -49,10 +50,28 @@ Widget readerMessageText({
   Key? key,
   bool formatActions = true,
   bool allNarrated = false,
+  List<DialogueSpeaker> speakers = const [],
+  Color? speakerColor,
 }) {
   final narrated = TextStyle(fontStyle: FontStyle.italic, color: narratedColor);
   if (allNarrated) {
     return SelectableText(text, key: key, style: (style ?? const TextStyle()).merge(narrated));
+  }
+  if (speakers.isNotEmpty) {
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    final emphasis = TextStyle(fontWeight: FontWeight.bold, color: speakerColor);
+    for (final speaker in speakers) {
+      if (speaker.start > cursor) {
+        spans.addAll(roleplayMessageSpans(text.substring(cursor, speaker.start), narrated));
+      }
+      spans.add(TextSpan(text: text.substring(speaker.start, speaker.end), style: emphasis));
+      cursor = speaker.end;
+    }
+    if (cursor < text.length) {
+      spans.addAll(roleplayMessageSpans(text.substring(cursor), narrated));
+    }
+    return SelectableText.rich(TextSpan(children: spans), key: key, style: style);
   }
   if (formatActions) {
     final spans = roleplayMessageSpans(text, narrated);

@@ -63,6 +63,14 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - Opening now carries the authored protagonist role as well as the premise and opening guide. M8 strict analysis failed on a deprecated import in its new text-formatting test; switched to the existing Material compatibility export.
 - These checks are engine integration regressions, not proof of creative quality. Live-model scoring, native/device testing and release remain gated in M10. Do not rewrite the existing story definitions or change artwork to make tests pass.
 
+## M10.1 — owner device feedback: reply length and speakers
+
+- Replace the restrictive short-scene prompt with a flexible target of 180–300 words in 3–6 readable paragraphs. Direct response and agency remain higher priorities; do not stretch the plot to meet a word count or add model calls.
+- Remove the manual listener dropdown from ordinary chat. Existing natural dialogue inference, character memory and advanced mechanical/social commands remain available.
+- Derive highlighted dialogue names and compact speaker portraits from explicit known cast labels in actual narration (full names, unique first names, common bold variants). Do not select a portrait from a listener or mere character mention. Scene preview uses the last confirmed co-located speaker; historical/draft replies get an evidence-based speaker strip.
+- No artwork files, story definitions or world state are changed by presentation. Preserve the exact selectable transcript and respect the existing artwork/focus setting.
+- Tests cover label parsing, highlighted text, natural input without a dropdown and the new length prompt. Live AI/device confirmation remains required.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.

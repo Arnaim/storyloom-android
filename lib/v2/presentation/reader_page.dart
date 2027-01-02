@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../application/timeline_repository.dart';
+import '../domain/dialogue_speakers.dart';
 import '../domain/player_action.dart';
 import '../domain/story_guidance.dart';
 import 'material_compat.dart';
@@ -36,7 +37,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   bool _navigating = false;
   bool _savingAppearance = false;
   bool get _focusReading => widget.session.preferences.focusReading;
-  String? _listener;
 
   @override
   void initState() {
@@ -79,7 +79,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       _reader.removeListener(_sceneChanged);
       _reader.dispose();
       _navigating = false;
-      _listener = null;
       _input.clear();
       _createReader();
     }
@@ -331,17 +330,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   String? get _sceneSpeaker {
     final state = _reader.visibleState;
     if (state == null) return null;
-    final candidate = !_reader.isHistorical &&
-            _effectiveKind == PlayerActionKind.say &&
-            _reader.dialogueTargets.any((actor) => actor.id == _listener)
-        ? _listener
-        : _reader.visibleTurn?.playerAction?.targetActorId;
+    final speakers = dialogueSpeakers(_reader.acceptedNarration, _reader.dialogueNames);
     final location = state.actorLocations['player'];
-    return candidate != null &&
-            location != null &&
-            state.actorLocations[candidate] == location
-        ? candidate
-        : null;
+    if (location == null) return null;
+    // Show the last actual speaker in this scene, not a selected addressee.
+    return speakers.reversed.where((speaker) =>
+      state.actorLocations[speaker.actorId] == location).firstOrNull?.actorId;
   }
 
   Future<void> _send() async {
@@ -349,13 +343,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     if (text.isEmpty || !_reader.canAct || !_reader.hasProfile) return;
     final kind = _effectiveKind;
     if (kind == null) return;
-    final target = _reader.dialogueTargets.any((actor) => actor.id == _listener)
-        ? _listener
-        : null;
     final accepted = kind == PlayerActionKind.act &&
             !_reader.allowedActions.contains(PlayerActionKind.say)
         ? await _reader.submitText(text, kind: PlayerActionKind.act)
-        : await _reader.submitRoleplay(text, targetActorId: target);
+        : await _reader.submitRoleplay(text);
     if (accepted && mounted) _input.clear();
   }
 
@@ -634,11 +625,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                         if (_reader.draftText.isEmpty)
                                           const LinearProgressIndicator()
                                         else
-                                          readerMessageText(
-                                            text: _reader.draftText,
-                                            style: _proseStyle(context),
-                                            narratedColor: color.onSurfaceVariant,
-                                          ),
+                                          _narrationContent(context, _reader.draftText),
                                         const SizedBox(height: 12),
                                         OutlinedButton.icon(
                                           key: const ValueKey('reader-cancel'),
@@ -944,10 +931,26 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           alpha: widget.session.preferences.readerBubbleOpacity),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: readerMessageText(text: text, key: textKey,
-        style: _proseStyle(context)?.copyWith(color: colors.onSurface),
-        narratedColor: colors.onSurfaceVariant),
+      child: _narrationContent(context, text, textKey: textKey),
     );
+  }
+
+  Widget _narrationContent(BuildContext context, String text, {Key? textKey}) {
+    final colors = Theme.of(context).colorScheme;
+    final speakers = dialogueSpeakers(text, _reader.dialogueNames);
+    final prose = readerMessageText(text: text, key: textKey,
+      style: _proseStyle(context)?.copyWith(color: colors.onSurface),
+      narratedColor: colors.onSurfaceVariant, speakers: speakers,
+      speakerColor: colors.primary);
+    final state = _reader.visibleState;
+    if (speakers.isEmpty || state == null ||
+        !widget.session.preferences.showSceneArt || _focusReading) {
+      return prose;
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ReaderSpeakingCharacters(scenarioId: state.scenarioId, speakers: speakers),
+      prose,
+    ]);
   }
 
   Widget _playerBubble(BuildContext context, TurnCommit turn) {
@@ -1015,10 +1018,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   Widget _composer(BuildContext context) {
     final kind = _effectiveKind;
     final enabled = _reader.canAct && _reader.hasProfile;
-    final targets = _reader.dialogueTargets;
-    final selectedTarget = targets.any((actor) => actor.id == _listener)
-        ? _listener
-        : '';
     final allowed = _reader.allowedActions;
     final extraActions =
         allowed.contains(PlayerActionKind.wait) ||
@@ -1028,33 +1027,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (kind != null) ...[
-          if (kind == PlayerActionKind.say && targets.isNotEmpty) ...[
-            DropdownButtonFormField<String>(
-              key: ValueKey('reader-listener-${_reader.visibleRevision}'),
-              initialValue: selectedTarget,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Listener',
-                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              items: [
-                const DropdownMenuItem(
-                  value: '',
-                  child: Text('Current scene', overflow: TextOverflow.ellipsis),
-                ),
-                for (final actor in targets)
-                  DropdownMenuItem(
-                    value: actor.id,
-                    child: Text(actor.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: enabled
-                  ? (value) =>
-                        setState(() => _listener = value == '' ? null : value)
-                  : null,
-            ),
-            const SizedBox(height: 8),
-          ],
           TextField(
             key: const ValueKey('reader-input'),
             controller: _input,
@@ -1066,7 +1038,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             decoration: InputDecoration(
               labelText: 'Your message',
               hintText: kind == PlayerActionKind.say
-                  ? 'Speak normally. Use *actions or thoughts*.'
+                  ? 'Speak naturally; use *actions or thoughts*.'
                   : 'What do you do?',
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               counterText: '',

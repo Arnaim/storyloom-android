@@ -120,6 +120,26 @@ Future<void> _menu(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('ordinary chat has one composer and no listener selector', (tester) async {
+    final (harness, id) = await _mount(tester, acceptedTurns: 1);
+    expect(find.text('Listener'), findsNothing);
+    expect(find.text('Current scene'), findsNothing);
+    expect(find.byKey(const ValueKey('reader-input')), findsOneWidget);
+    harness.gateway.onGenerate = (_, _) => _reply('Ari: "Of course. What would you like to know?"');
+    await tester.ensureVisible(find.byKey(const ValueKey('reader-input')));
+    await tester.enterText(find.byKey(const ValueKey('reader-input')), 'Ari, can we talk?');
+    await _tapKey(tester, 'reader-send');
+    final request = harness.gateway.calls.last;
+    expect(request.messages.first.text, contains('180–300 words'));
+    final data = decodeObject(request.messages.last.text);
+    expect(data['dialogueTargetId'], 'guide');
+    expect(jsonObject(data['action'])['text'], 'Ari, can we talk?');
+    expect(jsonObject(data['action']).containsKey('targetActorId'), isFalse);
+    final accepted = tester.widget<SelectableText>(find.byKey(const ValueKey('reader-accepted')));
+    expect(accepted.textSpan!.toPlainText(), 'Ari: "Of course. What would you like to know?"');
+    expect((await tester.runAsync(() => harness.repo.head(id)))!.revision, 2);
+  });
+
   testWidgets('compact reader leaves room for prose and focus mode is saved without a turn', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);

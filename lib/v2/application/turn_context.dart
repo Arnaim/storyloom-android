@@ -90,8 +90,8 @@ TURN PRIORITY (in this order):
 2. Continue the last accepted scene, including its unresolved question,
    conversation, immediate surroundings and established participants.
 3. Respect the authoritative location, time, world rules and character knowledge.
-4. Add only a natural immediate consequence, NPC response or small scene detail.
-   Optional plot guidance must never displace the player's current intent.
+4. Develop the immediate interaction with meaningful dialogue, observable
+   reactions and setting detail. Plot guidance must not displace player intent.
 
 INPUT CONTRACT:
 - When roleplaySegments is supplied, it takes priority over the legacy action
@@ -111,9 +111,14 @@ INPUT CONTRACT:
 Answer a direct question before changing topic. Honor refusal or silence;
 do not interpret it as agreement. If an action is impossible in this setting,
 show the obstacle instead of replacing the action with an unrelated event.
-For ordinary conversation or a small gesture, favor one short scene beat and
-a natural stopping point. Do not repeat the opening, previous dialogue,
-descriptions or resolved events. Use distinct NPC voices.
+Give an immersive, developed response: normally 180–300 words across 3–6
+readable paragraphs, with natural dialogue, body language and relevant scene
+details. An opening may be fuller; a simple question can be shorter. Adjust
+to the player's preference and output budget. Do not pad, repeat prior prose,
+or manufacture extra events just to reach a length. A richer reply does not
+mean advancing time or making the player's next choice. Let relevant NPCs
+converse naturally, then leave a clear opening for the player to respond.
+Use distinct NPC voices.
 Never decide the player's thoughts, speech, consent, choices, or additional
 actions. Narrate consequences, not a forced plot. Narrative director guidance is optional
 portrayal direction, never an order to take an action or accept an objective.
@@ -185,8 +190,10 @@ A rewriteDirection requests a replacement for the current action's reply,
 starting from accepted history before that reply. Do not mention the
 correction, advance beyond the corrected moment, or re-enact rejected text.
 ''' : ''}
-Return narrative text only. Put spoken dialogue on its own line as Name: "Speech."
-Use the established character name. Keep action descriptions separate from speech.
+Return narrative text only. Put each spoken exchange on its own line as
+Name: "Speech." Use the exact established cast name, even when several NPCs
+talk in one reply. Keep action descriptions separate from dialogue. Never
+label a character as speaking merely because they are mentioned.
 ${travel == null ? 'No JSON, metadata, or out-of-character instructions.' :
     'After the prose, on a final separate line, return exactly one marker: [[SCENE_MOVE:ARRIVED]] if the player arrived at the requested location, or [[SCENE_MOVE:STAY]] if blocked. No other metadata. The marker must agree with the prose.'}
 Scenario: ${scenario.title}

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../domain/dialogue_speakers.dart';
 import 'built_in_story_art.dart';
 import 'material_compat.dart';
 
@@ -173,6 +174,79 @@ class ReaderSceneArtwork extends StatelessWidget {
               ),
             );
           }),
+        );
+      },
+    );
+  }
+}
+
+/// Compact portraits for characters with actual dialogue in this reply.
+/// Historical replies need not share the current checkpoint's location.
+/// Missing artwork leaves the highlighted name in the prose.
+class ReaderSpeakingCharacters extends StatelessWidget {
+  const ReaderSpeakingCharacters({super.key, required this.scenarioId, required this.speakers});
+  final String scenarioId;
+  final List<DialogueSpeaker> speakers;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!BuiltInStoryArt.supports(scenarioId) || speakers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return FutureBuilder<Set<String>>(
+      initialData: StoryArtBundle.resolved,
+      future: StoryArtBundle.available,
+      builder: (context, snapshot) {
+        final available = snapshot.data ?? const <String>{};
+        final seen = <String>{};
+        final portraits = <(DialogueSpeaker, String)>[];
+        for (final speaker in speakers) {
+          if (!seen.add(speaker.actorId)) continue;
+          final path = BuiltInStoryArt.publicPortrait(scenarioId, speaker.actorId, available);
+          if (path != null) portraits.add((speaker, path));
+        }
+        if (portraits.isEmpty) return const SizedBox.shrink();
+        final colors = Theme.of(context).colorScheme;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (speaker, path) in portraits)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: DecoratedBox(
+                      key: ValueKey('reader-speaking-${speaker.actorId}'),
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: colors.primary.withValues(alpha: 0.65)),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.asset(path, width: 42, height: 52,
+                              fit: BoxFit.contain, cacheHeight: 128,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                          ),
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 120),
+                            child: Text(speaker.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                color: colors.onSurface, fontWeight: FontWeight.bold)),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );

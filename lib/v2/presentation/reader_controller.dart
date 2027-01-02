@@ -323,6 +323,11 @@ final class ReaderController extends ChangeNotifier {
         const <KnowledgeRecord>[],
   );
 
+  /// Immutable authored names only, safe to resolve in accepted or draft text.
+  Map<String, String> get dialogueNames => Map.unmodifiable({
+    for (final actor in _scenario?.actors ?? const <ScenarioEntity>[]) actor.id: actor.name,
+  });
+
   String actorName(String id) => id == 'player'
       ? playerName
       : _scenario?.actors.where((actor) => actor.id == id).firstOrNull?.name ??
