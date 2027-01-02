@@ -46,7 +46,7 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
-            'Storyloom',
+            'StoryYou',
             style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
           ),
           actions: [
@@ -71,7 +71,18 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         body: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? ColoredBox(
+                color: const Color(0xFF100E19),
+                child: Center(
+                  child: Image.asset(
+                    'assets/branding/logo.png',
+                    width: 236,
+                    height: 185,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'StoryYou loading',
+                  ),
+                ),
+              )
             : TabBarView(
                 children: [
                   _LibraryTab(stories: _stories, onChanged: () => _load()),

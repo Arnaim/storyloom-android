@@ -178,7 +178,7 @@ class TagChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.secondaryContainer.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.ink, width: 1),
+        border: Border.all(color: scheme.outline, width: 1),
       ),
       child: Text(
         label,

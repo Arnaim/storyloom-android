@@ -1,66 +1,68 @@
 import 'package:flutter/material.dart';
 
 const List<Color> genreGradients = [
-  Color(0xFF3A3A42),
-  Color(0xFF2E3440),
-  Color(0xFF33403A),
-  Color(0xFF443A4E),
-  Color(0xFF3E3A52),
-  Color(0xFF4A3A3A),
-  Color(0xFF2F3A44),
-  Color(0xFF3C3C3C),
+  Color(0xFF392D59),
+  Color(0xFF293C58),
+  Color(0xFF2B514B),
+  Color(0xFF4A305D),
+  Color(0xFF463A72),
+  Color(0xFF56334B),
+  Color(0xFF29475B),
+  Color(0xFF39334A),
 ];
 
 class AppTheme {
   AppTheme._();
 
-  // Character.AI design-language color tokens
-  static const charcoal = Color(0xFF202024);
-  static const onCharcoal = Color(0xFFFAFAFA);
-  static const deepCharcoal = Color(0xFF131316);
-  static const zincCanvas = Color(0xFFF4F4F5);
-  static const softCanvas = Color(0xFFF8F8F8);
-  static const raisedSurface = Color(0xFFFAFAFA);
-  static const ink = Color(0xFF26272B);
-  static const inkDeep = Color(0xFF1F2937);
-  static const inkMuted = Color(0xFF585962);
-  static const hairline = Color(0xFFD9D9DF);
-  static const hairlineStrong = Color(0xFFD4D4DA);
-  static const chipGrey = Color(0xFFE4E4E7);
+  // StoryYou midnight-violet color tokens; original widget geometry retained.
+  static const charcoal = Color(0xFF38265D);
+  static const onCharcoal = Color(0xFFF5F3FF);
+  static const deepCharcoal = Color(0xFF25134F);
+  static const zincCanvas = Color(0xFFF8F6FC);
+  static const softCanvas = Color(0xFFF8F5FF);
+  static const raisedSurface = Color(0xFFF5F3FF);
+  static const ink = Color(0xFF211B30);
+  static const inkDeep = Color(0xFF30205D);
+  static const inkMuted = Color(0xFF61586E);
+  static const hairline = Color(0xFFD0C6E0);
+  static const hairlineStrong = Color(0xFFE5DEEE);
+  static const chipGrey = Color(0xFFE9E1FF);
 
   static const auroraCyan = Color(0xFFC6F9FF);
   static const auroraLilac = Color(0xFFF2D0FF);
   static const auroraCream = Color(0xFFFFFDEA);
 
-  static const inkBlack = Color(0xFF0E0E10);
+  static const inkBlack = Color(0xFF100E19);
   static const danger = Color(0xFFE0527A);
-  static const zincSurface = Color(0xFF1A1A1E);
+  static const zincSurface = Color(0xFF241E35);
 
   static ThemeData dark() => _base(Brightness.dark);
   static ThemeData light() => _base(Brightness.light);
 
   static ThemeData _base(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final scheme = ColorScheme(
+    final scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF9475FF),
       brightness: brightness,
-      primary: isDark ? onCharcoal : charcoal,
-      onPrimary: isDark ? charcoal : onCharcoal,
-      primaryContainer: isDark ? zincSurface : chipGrey,
-      onPrimaryContainer: isDark ? onCharcoal : ink,
-      secondary: deepCharcoal,
-      onSecondary: onCharcoal,
-      secondaryContainer: isDark ? zincSurface : softCanvas,
-      onSecondaryContainer: isDark ? onCharcoal : ink,
-      tertiary: Color(0xFFE0527A),
-      onTertiary: Colors.white,
+    ).copyWith(
+      primary: isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6040C5),
+      onPrimary: isDark ? deepCharcoal : Colors.white,
+      primaryContainer: isDark ? charcoal : chipGrey,
+      onPrimaryContainer: isDark ? const Color(0xFFECE5FF) : inkDeep,
+      secondary: isDark ? const Color(0xFFD1B7F5) : const Color(0xFF7651B1),
+      onSecondary: isDark ? const Color(0xFF2F1A50) : Colors.white,
+      secondaryContainer: isDark ? const Color(0xFF302440) : const Color(0xFFF0E8FF),
+      onSecondaryContainer: isDark ? const Color(0xFFEADFFF) : const Color(0xFF35234D),
+      tertiary: isDark ? const Color(0xFFF1B8D0) : const Color(0xFF9B3F69),
+      onTertiary: isDark ? const Color(0xFF51213A) : Colors.white,
       surface: isDark ? inkBlack : zincCanvas,
       onSurface: isDark ? onCharcoal : ink,
-      surfaceContainerHighest: isDark ? zincSurface : raisedSurface,
-      onSurfaceVariant: isDark ? Color(0xFF9C9CA6) : inkMuted,
-      outline: isDark ? Color(0xFF323238) : hairline,
-      outlineVariant: isDark ? Color(0xFF2A2A30) : hairlineStrong,
-      error: Color(0xFFE0527A),
-      onError: Colors.white,
+      surfaceContainerHighest: isDark ? zincSurface : const Color(0xFFF0EBF9),
+      onSurfaceVariant: isDark ? const Color(0xFFBEB5CF) : inkMuted,
+      outline: isDark ? const Color(0xFF494158) : hairline,
+      outlineVariant: isDark ? const Color(0xFF302A40) : hairlineStrong,
+      error: isDark ? const Color(0xFFFFA8B8) : const Color(0xFFB3204C),
+      onError: isDark ? const Color(0xFF4F1023) : Colors.white,
     );
 
     return ThemeData(
@@ -82,8 +84,8 @@ class AppTheme {
       listTileTheme: _listTileTheme(scheme, isDark),
       snackBarTheme: _snackBarTheme(scheme, isDark),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: charcoal,
-        foregroundColor: onCharcoal,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         elevation: 0,
         shape: const StadiumBorder(),
       ),
@@ -184,7 +186,7 @@ class AppTheme {
   static CardThemeData _cardTheme(ColorScheme scheme, bool isDark) => CardThemeData(
         elevation: 0,
         clipBehavior: Clip.antiAlias,
-        color: isDark ? zincSurface : raisedSurface,
+        color: scheme.surfaceContainerHighest,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
           side: BorderSide(color: scheme.outline, width: 1),
@@ -209,7 +211,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: scheme.onSurface, width: 1),
+          borderSide: BorderSide(color: scheme.primary, width: 1),
         ),
       );
 
@@ -219,8 +221,8 @@ class AppTheme {
           minimumSize: const Size(44, 40),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontWeight: FontWeight.w400, fontSize: 14),
-          backgroundColor: charcoal,
-          foregroundColor: onCharcoal,
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
           elevation: 0,
         ),
       );
@@ -247,28 +249,30 @@ class AppTheme {
         side: BorderSide(color: scheme.outline, width: 1),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         backgroundColor: Colors.transparent,
-        selectedColor: chipGrey,
+        selectedColor: scheme.primaryContainer,
         labelStyle: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w400,
           color: scheme.onSurfaceVariant,
         ),
-        secondaryLabelStyle: const TextStyle(
+        secondaryLabelStyle: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: ink,
+          color: scheme.onPrimaryContainer,
         ),
         shape: const StadiumBorder(),
       );
 
   static TabBarThemeData _tabBarTheme(ColorScheme scheme, bool isDark) => TabBarThemeData(
+        labelColor: scheme.primary,
+        unselectedLabelColor: scheme.onSurfaceVariant,
         labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         unselectedLabelStyle:
             TextStyle(fontWeight: FontWeight.w400, fontSize: 14, color: scheme.onSurfaceVariant),
         dividerColor: Colors.transparent,
         indicatorSize: TabBarIndicatorSize.label,
         indicator: UnderlineTabIndicator(
-          borderSide: BorderSide(width: 2, color: scheme.onSurface),
+          borderSide: BorderSide(width: 2, color: scheme.primary),
         ),
       );
 

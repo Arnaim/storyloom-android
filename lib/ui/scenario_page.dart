@@ -107,7 +107,7 @@ class _ScenarioPageState extends State<ScenarioPage> {
       builder: (context) => AlertDialog(
         title: const Text('API key required'),
         content: const Text(
-          'Storyloom needs an API key to generate stories. '
+          'StoryYou needs an API key to generate stories. '
           'You can add one in Settings.',
         ),
         actions: [
@@ -364,7 +364,8 @@ class _RatingBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = mature ? AppTheme.danger : AppTheme.ink;
+    final scheme = Theme.of(context).colorScheme;
+    final color = mature ? scheme.error : scheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

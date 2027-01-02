@@ -130,7 +130,7 @@ class _CreateStoryPageState extends State<CreateStoryPage> {
         builder: (context) => AlertDialog(
           title: const Text('API key required'),
           content: const Text(
-              'Storyloom needs an API key to generate stories. You can add one in Settings.'),
+              'StoryYou needs an API key to generate stories. You can add one in Settings.'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),

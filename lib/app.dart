@@ -32,7 +32,7 @@ class _StoryloomAppState extends State<StoryloomApp> {
       child: Consumer<AppState>(
         builder: (context, state, _) {
           return MaterialApp(
-            title: 'Storyloom',
+            title: 'StoryYou',
             debugShowCheckedModeBanner: false,
             theme: state.settings.darkMode ? AppTheme.dark() : AppTheme.light(),
             home: state.initError != null
@@ -61,7 +61,7 @@ class _InitError extends StatelessWidget {
             children: [
               const Icon(Icons.error_outline, size: 48),
               const SizedBox(height: 12),
-              Text('Storyloom could not start', style: Theme.of(context).textTheme.titleLarge),
+              Text('StoryYou could not start', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
               Text(error, textAlign: TextAlign.center),
             ],
