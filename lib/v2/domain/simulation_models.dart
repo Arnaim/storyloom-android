@@ -8,10 +8,13 @@ const _maxWorldMinute = 0x7fffffff;
 /// The absent wire field always means the original scheduler rules.
 const legacySimulationRulesVersion = 1;
 const currentSimulationRulesVersion = 2;
+/// Version 3 is the free-form, narrative-first policy.
+const narrativeSimulationRulesVersion = 3;
 
 int requireSimulationRulesVersion(Object? raw) {
   if (raw is! int ||
-      (raw != legacySimulationRulesVersion && raw != currentSimulationRulesVersion)) {
+      (raw != legacySimulationRulesVersion && raw != currentSimulationRulesVersion &&
+         raw != narrativeSimulationRulesVersion)) {
     throw const FormatException('Unsupported simulation rules version');
   }
   return raw;

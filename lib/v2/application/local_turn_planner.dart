@@ -1,5 +1,6 @@
 import '../domain/experience_policy.dart';
 import '../domain/narrative_director.dart';
+import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
 import '../domain/rpg_engine.dart';
 import '../domain/rpg_models.dart';
@@ -44,6 +45,7 @@ final class LocalTurnPlanner {
     required int revision,
     required String requestId,
     int simulationRulesVersion = legacySimulationRulesVersion,
+    bool narrativeArrival = false,
   }) {
     requireSimulationRulesVersion(simulationRulesVersion);
     if (revision < 1) throw const FormatException('Invalid local turn revision');
@@ -61,6 +63,10 @@ final class LocalTurnPlanner {
     final companionCommand = action.rpgCommand;
     if (companionCommand != null && companionCommand.usesCompanion) {
       rpg.actionMinutes(scenario, before, companionCommand);
+    }
+    final narrativeFirst = usesNarrativeFirst(before, action, simulationRulesVersion);
+    if (narrativeArrival && !narrativeFirst) {
+      throw const FormatException('Narrative arrival requires narrative-first intent');
     }
     final events = <WorldEvent>[];
     var current = before;
@@ -81,7 +87,15 @@ final class LocalTurnPlanner {
       apply(rpg.bootstrap(scenario, current, revision));
       policy.validateAction(current, action);
       final command = action.rpgCommand;
-      if (command == null) {
+      final travel = NarrativeTravel.candidate(scenario, current, action,
+        simulationRulesVersion);
+      if (narrativeArrival && travel == null) {
+        throw const FormatException('No authorized narrative destination');
+      }
+      if (narrativeFirst) {
+        // Let the immediate interaction lead without unsolicited scheduled events.
+        apply([WorldEvent.advanceTime(travel == null ? 1 : 5)]);
+      } else if (command == null) {
         apply(planAction(current, action, revision - 1));
       } else {
         final minutes = rpg.actionMinutes(scenario, current, command);
@@ -90,12 +104,17 @@ final class LocalTurnPlanner {
           revision: revision, requestId: requestId));
       }
       apply(characters.planCommand(scenario, current, action: action,
-        revision: revision, requestId: requestId));
+        revision: revision, requestId: requestId, activateGoals: !narrativeFirst));
       apply(relationships.planCommand(scenario, current, action: action,
         revision: revision, requestId: requestId));
-      apply(simulation.plan(scenario: scenario, before: before, planned: current,
-        action: action, revision: revision, requestId: requestId,
-        simulationRulesVersion: simulationRulesVersion));
+      if (narrativeArrival) {
+        apply([WorldEvent.moveActor('player', travel!.destination.id)]);
+      }
+      if (!narrativeFirst) {
+        apply(simulation.plan(scenario: scenario, before: before, planned: current,
+          action: action, revision: revision, requestId: requestId,
+          simulationRulesVersion: simulationRulesVersion));
+      }
     } else {
       policy.validateAction(current, action);
     }

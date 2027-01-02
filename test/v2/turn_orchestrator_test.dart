@@ -67,6 +67,7 @@ void main() {
     ],
     locations: [
       ScenarioEntity(id: 'location:hall', name: 'Hall', source: {}),
+      ScenarioEntity(id: 'location:garden', name: 'Garden', source: {}),
     ],
     source: {'rules': 'Respect the player.', 'opening_scene': 'A quiet hall.'},
   );
@@ -110,6 +111,41 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('narrative travel reconciles only an explicit allowed arrival in one request', () async {
+    gateway.scripts.add(_reply('The hall is quiet.'));
+    await engine.submit(intent('opening', 0, action: PlayerAction.opening()));
+    TurnIntent travel(String id, int revision, String input) => TurnIntent(
+      requestId: id, sourceId: 'root', expectedHead: revision,
+      action: PlayerAction.roleplay(input), profile: profile,
+      simulationRulesVersion: narrativeSimulationRulesVersion);
+    gateway.scripts.add(_reply('You reach the garden.\n[[SCENE_MOVE:ARRIVED]]'));
+    final moved = await engine.submit(travel('walk', 1, '*I walk to the Garden.*'));
+    expect(moved.state.actorLocations['player'], 'location:garden');
+    expect(moved.turn.narration, 'You reach the garden.');
+    expect(gateway.calls, hasLength(2));
+    expect(gateway.calls.last.messages.last.text, contains('narrativeTravel'));
+    gateway.scripts.add(_reply('The door to the hall is locked.\n[[SCENE_MOVE:STAY]]'));
+    final stayed = await engine.submit(travel('blocked', 2, '*I enter the Hall.*'));
+    expect(stayed.state.actorLocations['player'], 'location:garden');
+    expect(stayed.turn.narration, isNot(contains('SCENE_MOVE')));
+    await reopen();
+    expect((await repo.head('root')).state.actorLocations['player'], 'location:garden');
+    expect((await repo.history('root')).last.narration, stayed.turn.narration);
+  });
+
+  test('malformed movement outcome never commits or silently changes location', () async {
+    gateway.scripts.add(_reply('A quiet hall.'));
+    await engine.submit(intent('opening', 0, action: PlayerAction.opening()));
+    final action = TurnIntent(requestId: 'bad-travel', sourceId: 'root', expectedHead: 1,
+      action: PlayerAction.roleplay('*I walk to the Garden.*'), profile: profile,
+      simulationRulesVersion: narrativeSimulationRulesVersion);
+    final before = canonicalJson((await repo.head('root')).state.toJson());
+    gateway.scripts.add(_reply('You arrive somewhere. No outcome marker.'));
+    await expectLater(engine.submit(action), throwsFormatException);
+    expect(canonicalJson((await repo.head('root')).state.toJson()), before);
+    expect(await repo.history('root'), hasLength(1));
   });
 
   test('versioned plans preserve old intents and round trip through journal and backups', () async {

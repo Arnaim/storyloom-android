@@ -772,7 +772,8 @@ final class ReaderController extends ChangeNotifier {
         expectedHead: _head!.revision,
         action: action,
         profile: settings.profile!,
-        simulationRulesVersion: currentSimulationRulesVersion,
+        simulationRulesVersion: action.isRoleplay && !_head!.state.rpgEnabled
+            ? narrativeSimulationRulesVersion : currentSimulationRulesVersion,
         extractObservations: settings.extractObservations,
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../domain/narrative_director.dart';
 import '../domain/narrative_models.dart';
+import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
 import '../domain/rpg_engine.dart';
 import '../domain/world_event.dart';
@@ -99,21 +100,38 @@ final class TurnOrchestrator {
       final history = await timelines.history(intent.sourceId,
         throughRevision: intent.baseRevision, limit: 8);
       token.check();
-      final local = LocalTurnPlanner(characters: characters,
-        relationships: relationships, simulation: simulation, director: director, rpg: rpg)
-          .plan(scenario: scenario, before: before, action: intent.action,
-            revision: intent.baseRevision + 1, requestId: intent.requestId,
-            simulationRulesVersion: intent.simulationRulesVersion);
-      final events = local.events.toList();
-      final planned = local.state;
+      final planner = LocalTurnPlanner(characters: characters,
+        relationships: relationships, simulation: simulation, director: director, rpg: rpg);
+      LocalTurnPlan plan({bool arrived = false}) => planner.plan(
+        scenario: scenario, before: before, action: intent.action,
+        revision: intent.baseRevision + 1, requestId: intent.requestId,
+        simulationRulesVersion: intent.simulationRulesVersion, narrativeArrival: arrived);
+      final local = plan();
+      final travel = NarrativeTravel.candidate(scenario, local.state, intent.action,
+        intent.simulationRulesVersion);
+      var acceptedPlan = local;
       final choice = intent.action.arcChoice;
-      final narration = choice == null
+      var narration = choice == null
           ? await _generate(context.narration(intent: intent, scenario: scenario,
-              before: before, planned: planned, history: history), token, onDraft: onDraft)
+              before: before, planned: local.state, history: history), token,
+                onDraft: travel == null ? onDraft : null)
           : AiCompleted(text: choice == ArcChoice.defer
               ? 'Storyline set aside. World consequences may still unfold.'
               : 'Storyline available again when appropriate.',
               usage: const AiUsage(), attempts: 0, estimatedInputTokens: 0);
+      if (travel != null) {
+        // Buffer travel replies so internal outcome metadata never reaches UI.
+        final outcome = NarrativeTravel.decode(narration.text);
+        token.check();
+        if (outcome.arrived) acceptedPlan = plan(arrived: true);
+        narration = AiCompleted(text: outcome.narration, usage: narration.usage,
+          attempts: narration.attempts, estimatedInputTokens: narration.estimatedInputTokens);
+        onDraft?.call(narration.text);
+      } else if (narration.text.contains('[[SCENE_MOVE:')) {
+        throw const FormatException('Unexpected travel outcome');
+      }
+      final events = acceptedPlan.events.toList();
+      final planned = acceptedPlan.state;
       AiCompleted? extraction;
       final observationEvents = <WorldEvent>[];
       if (intent.extractObservations && choice == null) {

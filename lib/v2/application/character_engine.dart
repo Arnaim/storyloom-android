@@ -144,6 +144,7 @@ final class CharacterEngine {
 
   List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState planned, {
     required PlayerAction action, required int revision, required String requestId,
+    bool activateGoals = true,
   }) {
     final evidence = 'turn:$requestId';
     final events = <WorldEvent>[];
@@ -169,7 +170,7 @@ final class CharacterEngine {
       )));
     }
 
-    if (action.kind != PlayerActionKind.opening && limits.goalActivations > 0) {
+    if (activateGoals && action.kind != PlayerActionKind.opening && limits.goalActivations > 0) {
       // The mode bounds new goal activations per accepted turn. Existing active
       // goals are not advanced or penalized for lack of player attention.
       var activated = 0;

@@ -9,6 +9,7 @@ import '../domain/character_profile.dart';
 import '../domain/character_state.dart';
 import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
+import '../domain/narrative_travel.dart';
 import '../domain/rpg_models.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
@@ -103,8 +104,11 @@ CREATE TABLE turns (
           if (oldVersion < 2) await _createJournal(db);
           if (oldVersion < 3) await SqliteScenarioCatalog.createSchema(db);
           if (oldVersion < 4) {
-            await db.execute('ALTER TABLE timelines ADD COLUMN activity_order INTEGER NOT NULL DEFAULT 0');
-            await db.execute('CREATE INDEX timelines_chat_activity ON timelines(adventure_id, activity_order)');
+            final columns = await db.rawQuery('PRAGMA table_info(timelines)');
+            if (!columns.any((column) => column['name'] == 'activity_order')) {
+              await db.execute('ALTER TABLE timelines ADD COLUMN activity_order INTEGER NOT NULL DEFAULT 0');
+            }
+            await db.execute('CREATE INDEX IF NOT EXISTS timelines_chat_activity ON timelines(adventure_id, activity_order)');
           }
         },
         onDowngrade: (db, oldVersion, newVersion) async {
@@ -571,15 +575,27 @@ ORDER BY t.activity_order DESC, t.rowid DESC
       }
       return;
     }
-    final expected = const LocalTurnPlanner().plan(scenario: scenario,
-      before: previous, action: action, revision: revision, requestId: turn.requestId,
-      simulationRulesVersion: turn.simulationRulesVersion);
-    final count = expected.events.length;
-    if (turn.events.length < count ||
-        canonicalJson(expected.events.map((event) => event.toJson()).toList()) !=
-        canonicalJson(turn.events.take(count).map((event) => event.toJson()).toList())) {
-      throw const FormatException('Turn events do not match the local world plan');
+    LocalTurnPlan plan({bool arrived = false}) => const LocalTurnPlanner().plan(
+      scenario: scenario, before: previous, action: action, revision: revision,
+      requestId: turn.requestId, simulationRulesVersion: turn.simulationRulesVersion,
+      narrativeArrival: arrived);
+    bool matches(LocalTurnPlan expected) =>
+        turn.events.length >= expected.events.length &&
+        canonicalJson(expected.events.map((event) => event.toJson()).toList()) ==
+        canonicalJson(turn.events.take(expected.events.length).map((event) => event.toJson()).toList());
+    var expected = plan();
+    if (!matches(expected)) {
+      // Recompute the entire allowed arrival plan, never an arbitrary patch.
+      if (NarrativeTravel.candidate(scenario, expected.state, action,
+          turn.simulationRulesVersion) == null) {
+        throw const FormatException('Turn events do not match the local world plan');
+      }
+      expected = plan(arrived: true);
+      if (!matches(expected)) {
+        throw const FormatException('Turn events do not match the local world plan');
+      }
     }
+    final count = expected.events.length;
     if (action.arcChoice != null && turn.events.length != count) {
       throw const FormatException('Arc preference cannot mutate world state');
     }
