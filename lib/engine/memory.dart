@@ -19,6 +19,7 @@ String currentSummary(List<Memory> memories) {
 String transcriptForSummary(List<StoryMessage> rows) {
   final lines = <String>[];
   for (final m in rows) {
+    if (m.isRelationshipNotice) continue;
     if (m.isUser) {
       lines.add('Player: ${m.content}');
     } else if (m.isSystem) {

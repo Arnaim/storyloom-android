@@ -74,7 +74,7 @@ class StoryEngine {
     final prompt = openingUserMessage(
       scenario,
       buildPlayer(scenario, story.character, story.currentState),
-      npcContext: buildNpcs(npcs),
+      npcContext: buildNpcs(npcs, arcanum: scenario.title == 'Arcanum Academy' && scenario.seedVersion == 4),
       state: story.currentState,
     );
     final systemPrompt = buildSystemPrompt(scenario, useKaomoji: settings.useKaomoji);
@@ -334,6 +334,9 @@ class StoryEngine {
         final v = tpl[key];
         if (v != null && v.toString().trim().isNotEmpty) details[key] = v.toString();
       }
+      for (final key in ['gender', 'age', 'romance_eligible']) {
+        if (tpl.containsKey(key)) details[key] = tpl[key];
+      }
       await _db.upsertNpc(StoryNPC(
         storyId: storyId,
         name: name.length > 120 ? name.substring(0, 120) : name,
@@ -538,7 +541,10 @@ class StoryEngine {
     try {
       final recent =
           await _db.messagesForStory(story.id, limit: settings.contextMessages);
-      final scene = buildScene(recent);
+      final npcs = await _db.npcsForStory(story.id);
+      final scenario = await _resolveScenario(story);
+      final arcanum = scenario?.title == 'Arcanum Academy' && scenario?.seedVersion == 4;
+      final scene = '${buildNpcs(npcs, arcanum: arcanum)}\n\n${buildScene(recent)}';
       return await gemini.analyzeTurn(scene, narrative);
     } catch (e) {
       debugPrint('Analysis skipped for story ${story.id}: $e');
@@ -558,22 +564,34 @@ class StoryEngine {
         derived.map((n) => (n.startsWith('Entered:') ? 'location' : 'event', n)).toList());
 
     final npcs = await _db.npcsForStory(story.id);
+    final scenario = await _resolveScenario(story);
+    final arcanum = scenario?.title == 'Arcanum Academy' && scenario?.seedVersion == 4;
+    final updatedNames = <String>{};
     for (final u in analysis.npcUpdates) {
-      var npc = _db.findNpc(npcs, u.name);
-      if (u.name.trim().isEmpty) continue;
+      final name = u.name.trim().toLowerCase();
+      if (name.isEmpty) continue;
+      final exact = npcs.where((n) => n.name.toLowerCase() == name).toList();
+      final aliases = npcs.where((n) => n.name.toLowerCase().split(' ').first == name).toList();
+      if (exact.isEmpty && aliases.length > 1) continue;
+      var npc = exact.isNotEmpty ? exact.first : aliases.length == 1 ? aliases.first : null;
       if (npc == null) {
         npc = StoryNPC(storyId: story.id,
             name: u.name.length > 120 ? u.name.substring(0, 120) : u.name);
         npcs.add(npc);
       }
+      if (!updatedNames.add(npc.name.trim().toLowerCase())) continue;
+      final progress = npc.relationshipProgress(arcanum: arcanum).apply(
+        trustDelta: u.relationshipDelta,
+        romanceDelta: (u.romanceEvidence?.trim().isNotEmpty ?? false)
+            ? u.romanceDelta : 0,
+      );
       npc = StoryNPC(
         id: npc.id,
         storyId: npc.storyId,
         name: npc.name,
-        details: npc.details,
-        relationshipValue: u.relationshipDelta != 0
-            ? ((npc.relationshipValue + u.relationshipDelta).clamp(-100.0, 100.0))
-            : npc.relationshipValue,
+        details: progress.saveDetails(npc.details),
+        relationshipValue: progress.trust,
+        image: npc.image,
         emotionalState: u.emotionalState != null
             ? (u.emotionalState!.length > 120 ? u.emotionalState!.substring(0, 120) : u.emotionalState!)
             : npc.emotionalState,
@@ -585,12 +603,6 @@ class StoryEngine {
             : npc.location,
       );
       await _db.upsertNpc(npc);
-      if (u.relationshipDelta != 0) {
-        notes.add((
-          'relationship',
-          "${npc.name}'s trust ${u.relationshipDelta > 0 ? 'increased' : 'decreased'}."
-        ));
-      }
     }
 
     final quests = await _db.questsForStory(story.id);
@@ -663,7 +675,8 @@ class StoryEngine {
     }
 
     for (final ev in analysis.events) {
-      if (ev.text.trim().isEmpty) continue;
+      if (ev.text.trim().isEmpty || ev.kind == 'relationship' ||
+          StoryMessage.isRelationshipNoticeText(ev.text)) continue;
       notes.add((ev.kind, ev.text));
     }
 
@@ -677,6 +690,7 @@ class StoryEngine {
     final seen = <String>{};
     var cap = 6;
     for (final (kind, text) in notes) {
+      if (kind == 'relationship' || StoryMessage.isRelationshipNoticeText(text)) continue;
       final key = text.toLowerCase().trim().replaceAll(RegExp(r'[.\s]+$'), '');
       if (seen.any((s) => key.contains(s) || s.contains(key))) continue;
       seen.add(key);
@@ -705,8 +719,7 @@ class StoryEngine {
 
     await mem.pinCandidates(story.id, story.lastMessageSeq, analysis.memoryCandidates);
 
-    // Relationship drift — unmentioned NPCs cool off over time.
-    await _applyRelationshipDrift(story, analysis);
+    // Relationships change only on evidence, not on absence from a scene.
 
     // Per-NPC memory pinning — facts the model reports get pinned to
     // the relevant NPC so they resurface in future prompts.
@@ -826,43 +839,12 @@ class StoryEngine {
     }
   }
 
-  /// Relationship drift — NPCs not mentioned in this turn's analysis
-  /// cool off slightly. Keeps cast from freezing at their initial values.
-  Future<void> _applyRelationshipDrift(
-      Story story, TurnAnalysis analysis) async {
-    final mentioned = analysis.npcUpdates.map((u) => u.name.toLowerCase()).toSet();
-    final npcs = await _db.npcsForStory(story.id);
-    for (final npc in npcs) {
-      if (mentioned.contains(npc.name.toLowerCase())) continue;
-      final newRel = (npc.relationshipValue - 0.5).clamp(-100.0, 100.0);
-      final newState = _emotionalStateFor(newRel);
-      await _db.upsertNpc(StoryNPC(
-        id: npc.id,
-        storyId: npc.storyId,
-        name: npc.name,
-        details: npc.details,
-        relationshipValue: newRel,
-        emotionalState: npc.emotionalState.isEmpty ? newState : npc.emotionalState,
-        status: npc.status,
-        location: npc.location,
-      ));
-    }
-  }
-
   /// Pin analysis-reported facts to the relevant NPC so they resurface
   /// in future `buildNpcs` calls.
   Future<void> _pinNpcMemories(
       Story story, TurnAnalysis analysis) async {
     for (final u in analysis.npcUpdates) {
       if (u.name.trim().isEmpty) continue;
-      if (u.relationshipDelta != 0) {
-        final direction =
-            u.relationshipDelta > 0 ? 'trust increased' : 'trust decreased';
-        await mem.pinNpcMemory(
-            story.id, u.name,
-            '$direction by ${u.relationshipDelta.round()}.', 0.6,
-            story.lastMessageSeq);
-      }
       if (u.emotionalState != null && u.emotionalState!.isNotEmpty) {
         await mem.pinNpcMemory(story.id, u.name,
             'mood: ${u.emotionalState}', 0.5, story.lastMessageSeq);
@@ -873,7 +855,8 @@ class StoryEngine {
       }
     }
     for (final ev in analysis.events) {
-      if (ev.text.trim().isEmpty) continue;
+      if (ev.text.trim().isEmpty || ev.kind == 'relationship' ||
+          StoryMessage.isRelationshipNoticeText(ev.text)) continue;
       // Pin event to any NPC named in the text.
       for (final n in await _db.npcsForStory(story.id)) {
         if (ev.text.toLowerCase().contains(n.name.toLowerCase())) {
@@ -885,12 +868,4 @@ class StoryEngine {
     }
   }
 
-  /// Map a relationship value to a default emotional state label.
-  static String _emotionalStateFor(double rel) {
-    if (rel >= 60) return 'devoted';
-    if (rel >= 25) return 'friendly';
-    if (rel > -25) return 'neutral';
-    if (rel > -60) return 'wary';
-    return 'hostile';
-  }
 }

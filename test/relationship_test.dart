@@ -1,7 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyloom/models/relationship.dart';
+import 'package:storyloom/models/story.dart';
 
 void main() {
+  test('Arcanum existing saves get correct romance eligibility', () {
+    final elena = StoryNPC(storyId: 1, name: 'Elena Luminaris');
+    final flynn = StoryNPC(storyId: 1, name: 'Flynn Ashwood');
+    expect(elena.relationshipProgress(arcanum: true).romanceEligible, true);
+    expect(elena.relationshipProgress().romanceEligible, false);
+    expect(flynn.relationshipProgress(arcanum: true).romanceEligible, false);
+    expect(RelationshipProgress.eligibleFor({'gender': 'female', 'age': 17}), false);
+    expect(RelationshipProgress.eligibleFor({'gender': 'female', 'age': 19}), true);
+  });
+
+  test('legacy relationship cards are silent without hiding actual dialogue', () {
+    expect(StoryMessage(storyId: 1, seq: 2, role: 'system',
+      kind: 'relationship', content: "Elena's trust increased.").isRelationshipNotice, true);
+    expect(StoryMessage(storyId: 1, seq: 3, role: 'system',
+      kind: 'system_event', content: "Elena's trust decreased.").isRelationshipNotice, true);
+    expect(StoryMessage(storyId: 1, seq: 4, role: 'assistant',
+      content: 'My trust increased.').isRelationshipNotice, false);
+  });
+
   test('legacy trust maps to five levels without implying romance', () {
     for (final entry in <double, int>{
       -100: 1, -25: 2, 0: 2, 10: 3, 40: 4, 75: 5, 100: 5,

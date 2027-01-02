@@ -357,6 +357,8 @@ class _PlayerRouteState extends State<PlayerRoute> {
             switch (v) {
               case 'world':
                 _openInfo();
+              case 'relationships':
+                _openInfo(initialTab: 1);
               case 'continue':
                 _send('', isContinue: true);
               case 'regenerate':
@@ -371,6 +373,9 @@ class _PlayerRouteState extends State<PlayerRoute> {
             PopupMenuItem(value: 'world',
                 child: ListTile(leading: Icon(Icons.inventory_2_outlined),
                     title: Text('World / Items'), contentPadding: EdgeInsets.zero)),
+            PopupMenuItem(value: 'relationships',
+                child: ListTile(leading: Icon(Icons.favorite_outline),
+                    title: Text('Relationships'), contentPadding: EdgeInsets.zero)),
             PopupMenuItem(value: 'continue',
                 child: ListTile(leading: Icon(Icons.play_arrow_outlined),
                     title: Text('Continue scene'), contentPadding: EdgeInsets.zero)),
@@ -471,7 +476,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  for (final m in _messages) ...[
+                  for (final m in _messages.where((m) => !m.isRelationshipNotice)) ...[
                     GestureDetector(
                       onLongPress: () => _showMessageMenu(m),
                       child: _MessageView(
@@ -836,12 +841,13 @@ class _PlayerRouteState extends State<PlayerRoute> {
     );
   }
 
-  void _openInfo() {
+  void _openInfo({int initialTab = 0}) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _StoryInfoSheet(
+        initialTab: initialTab,
         story: _story,
         npcs: _npcs,
         quests: _quests,
@@ -1391,6 +1397,7 @@ class _ErrorBanner extends StatelessWidget {
 
 class _StoryInfoSheet extends StatelessWidget {
   const _StoryInfoSheet({
+    this.initialTab = 0,
     required this.story,
     required this.npcs,
     required this.quests,
@@ -1398,6 +1405,7 @@ class _StoryInfoSheet extends StatelessWidget {
     required this.memories,
   });
 
+  final int initialTab;
   final Story story;
   final List<StoryNPC> npcs;
   final List<Quest> quests;
@@ -1412,6 +1420,7 @@ class _StoryInfoSheet extends StatelessWidget {
       maxChildSize: 0.92,
       builder: (context, scrollController) => DefaultTabController(
         length: 4,
+        initialIndex: initialTab,
         child: Column(
           children: [
             const Padding(
@@ -1419,7 +1428,7 @@ class _StoryInfoSheet extends StatelessWidget {
               child: TabBar(
                 tabs: [
                   Tab(text: 'World'),
-                  Tab(text: 'Companions'),
+                  Tab(text: 'Relationships'),
                   Tab(text: 'Quests'),
                   Tab(text: 'Items'),
                 ],
@@ -1550,6 +1559,7 @@ class _CompanionsTab extends StatelessWidget {
       separatorBuilder: (_, _) => const Divider(),
       itemBuilder: (context, i) {
         final n = npcs[i];
+        final progress = n.relationshipProgress(arcanum: usesArcanumArt);
         final bundledPortrait = usesArcanumArt
             ? ArcanumAcademy.portrait(n.name) : null;
         return ListTile(
@@ -1570,15 +1580,55 @@ class _CompanionsTab extends StatelessWidget {
                   child: Text(n.name.isEmpty ? '?' : n.name[0].toUpperCase()),
                 ),
           title: Text(n.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text([
-            n.relationshipLabel,
-            if (n.emotionalState.isNotEmpty) n.emotionalState,
-            if (n.status.isNotEmpty && n.status != 'alive') '(${n.status})',
-          ].join(' · ')),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 6),
+              _RelationshipMeter(label: 'Trust', level: progress.trustLevel,
+                  status: progress.trustLabel, icon: Icons.shield_outlined,
+                  filledIcon: Icons.shield, color: Theme.of(context).colorScheme.primary),
+              if (progress.romanceEligible) ...[
+                const SizedBox(height: 6),
+                _RelationshipMeter(label: 'Romance', level: progress.romanceLevel,
+                    status: progress.romanceLabel, icon: Icons.favorite_border,
+                    filledIcon: Icons.favorite, color: const Color(0xFFE66B91)),
+              ],
+              if (n.emotionalState.isNotEmpty) Text(n.emotionalState),
+              if (n.status.isNotEmpty && n.status != 'alive') Text(n.status),
+            ],
+          ),
         );
       },
     );
   }
+}
+
+class _RelationshipMeter extends StatelessWidget {
+  const _RelationshipMeter({required this.label, required this.level,
+    required this.status, required this.icon, required this.filledIcon, required this.color});
+  final String label;
+  final int level;
+  final String status;
+  final IconData icon;
+  final IconData filledIcon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '$label: $level of 5, $status',
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('$label $level/5', style: Theme.of(context).textTheme.labelMedium),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < 5; i++)
+            Padding(padding: const EdgeInsets.only(right: 3), child: Icon(
+              i < level ? filledIcon : icon, size: 15,
+              color: i < level ? color : Theme.of(context).colorScheme.outline)),
+        ]),
+      ]),
+      Text(status, style: Theme.of(context).textTheme.bodySmall),
+    ]),
+  );
 }
 
 class _QuestsTab extends StatelessWidget {

@@ -83,6 +83,8 @@ class TurnAnalysis {
               properties: {
                 'name': Schema.string(),
                 'relationship_delta': Schema.number(),
+                'romance_delta': Schema.number(),
+                'romance_evidence': Schema.string(nullable: true),
                 'emotional_state': Schema.string(nullable: true),
                 'status': Schema.string(nullable: true),
                 'location': Schema.string(nullable: true),
@@ -177,6 +179,8 @@ class NpcUpdate {
   const NpcUpdate({
     required this.name,
     this.relationshipDelta = 0,
+    this.romanceDelta = 0,
+    this.romanceEvidence,
     this.emotionalState,
     this.status,
     this.location,
@@ -184,13 +188,20 @@ class NpcUpdate {
 
   final String name;
   final double relationshipDelta;
+  final double romanceDelta;
+  final String? romanceEvidence;
   final String? emotionalState;
   final String? status;
   final String? location;
 
   factory NpcUpdate.fromJson(Map<String, dynamic> json) => NpcUpdate(
         name: (json['name'] as String?) ?? '',
-        relationshipDelta: (json['relationship_delta'] as num?)?.toDouble() ?? 0,
+        relationshipDelta: json['relationship_delta'] is num
+            ? (json['relationship_delta'] as num).toDouble() : 0,
+        romanceDelta: json['romance_delta'] is num
+            ? (json['romance_delta'] as num).toDouble() : 0,
+        romanceEvidence: json['romance_evidence'] is String
+            ? json['romance_evidence'] as String : null,
         emotionalState: json['emotional_state'] as String?,
         status: json['status'] as String?,
         location: json['location'] as String?,

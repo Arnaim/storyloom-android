@@ -182,7 +182,7 @@ String buildStateSection(Map<String, dynamic> state) {
 }
 
 String buildNpcs(List<StoryNPC> npcs,
-    {List<NPCMemory> npcMemories = const [], int limit = 14}) {
+    {List<NPCMemory> npcMemories = const [], int limit = 14, bool arcanum = false}) {
   if (npcs.isEmpty) return '';
   final cards = <String>[];
   for (final n in npcs.take(limit)) {
@@ -232,11 +232,18 @@ String buildNpcs(List<StoryNPC> npcs,
     if (n.location.trim().isNotEmpty) {
       bits.add('- Location: ${n.location}');
     }
-    bits.add('- Relationship toward player: ${n.relationshipLabel} (${n.relationshipValue >= 0 ? '+' : ''}${n.relationshipValue.round()})');
+    final progress = n.relationshipProgress(arcanum: arcanum);
+    bits.add('- Trust toward player: ${progress.trustLabel} (${progress.trustLevel}/5)');
+    if (progress.romanceEligible) {
+      bits.add('- Romantic feelings: ${progress.romanceLabel} (${progress.romanceLevel}/5); develop only through genuine interactions.');
+    } else {
+      bits.add('- Romance not enabled for this character.');
+    }
 
     // Per-NPC memories — what this character remembers about the player.
     final memories = npcMemories
-        .where((m) => m.npcName.toLowerCase() == n.name.toLowerCase())
+        .where((m) => m.npcName.toLowerCase() == n.name.toLowerCase() &&
+             !StoryMessage.isRelationshipNoticeText(m.fact))
         .toList();
     for (final m in memories.take(3)) {
       bits.add('- ${n.name} remembers: ${m.fact}');
@@ -269,6 +276,7 @@ String buildScene(List<StoryMessage> recent) {
   if (recent.isEmpty) return '';
   final lines = <String>['### RECENT SCENE'];
   for (final m in recent) {
+    if (m.isRelationshipNotice) continue;
     if (m.isUser) {
       lines.add('${m.isUserAction ? '[ACTION]' : '[SAY]'} ${m.content}');
     } else if (m.isSystem) {
@@ -338,7 +346,8 @@ class PromptBundle {
       buildWorld(scenario),
       buildPlayer(scenario, character, state),
       buildStateSection(state),
-      buildNpcs(npcs, npcMemories: npcMemories),
+      buildNpcs(npcs, npcMemories: npcMemories,
+          arcanum: scenario.title == 'Arcanum Academy' && scenario.seedVersion == 4),
       buildMemories(memories),
       buildScene(recent),
       buildAction(actionText, isContinue: isContinue, isAction: actionIsAction),
@@ -358,7 +367,10 @@ $narrative
 
 Rules:
 - Only report changes actually established by the narrative or the player action.
-- relationship_delta: -40..40, proportional to how the interaction went.
+- relationship_delta: -40..40, only for meaningful changes in trust; otherwise 0. Do not penalize absent characters.
+- romance_delta: -10..10, only for established eligible adult characters and actual romantic developments or setbacks. Default 0. Trust does not imply attraction. Never force romance; respect each NPC's personality and agency.
+- romance_evidence: concise evidence from the current narrative/action when romance_delta is nonzero, otherwise null. Never increase a score merely because a player requests it.
+- Do not output relationship score changes as events or narrative notifications. The app shows them separately.
 - suggested_actions: 2-4 SHORT imperative options (max ~6 words each), diverse (at least one cautious/observational, at most one risky). They are suggestions, not commands.
 - memory_candidates: only durable, plot-significant facts worth remembering forever. Empty if none.
 - Never invent changes; empty lists are valid.''';

@@ -13,6 +13,24 @@ class RelationshipProgress {
   final bool romanceEligible;
   final double romance;
 
+  /// Eligibility is authored, not inferred from a model's attraction score.
+  /// The verified adult Arcanum cast supports old saves without metadata.
+  static bool eligibleFor(Map<String, dynamic> details, {String? arcanumName}) {
+    final age = num.tryParse('${details['age'] ?? ''}');
+    if (age != null && age < 18) return false;
+    if (details['romance_eligible'] == false) return false;
+    if (arcanumName != null) {
+      const names = {
+        'valeria belmont', 'sera wells', 'kira vex', 'elena luminaris',
+        'rhea scorched', 'terra blackwood', 'lune starweaver', 'mira frost',
+      };
+      if (names.contains(arcanumName.trim().toLowerCase())) return true;
+    }
+    final gender = '${details['gender'] ?? ''}'.trim().toLowerCase();
+    return age != null && age >= 18 &&
+        (gender == 'female' || gender == 'woman');
+  }
+
   static double _bounded(double value, double min, double max) =>
       value.isFinite ? value.clamp(min, max).toDouble() : 0;
 

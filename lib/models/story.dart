@@ -1,4 +1,5 @@
 import 'character.dart';
+import 'relationship.dart';
 
 /// A story message. `role`: user | assistant | system.
 /// `kind`: action | narration | system_event | loot | location | relationship | quest.
@@ -31,6 +32,16 @@ class StoryMessage {
 
   bool get isUser => role == 'user';
   bool get isSystem => role == 'system';
+
+  /// Legacy relationship cards are replaced by silent meters. Keep saved
+  /// history intact for sequence and checkpoint compatibility.
+  static bool isRelationshipNoticeText(String text) => RegExp(
+    r'\btrust\s+(?:(?:has|had)\s+)?(?:increased|decreased)\b',
+    caseSensitive: false,
+  ).hasMatch(text);
+
+  bool get isRelationshipNotice => isSystem &&
+      (kind == 'relationship' || isRelationshipNoticeText(content));
 
   /// True when this user message is a physical/narrated action (*like this*)
   /// rather than spoken dialogue.
@@ -233,6 +244,14 @@ class StoryNPC {
   final String status;
   final String location;
   final String? image;
+
+  RelationshipProgress relationshipProgress({bool arcanum = false}) =>
+      RelationshipProgress.fromDetails(
+        trust: relationshipValue,
+        romanceEligible: RelationshipProgress.eligibleFor(details,
+            arcanumName: arcanum ? name : null),
+        details: details,
+      );
 
   String get relationshipLabel {
     final v = relationshipValue;
