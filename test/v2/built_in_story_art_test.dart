@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:storyyou/v2/domain/dialogue_speakers.dart';
 import 'package:storyyou/v2/presentation/built_in_story_art.dart';
 import 'package:storyyou/v2/presentation/material_compat.dart';
 import 'package:storyyou/v2/presentation/reader_scene_artwork.dart';
@@ -149,6 +150,33 @@ void main() {
     await tester.tap(find.byTooltip('Close artwork'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('reader-scene-dialog')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only actual dialogue speakers display their installed portraits, once each', (tester) async {
+    final available = (await tester.runAsync(() => StoryArtBundle.available))!;
+    expect(available, contains(lyra));
+    expect(available, contains('${root}portrait_nemi.webp'));
+    const names = {
+      'npc:lyra': 'Lyra Vey',
+      'npc:nemi': 'Nemi',
+      'npc:eira': 'Eira',
+      'npc:unmapped': 'Unmapped',
+    };
+    final speakers = dialogueSpeakers(
+      'Eira walks across the room.\nLyra: "Hello."\n'
+      '**Nemi:** "Come in."\nLyra Vey: "Thanks."\nUnmapped: "Hello."', names);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReaderSpeakingCharacters(
+      scenarioId: id, speakers: speakers))));
+    await tester.pumpAndSettle();
+    final lyraChip = find.byKey(const ValueKey('reader-speaking-npc:lyra'));
+    final nemiChip = find.byKey(const ValueKey('reader-speaking-npc:nemi'));
+    expect(lyraChip, findsOneWidget);
+    expect(nemiChip, findsOneWidget);
+    expect(find.descendant(of: lyraChip, matching: find.byType(Image)), findsOneWidget);
+    expect(find.descendant(of: nemiChip, matching: find.byType(Image)), findsOneWidget);
+    expect(find.byKey(const ValueKey('reader-speaking-npc:eira')), findsNothing);
+    expect(find.byKey(const ValueKey('reader-speaking-npc:unmapped')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
