@@ -1,0 +1,99 @@
+name: Build StoryYou with original Storyloom engine
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storyyou-legacy-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify branding-only scope and original application internals
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          old = '157a7e899e88e97a0d7e00441cafb315eeecbd26'
+          allowed = set([".github/workflows/storyyou-legacy-apk.yml","android/app/build.gradle.kts","android/app/src/main/AndroidManifest.xml","android/app/src/main/res/drawable-v21/launch_background.xml","android/app/src/main/res/drawable/launch_background.xml","android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml","android/app/src/main/res/mipmap-hdpi/ic_launcher.png","android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png","android/app/src/main/res/mipmap-hdpi/launch_image.png","android/app/src/main/res/mipmap-mdpi/ic_launcher.png","android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png","android/app/src/main/res/mipmap-mdpi/launch_image.png","android/app/src/main/res/mipmap-xhdpi/ic_launcher.png","android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png","android/app/src/main/res/mipmap-xhdpi/launch_image.png","android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png","android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png","android/app/src/main/res/mipmap-xxhdpi/launch_image.png","android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png","android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png","android/app/src/main/res/mipmap-xxxhdpi/launch_image.png","android/app/src/main/res/values-night-v31/styles.xml","android/app/src/main/res/values-night/styles.xml","android/app/src/main/res/values-v31/styles.xml","android/app/src/main/res/values/ic_launcher_background.xml","android/app/src/main/res/values/launch_colors.xml","android/app/src/main/res/values/styles.xml","android/settings.gradle.kts","assets/branding/app_icon.png","assets/branding/logo.png","lib/app.dart","lib/ui/create_story_page.dart","lib/ui/home_page.dart","lib/ui/scenario_page.dart","lib/ui/theme.dart","lib/ui/widgets.dart","pubspec.yaml","tool/GenerateStoryYouBranding.java"])
+          changed = set(subprocess.check_output(['git','diff','--name-only',old,'HEAD'],text=True).splitlines())
+          assert changed <= allowed, sorted(changed - allowed)
+          subprocess.check_call(['git','diff','--exit-code',old,'HEAD','--','lib/engine','lib/data','lib/models','lib/app_state.dart','lib/main.dart','lib/ui/player_page.dart','lib/ui/settings_page.dart','assets/covers','assets/fonts','test','pubspec.lock','android/app/src/main/kotlin'])
+          settings = pathlib.Path('android/settings.gradle.kts').read_bytes()
+          original = subprocess.check_output(['git','show',old+':android/settings.gradle.kts'])
+          assert settings == original.replace(b'id("com.android.application") version "9.1.0"', b'id("com.android.application") version "9.1.1"')
+          pubspec = pathlib.Path('pubspec.yaml').read_bytes()
+          original = subprocess.check_output(['git','show',old+':pubspec.yaml'])
+          assert pubspec == original.replace(b'version: 1.8.0+3',b'version: 1.8.1+4')
+          print('Engine, stories, storage, provider code, reader and tests are identical to original Storyloom.')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Verify approved logo and native splash resources
+        run: java -Djava.awt.headless=true tool/GenerateStoryYouBranding.java assets/branding "$RUNNER_TEMP/storyyou-branding"
+      - name: Resolve original dependencies
+        run: |
+          flutter --version
+          flutter pub get
+      - name: Analyze original source
+        run: flutter analyze --no-fatal-infos
+      - name: Run original tests
+        run: flutter test
+      - name: Compile rebranded release APK
+        run: flutter build apk --release
+      - name: Verify package and signer's certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          apksigner="$(dirname "$aapt")/apksigner"
+          mkdir -p build/legacy-apk
+          cp "$apk" build/legacy-apk/StoryYou_1.8.1.apk
+          cd build/legacy-apk
+          "$aapt" dump badging StoryYou_1.8.1.apk > badging.txt
+          grep -F "package: name='io.storyloom.storyloom' versionCode='4' versionName='1.8.1'" badging.txt
+          grep -F "application-label:'StoryYou'" badging.txt
+          "$apksigner" verify --verbose --print-certs StoryYou_1.8.1.apk > signing.txt
+          sha256sum StoryYou_1.8.1.apk > SHA256SUMS.txt
+          python3 - <<'PY'
+          import json, pathlib, zipfile, hashlib, re, os
+          apk=pathlib.Path('StoryYou_1.8.1.apk')
+          badging=pathlib.Path('badging.txt').read_text()
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              assert 'AndroidManifest.xml' in z.namelist()
+              assert 'lib/arm64-v8a/libapp.so' in z.namelist()
+              for name in ('logo.png', 'app_icon.png'):
+                  packaged = z.read('assets/flutter_assets/assets/branding/' + name)
+                  assert packaged == (pathlib.Path('../../assets/branding') / name).read_bytes(), name
+          print(apk.stat().st_size, 'bytes')
+          receipt={'source_commit':'157a7e899e88e97a0d7e00441cafb315eeecbd26','build_commit':os.environ['GITHUB_SHA'],'application_id':'io.storyloom.storyloom','version_name':'1.8.1','version_code':4,'bytes':apk.stat().st_size,'sha256':hashlib.file_digest(apk.open('rb'),'sha256').hexdigest(),'signing':'debug','build_compatibility':'AGP 9.1.1; presentation-only branding','minimum_android_api':int(re.search(r"sdkVersion:'(\d+)'",badging).group(1))}
+          pathlib.Path('build-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          print(json.dumps(receipt,indent=2))
+          PY
+      - name: Upload verified StoryYou APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: StoryYou-1.8.1-${{ github.sha }}
+          path: build/legacy-apk/
+          if-no-files-found: error
+          retention-days: 30
