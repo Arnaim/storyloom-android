@@ -1,0 +1,81 @@
+name: Build original Storyloom 1.8.0
+
+on:
+  push:
+    branches: [storyloom-legacy-apk]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storyloom-legacy-apk-${ github.ref }
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact historical application source
+        run: |
+          git diff --exit-code 157a7e899e88e97a0d7e00441cafb315eeecbd26 HEAD -- . ':(exclude).github/workflows/legacy-apk.yml'
+          test "$(git rev-parse 157a7e899e88e97a0d7e00441cafb315eeecbd26^{tree})" = 8427a8b2b3a2b21f4f18401d9afdfdf8abec18fa
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Resolve original dependencies
+        run: |
+          flutter --version
+          flutter pub get
+      - name: Analyze original source
+        run: flutter analyze --no-fatal-infos
+      - name: Run original tests
+        run: flutter test
+      - name: Compile original release APK
+        run: flutter build apk --release
+      - name: Verify package and signer's certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          apksigner="$(dirname "$aapt")/apksigner"
+          mkdir -p build/legacy-apk
+          cp "$apk" build/legacy-apk/Storyloom_1.8.0.apk
+          cd build/legacy-apk
+          "$aapt" dump badging Storyloom_1.8.0.apk > badging.txt
+          grep -F "package: name='io.storyloom.storyloom' versionCode='3' versionName='1.8.0'" badging.txt
+          grep -F "application-label:'Storyloom'" badging.txt
+          "$apksigner" verify --verbose --print-certs Storyloom_1.8.0.apk > signing.txt
+          sha256sum Storyloom_1.8.0.apk > SHA256SUMS.txt
+          python3 - <<'PY'
+          import json, pathlib, zipfile, hashlib, re, os
+          apk=pathlib.Path('Storyloom_1.8.0.apk')
+          badging=pathlib.Path('badging.txt').read_text()
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              assert 'AndroidManifest.xml' in z.namelist()
+              assert 'lib/arm64-v8a/libapp.so' in z.namelist()
+          print(apk.stat().st_size, 'bytes')
+          receipt={'source_commit':'157a7e899e88e97a0d7e00441cafb315eeecbd26','build_commit':os.environ['GITHUB_SHA'],'application_id':'io.storyloom.storyloom','version_name':'1.8.0','version_code':3,'bytes':apk.stat().st_size,'sha256':hashlib.file_digest(apk.open('rb'),'sha256').hexdigest(),'signing':'debug','minimum_android_api':int(re.search(r"sdkVersion:'(\d+)'",badging).group(1))}
+          pathlib.Path('build-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          print(json.dumps(receipt,indent=2))
+          PY
+      - name: Upload verified original APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Storyloom-1.8.0-${ github.sha }
+          path: build/legacy-apk/
+          if-no-files-found: error
+          retention-days: 30
