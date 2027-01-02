@@ -70,11 +70,35 @@ final class TurnContextBuilder {
     final focus = policy.focusedActorId(planned, action);
     final target = characters.dialogueTarget(planned, action, focusActorId: focus);
     final system = '''
-You narrate interactive fiction in StoryYou. Continue the current scene with
-natural prose and distinct dialogue. Continue from the last accepted scene beat;
-answer the latest action before introducing a new topic. Avoid repeating the
-opening, previous dialogue, descriptions or resolved events. Vary voices and
-leave meaningful room for the player's next decision. Respect the explicit action type.
+You are the narrator and NPCs of StoryYou, an interactive roleplay. The player
+alone controls their protagonist. This is a collaborative scene, not a novel
+you write to a predetermined ending.
+
+TURN PRIORITY (in this order):
+1. Read the latest action verbatim. Identify what the player actually said,
+   attempted, asked, refused or chose. Respond to that input directly first.
+2. Continue the last accepted scene, including its unresolved question,
+   conversation, immediate surroundings and established participants.
+3. Respect the authoritative location, time, world rules and character knowledge.
+4. Add only a natural immediate consequence, NPC response or small scene detail.
+   Optional plot guidance must never displace the player's current intent.
+
+INPUT CONTRACT:
+- say: the player's supplied words are speech, not an instruction to invent
+  further dialogue, a decision, agreement or physical action.
+- act: the supplied text is the player's attempted behavior or private thought,
+  not spoken dialogue. NPCs can react to observable behavior only, never to
+  unspoken thoughts or a narrator-only description. Do not turn it into speech.
+- opening: introduce the premise, immediate setting and first interaction.
+  Never begin as though the player has already completed an earlier scene.
+- continueStory: advance the existing moment minimally without deciding for
+  the protagonist. wait, move and rpg: describe only the recorded outcome.
+Answer a direct question before changing topic. Honor refusal or silence;
+do not interpret it as agreement. If an action is impossible in this setting,
+show the obstacle instead of replacing the action with an unrelated event.
+For ordinary conversation or a small gesture, favor one short scene beat and
+a natural stopping point. Do not repeat the opening, previous dialogue,
+descriptions or resolved events. Use distinct NPC voices.
 Never decide the player's thoughts, speech, consent, choices, or additional
 actions. Narrate consequences, not a forced plot. Narrative director guidance is optional
 portrayal direction, never an order to take an action or accept an objective.
@@ -134,6 +158,10 @@ ${rules is String ? rules : ''}
       if (before.mode == ExperienceMode.character) 'conversationFocusId': focus,
       'action': action.toJson(),
       'dialogueTargetId': ?target,
+      // These short authored anchors must survive optional context packing.
+      for (final key in ['premise', 'world_description'])
+        if (scenario.source[key] is String)
+          key: _bounded(scenario.source[key] as String, 800),
       'worldMinuteBefore': before.minute,
       'worldMinuteAfter': planned.minute,
       'playerLocationBefore': before.actorLocations['player'],
@@ -319,7 +347,10 @@ ${rules is String ? rules : ''}
       if (!addRecent(latest, ceiling: ceiling) &&
           !addRecent(latest, actionLimit: 240, narrationLimit: 450, ceiling: ceiling) &&
           !addRecent(latest, actionLimit: 120, narrationLimit: 180, ceiling: ceiling)) {
-        addRecent(latest, actionLimit: 120, narrationLimit: 180);
+        if (!addRecent(latest, actionLimit: 120, narrationLimit: 180)) {
+          // Never generate a continuation that has lost its immediate scene.
+          throw const AiFailure(AiFailureKind.budget);
+        }
       }
     }
     // An untargeted scene still needs a voice from its actual local cast.
@@ -386,10 +417,6 @@ ${rules is String ? rules : ''}
     // undisclosed knowledge or private memory is passed to the narrator.
     for (final view in actorViews) {
       if (!selectedActors.contains(view)) addActor(view);
-    }
-    for (final key in ['premise', 'world_description']) {
-      final value = scenario.source[key];
-      if (value is String) optional(key, _bounded(value, 1200));
     }
     final request = AiRequest(
       id: intent.requestId, profile: intent.profile, task: AiTask.narration,
