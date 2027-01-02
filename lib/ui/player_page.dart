@@ -1429,7 +1429,7 @@ class _StoryInfoSheet extends StatelessWidget {
               child: TabBarView(
                 children: [
                   _WorldTab(story: story, memories: memories),
-                  _CompanionsTab(npcs: npcs),
+                  _CompanionsTab(npcs: npcs, usesArcanumArt: ArcanumAcademy.isUpdated(story.scenarioData)),
                   _QuestsTab(quests: quests),
                   _ItemsTab(inventory: inventory),
                 ],
@@ -1534,9 +1534,10 @@ class _WorldTab extends StatelessWidget {
 }
 
 class _CompanionsTab extends StatelessWidget {
-  const _CompanionsTab({required this.npcs});
+  const _CompanionsTab({required this.npcs, required this.usesArcanumArt});
 
   final List<StoryNPC> npcs;
+  final bool usesArcanumArt;
 
   @override
   Widget build(BuildContext context) {
@@ -1549,7 +1550,7 @@ class _CompanionsTab extends StatelessWidget {
       separatorBuilder: (_, _) => const Divider(),
       itemBuilder: (context, i) {
         final n = npcs[i];
-        final bundledPortrait = ArcanumAcademy.isUpdated(story.scenarioData)
+        final bundledPortrait = usesArcanumArt
             ? ArcanumAcademy.portrait(n.name) : null;
         return ListTile(
           leading: bundledPortrait != null
