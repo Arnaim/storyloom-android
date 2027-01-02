@@ -7,6 +7,7 @@ import '../models/character.dart';
 import '../models/scenario.dart';
 import '../models/story.dart';
 import 'seed_scenarios.dart';
+import 'arcanum_academy.dart';
 
 /// Single-user local database. Everything the web backend stored in Postgres
 /// lives here in SQLite, exposed as small query functions the engine calls.
@@ -249,17 +250,50 @@ if (oldVersion < 6) {
       if ((seedVer ?? 0) < _currentSeedVersion) {
         await _refreshSamples(db);
       }
+      await _ensureUpdatedArcanum(db);
       return;
     }
     final batch = db.batch();
     for (final s in SeedScenarios.all) {
       batch.insert('scenarios', {
         ..._scenRow(Scenario.fromJson(
-            {...s, 'is_sample': true, 'id': 0, 'play_count': 0, 'seed_version': _currentSeedVersion})),
+            {...s, 'is_sample': true, 'id': 0, 'play_count': 0, 'seed_version': s['seed_version'] ?? _currentSeedVersion})),
         'id': null,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
     await batch.commit(noResult: true);
+  }
+
+  /// Install only this revised scenario; never replace other sample content
+  /// or mutate scenario rows used by existing adventures.
+  Future<void> _ensureUpdatedArcanum(Database db) async {
+    await db.transaction((txn) async {
+      final rows = await txn.query('scenarios',
+          where: 'is_sample = 1 AND title = ?', whereArgs: ['Arcanum Academy']);
+      if (rows.any((row) => row['seed_version'] == ArcanumAcademy.revision)) {
+        return;
+      }
+      for (final row in rows) {
+        final id = row['id'] as int;
+        final references = await txn.query('stories',
+            columns: ['id'], where: 'scenario_id = ?', whereArgs: [id], limit: 1);
+        if (references.isEmpty) {
+          await txn.delete('scenarios', where: 'id = ?', whereArgs: [id]);
+        } else {
+          await txn.update('scenarios', {'is_sample': 0},
+              where: 'id = ?', whereArgs: [id]);
+        }
+      }
+      await txn.insert('scenarios', {
+        ..._scenRow(Scenario.fromJson({
+          ...ArcanumAcademy.seed,
+          'id': 0,
+          'is_sample': true,
+          'play_count': 0,
+        })),
+        'id': null,
+      });
+    });
   }
 
   Future<void> _refreshSamples(Database db) async {
@@ -285,7 +319,7 @@ if (oldVersion < 6) {
     for (final s in SeedScenarios.all) {
       batch.insert('scenarios', {
         ..._scenRow(Scenario.fromJson(
-            {...s, 'is_sample': true, 'id': 0, 'play_count': 0, 'seed_version': _currentSeedVersion})),
+            {...s, 'is_sample': true, 'id': 0, 'play_count': 0, 'seed_version': s['seed_version'] ?? _currentSeedVersion})),
         'id': null,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }

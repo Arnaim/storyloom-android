@@ -37,7 +37,9 @@ class _StoryloomAppState extends State<StoryloomApp> {
             theme: state.settings.darkMode ? AppTheme.dark() : AppTheme.light(),
             home: state.initError != null
                 ? _InitError(error: state.initError!)
-                : const HomePage(),
+                : !state.initialized
+                    ? const _Initializing()
+                    : const HomePage(),
           );
         },
       ),
@@ -70,4 +72,23 @@ class _InitError extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Don't query Discover until seed installation has finished.
+class _Initializing extends StatelessWidget {
+  const _Initializing();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF100E19),
+        body: Center(
+          child: Image.asset(
+            'assets/branding/logo.png',
+            width: 236,
+            height: 185,
+            fit: BoxFit.contain,
+            semanticLabel: 'StoryYou loading',
+          ),
+        ),
+      );
 }

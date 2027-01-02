@@ -78,7 +78,11 @@ class StoryEngine {
       state: story.currentState,
     );
     final systemPrompt = buildSystemPrompt(scenario, useKaomoji: settings.useKaomoji);
-    final opening = (await gemini.generateOpening(prompt, systemPrompt: systemPrompt)).trim();
+    // This supplied opening is authored text, not a request for an AI rewrite.
+    // Keep the original analysis, persistence, restart and all later turns.
+    final opening = scenario.title == 'Arcanum Academy' && scenario.seedVersion == 4
+        ? scenario.openingScene
+        : (await gemini.generateOpening(prompt, systemPrompt: systemPrompt)).trim();
 
     final seq = story.lastMessageSeq + 1;
     await _db.updateStory(story.copyWith(lastMessageSeq: seq));

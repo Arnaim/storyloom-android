@@ -34,7 +34,9 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() {
       _stories = stories;
-      _scenarios = scenarios;
+      _scenarios = scenarios.where((s) =>
+          !(s.title == 'Arcanum Academy' && !s.isSample &&
+              s.seedVersion > 0 && s.seedVersion < 4)).toList();
       _loading = false;
     });
   }
