@@ -889,6 +889,11 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
   Future<void> restoreWorldData(int storyId, Map<String, dynamic> snapshot) async {
     final db = await instance.db;
     final batch = db.batch();
+    _queueWorldRestore(batch, storyId, snapshot);
+    await batch.commit(noResult: true);
+  }
+
+  void _queueWorldRestore(Batch batch, int storyId, Map<String, dynamic> snapshot) {
     batch.delete('npcs', where: 'story_id = ?', whereArgs: [storyId]);
     batch.delete('quests', where: 'story_id = ?', whereArgs: [storyId]);
     batch.delete('inventory_items', where: 'story_id = ?', whereArgs: [storyId]);
@@ -913,7 +918,49 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
             {...Map<String, dynamic>.from(i), 'id': null, 'story_id': storyId});
       }
     }
-    await batch.commit(noResult: true);
+    for (final table in ['memories', 'npc_memories']) {
+      final rows = snapshot[table];
+      if (rows is! List) continue; // legacy checkpoint fallback
+      batch.delete(table, where: 'story_id = ?', whereArgs: [storyId]);
+      for (final row in rows.whereType<Map>()) {
+        batch.insert(table, {...Map<String, dynamic>.from(row),
+          'id': null, 'story_id': storyId});
+      }
+    }
+  }
+
+  /// Commit a confirmed timeline replacement in one SQLite transaction.
+  /// A failed generation is never allowed to erase the existing adventure.
+  Future<List<int>> replaceTimeline(Story updated, int cutoff,
+      Map<String, dynamic> snapshot, List<StoryMessage> replacements) async {
+    final db = await instance.db;
+    final storyId = updated.id;
+    return db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final table in ['messages', 'world_snapshots']) {
+        batch.delete(table, where: 'story_id = ? AND seq > ?',
+            whereArgs: [storyId, cutoff]);
+      }
+      for (final table in ['memories', 'npc_memories']) {
+        batch.delete(table, where: 'story_id = ? AND created_seq > ?',
+            whereArgs: [storyId, cutoff]);
+      }
+      _queueWorldRestore(batch, storyId, snapshot);
+      await batch.commit(noResult: true);
+      final ids = <int>[];
+      for (final message in replacements) {
+        ids.add(await txn.insert('messages', _msgRow(message)));
+      }
+      await txn.update('stories', {
+        'last_message_seq': updated.lastMessageSeq,
+        'turn_count': updated.turnCount,
+        'current_state': jsonEncode(updated.currentState),
+        'status': updated.status,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+        'last_played_at': DateTime.now().millisecondsSinceEpoch,
+      }, where: 'id = ?', whereArgs: [storyId]);
+      return ids;
+    });
   }
 
   /// Number of assistant narration messages at or before [seq].
@@ -936,7 +983,7 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    return _decodeMap(rows.first['snapshot']);
+    return {..._decodeMap(rows.first['snapshot']), '_checkpoint_seq': rows.first['seq']};
   }
 
   /// Returns all world snapshots for a story, ordered by seq.
@@ -969,11 +1016,11 @@ Story _storyFromRow(Map<String, Object?> r) => Story(
     });
   }
 
-  Future<List<NPCMemory>> npcMemoriesForStory(int storyId) async {
+  Future<List<NPCMemory>> npcMemoriesForStory(int storyId, {bool activeOnly = true}) async {
     final db = await instance.db;
     final rows = await db.query(
       'npc_memories',
-      where: 'story_id = ? AND active = 1',
+      where: activeOnly ? 'story_id = ? AND active = 1' : 'story_id = ?',
       whereArgs: [storyId],
       orderBy: 'importance DESC, id ASC',
     );

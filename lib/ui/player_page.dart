@@ -164,7 +164,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
       _inventory = results[3] as List<InventoryItem>;
       _memories = results[4] as List<Memory>;
       _loading = false;
-      if (_story.lastMessageSeq > _localSeq) _localSeq = _story.lastMessageSeq;
+      _localSeq = _story.lastMessageSeq;
     });
     if (scrollToBottom) {
       _jumpToBottom(animated: false);
@@ -569,7 +569,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
                 subtitle: const Text('Delete everything after this message and continue from here'),
                 onTap: () => Navigator.pop(ctx, 'rewind'),
               ),
-            ListTile(
+            if (!m.isSystem) ListTile(
               leading: const Icon(Icons.edit),
               title: const Text('Edit message'),
               subtitle: const Text('Edit this message and continue from the edited version'),
@@ -627,7 +627,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
       _stream = '';
     });
     try {
-      await engine.rewindTo(_storyId, seq, '', onChunk: _onChunk);
+      await engine.rewindOnly(_storyId, seq);
     } on AiException catch (e) {
       _fail(e.message);
     } catch (e) {
@@ -651,7 +651,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
         title: const Text('Delete from here?'),
         content: const Text(
             'This message and everything after it will be permanently removed. '
-            'The world stays as it is right now.'),
+            'The world and relationships will return to the previous checkpoint.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -666,8 +666,20 @@ class _PlayerRouteState extends State<PlayerRoute> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await AppDatabase.instance.deleteMessagesAfterSeq(_storyId, seq - 1);
-    await _reload(scrollToBottom: false);
+    final engine = context.read<AppState>().engine;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await engine.rewindOnly(_storyId, seq - 1);
+    } on AiException catch (e) {
+      _fail(e.message);
+    } catch (e) {
+      _fail('Could not delete from here.\n$e');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _reload(scrollToBottom: false);
+      }
+    }
   }
 
   Widget _buildInputBar() {
@@ -886,48 +898,54 @@ class _PlayerRouteState extends State<PlayerRoute> {
    }
 
    Future<void> _editMessage(StoryMessage message) async {
-     final controller = TextEditingController(text: message.content);
+     if (_busy || message.isSystem) return;
+     final initial = message.isUserAction
+         ? '*${message.activeContent}*' : message.activeContent;
+     final controller = TextEditingController(text: initial);
      final result = await showDialog<String>(
        context: context,
-       builder: (context) => AlertDialog(
-         title: Text(message.isUser
-             ? (message.isUserAction ? 'Edit your action' : 'Edit your message')
-             : 'Edit narration'),
-         content: TextField(
-           controller: controller,
-           minLines: 3,
-           maxLines: 5,
-           decoration: const InputDecoration(
-             border: OutlineInputBorder(),
-             hintText: 'Enter your edited message',
-           ),
-         ),
+       builder: (ctx) => AlertDialog(
+         scrollable: true,
+         title: Text(message.isUser ? 'Edit your message' : 'Edit AI narration'),
+         content: Column(mainAxisSize: MainAxisSize.min,
+           crossAxisAlignment: CrossAxisAlignment.start, children: [
+             Text(message.isUser
+                 ? 'Later messages will be removed and the AI will respond to your edited input. Use *asterisks* for actions.'
+                 : 'Your exact edited narration will become canon. Later messages are removed and relationship changes are recalculated.'),
+             const SizedBox(height: 12),
+             TextField(controller: controller, minLines: 3, maxLines: 8,
+               decoration: const InputDecoration(border: OutlineInputBorder(),
+                 hintText: 'Edit message')),
+           ]),
          actions: [
-           TextButton(
-             onPressed: () => Navigator.pop(context),
-             child: const Text('Cancel'),
-           ),
-           FilledButton(
-             onPressed: () {
-               final editedText = controller.text.trim();
-               if (editedText.isNotEmpty) {
-                 Navigator.pop(context, editedText);
-               }
-             },
-             child: const Text('Save'),
-           ),
+           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+           FilledButton(onPressed: () {
+             final text = controller.text.trim();
+             if (text.isNotEmpty) Navigator.pop(ctx, text);
+           }, child: const Text('Save edit')),
          ],
        ),
      );
-
-     if (result != null && mounted) {
-       // Update the message in the database
-       await AppDatabase.instance.updateMessageField(
-         message.id,
-         content: result,
-       );
-       // Refresh the UI
-       await _reload(scrollToBottom: false);
+     controller.dispose();
+     if (result == null || result.trim() == initial.trim() || !mounted || _busy) return;
+     final engine = context.read<AppState>().engine;
+     setState(() {
+       _busy = true;
+       _streaming = message.isUser;
+       _error = null;
+       _stream = '';
+     });
+     try {
+       await engine.editMessage(_storyId, message.seq, result, onChunk: _onChunk);
+     } on AiException catch (e) {
+       _fail(e.message);
+     } catch (e) {
+       _fail('Could not save edit.\n$e');
+     } finally {
+       if (mounted) {
+         setState(() { _busy = false; _streaming = false; _stream = ''; });
+         await _reload(scrollToBottom: false);
+       }
      }
    }
 

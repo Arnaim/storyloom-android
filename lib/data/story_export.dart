@@ -363,7 +363,7 @@ class StoryExportService {
         final snapshot = snapMap['snapshot'] is Map
             ? Map<String, dynamic>.from(snapMap['snapshot'] as Map)
             : <String, dynamic>{};
-        if (seq > 0 && snapshot.isNotEmpty) {
+        if (seq >= 0 && snapshot.isNotEmpty) {
           await db.saveWorldSnapshot(newStoryId, seq, snapshot);
         }
       }

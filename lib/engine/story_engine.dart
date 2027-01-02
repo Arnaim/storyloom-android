@@ -28,6 +28,13 @@ class TurnResult {
   final bool analysisOk;
 }
 
+typedef _Timeline = ({
+  Story story,
+  Scenario scenario,
+  List<StoryMessage> prior,
+  Map<String, dynamic> snapshot,
+});
+
 /// Port of `story_service.py`: turn pipeline, opening generation, analysis
 /// application, and periodic summarization. It owns the DB + Gemini service.
 class StoryEngine {
@@ -60,6 +67,7 @@ class StoryEngine {
     final id = await _db.createStory(story);
 
     await _seedScenarioCast(id, scenario);
+    await _saveWorldSnapshot(id, 0);
     await _db.incrementScenarioPlayCount(scenario.id);
     return id;
   }
@@ -212,83 +220,35 @@ class StoryEngine {
     );
   }
 
-  Future<TurnResult> regenerate(
-    int storyId, {
+  Future<TurnResult> regenerate(int storyId, {
     void Function(String delta)? onChunk,
   }) async {
-    final story = await _db.getStory(storyId);
-    if (story == null) throw StateError('Story $storyId not found');
-    final scenario = await _resolveScenario(story);
-    if (scenario == null) throw StateError('Scenario missing for story $storyId');
-
-    final msgs = await _db.messagesForStory(storyId);
-    StoryMessage? target;
-    for (final m in msgs.reversed) {
-      if (!m.isUser && m.kind == 'narration') {
-        target = m;
-        break;
-      }
-    }
-    if (target == null) {
+    final messages = await _db.messagesForStory(storyId);
+    final narrations = messages.where(_isNarration).toList();
+    if (narrations.isEmpty) {
       throw const AiException('There is nothing to regenerate yet.', retryable: false);
     }
-
-    await _db.deleteMessageById(target.id);
-    final rewound = story.copyWith(lastMessageSeq: target.seq - 1, status: 'active');
-    await _db.updateStory(rewound);
-
-    final bundle = await _buildBundle(scenario, rewound, isContinue: false);
-    final buffer = StringBuffer();
-    await for (final part in gemini.generateNarrative(bundle)) {
-      buffer.write(part);
-      onChunk?.call(part);
+    final target = narrations.last;
+    final timeline = await _prepareTimeline(storyId, target.seq - 1);
+    String narrative;
+    if (target.seq == 1) {
+      final scenario = timeline.scenario;
+      final npcs = _snapshotNpcs(timeline.snapshot);
+      // Reset the exact authored Arcanum opening, not an AI rewrite.
+      narrative = scenario.title == 'Arcanum Academy' && scenario.seedVersion == 4
+          ? scenario.openingScene
+          : await gemini.generateOpening(
+              openingUserMessage(scenario,
+                buildPlayer(scenario, timeline.story.character, timeline.story.currentState),
+                npcContext: buildNpcs(npcs), state: timeline.story.currentState),
+              systemPrompt: buildSystemPrompt(scenario, useKaomoji: settings.useKaomoji));
+      onChunk?.call(narrative);
+    } else {
+      final last = timeline.prior.where((m) => !m.isSystem).lastOrNull;
+      narrative = await _generateReplacement(timeline,
+          action: last?.isUser == true ? last : null, onChunk: onChunk);
     }
-    final narrative = buffer.toString().trim();
-
-    final nextSeq = rewound.lastMessageSeq + 1;
-    final assistantId = await _db.insertMessage(StoryMessage(
-      storyId: storyId,
-      seq: nextSeq,
-      role: 'assistant',
-      kind: 'narration',
-      content: narrative,
-      variants: [narrative],
-    ));
-    final updated = await _db.getStory(storyId);
-    await _db.updateStory(updated!.copyWith(
-      lastMessageSeq: nextSeq,
-      status: 'active',
-    ));
-
-    var finalMsg = StoryMessage(
-      id: assistantId,
-      storyId: storyId,
-      seq: nextSeq,
-      role: 'assistant',
-      kind: 'narration',
-      content: narrative,
-      variants: [narrative],
-    );
-    var analysisOk = false;
-    List<StoryMessage> systemMsgs = const [];
-    if (settings.autoMemory) {
-      final analysis = await _safeAnalyze(updated, narrative);
-      if (analysis != null) {
-        analysisOk = true;
-        finalMsg = _withSuggestions(finalMsg, analysis);
-        await _db.updateMessageField(finalMsg.id, suggest: finalMsg.suggestions);
-        systemMsgs = await applyAnalysisToWorld(updated, analysis);
-        await _maybeSummarize(updated);
-      }
-    }
-    await _db.touchPlayed(storyId);
-    await _saveWorldSnapshot(storyId, nextSeq);
-    return TurnResult(
-      userMessage: null,
-      assistantMessage: finalMsg,
-      systemMessages: systemMsgs,
-      analysisOk: analysisOk,
-    );
+    return _acceptReplacement(timeline, narrative);
   }
 
   /// Restart story from the beginning: wipe ALL world data (messages, NPCs,
@@ -315,6 +275,7 @@ class StoryEngine {
 
     // Bring back the scenario's starting cast
     await _seedScenarioCast(storyId, scenario);
+    await _saveWorldSnapshot(storyId, 0);
 
     // Generate new opening
     return generateOpening(storyId);
@@ -322,6 +283,13 @@ class StoryEngine {
 
   /// Inserts the scenario's NPC templates as the story's starting cast.
   Future<void> _seedScenarioCast(int storyId, Scenario scenario) async {
+    for (final npc in _scenarioCast(storyId, scenario)) {
+      await _db.upsertNpc(npc);
+    }
+  }
+
+  List<StoryNPC> _scenarioCast(int storyId, Scenario scenario) {
+    final cast = <StoryNPC>[];
     for (final tpl in scenario.npcs) {
       final name = ((tpl['name'] as String?) ?? 'Unnamed').trim();
       if (name.isEmpty) continue;
@@ -337,137 +305,221 @@ class StoryEngine {
       for (final key in ['gender', 'age', 'romance_eligible']) {
         if (tpl.containsKey(key)) details[key] = tpl[key];
       }
-      await _db.upsertNpc(StoryNPC(
+      cast.add(StoryNPC(
         storyId: storyId,
         name: name.length > 120 ? name.substring(0, 120) : name,
         details: details,
         relationshipValue: (tpl['relationship'] as num?)?.toDouble() ?? 0,
       ));
     }
+    return cast;
   }
 
-  /// Rewind to a specific sequence number and continue from there with an
-  /// action. Restores the world exactly as it was right after the message at
-  /// [targetSeq] (per-turn snapshots), deletes everything after it, then runs
-  /// the new action as a proper player turn.
-  Future<TurnResult> rewindTo(
-    int storyId,
-    int targetSeq,
-    String actionText, {
-    bool isAction = false,
-    void Function(String delta)? onChunk,
-  }) async {
+  static bool _isNarration(StoryMessage m) =>
+      !m.isUser && !m.isSystem && m.kind == 'narration';
+
+  List<StoryNPC> _snapshotNpcs(Map<String, dynamic> snapshot) =>
+      (snapshot['npcs'] as List).whereType<Map>().map((n) =>
+          StoryNPC.fromJson(Map<String, dynamic>.from(n))).toList();
+
+  /// Prepare and validate before deleting anything. Old checkpoints without
+  /// memory snapshots are reconstructed from their retained, earlier facts.
+  Future<_Timeline> _prepareTimeline(int storyId, int cutoff) async {
     final story = await _db.getStory(storyId);
     if (story == null) throw StateError('Story $storyId not found');
     final scenario = await _resolveScenario(story);
     if (scenario == null) throw StateError('Scenario missing for story $storyId');
-
-    final snap = await _db.worldSnapshotAt(storyId, targetSeq);
-    if (snap == null) {
+    if (cutoff < 0 || cutoff > story.lastMessageSeq) {
+      throw const AiException('Invalid story checkpoint.', retryable: false);
+    }
+    final prior = await _db.messagesBeforeSeq(storyId, cutoff);
+    final narrations = prior.where(_isNarration).toList();
+    final expected = narrations.isEmpty ? 0 : narrations.last.seq;
+    var snapshot = await _db.worldSnapshotAt(storyId, cutoff);
+    if (expected == 0 && snapshot == null) {
+      snapshot = {
+        'state': defaultState(scenario, story.character),
+        'npcs': _scenarioCast(storyId, scenario).map((n) => n.toJson()).toList(),
+        'quests': <Map<String, dynamic>>[],
+        'items': <Map<String, dynamic>>[],
+        'memories': <Map<String, dynamic>>[],
+        'npc_memories': <Map<String, dynamic>>[],
+        '_checkpoint_seq': 0,
+      };
+    }
+    if (snapshot == null || snapshot['_checkpoint_seq'] != expected ||
+        snapshot['state'] is! Map || snapshot['npcs'] is! List) {
       throw const AiException(
-          'No saved checkpoint exists that far back (rewind checkpoints start '
-          'with this app update). Use Restart instead.',
+          'This older scene has no matching saved checkpoint. Your current story was not changed.',
           retryable: false);
     }
-
-    // Drop the abandoned timeline: messages and snapshots after the target.
-    await _db.deleteMessagesAfterSeq(storyId, targetSeq);
-    await _db.deleteSnapshotsAfterSeq(storyId, targetSeq);
-
-    // Restore world state + NPCs/quests/items from the checkpoint.
-    final restoredState = Map<String, dynamic>.from(snap['state'] as Map? ?? const {});
-    await _db.restoreWorldData(storyId, snap);
-
-    final narrations = await _db.countNarrationsUpTo(storyId, targetSeq);
+    // v1.8.x checkpoints did not record active memory flags. Restore only
+    // pre-checkpoint facts and the newest eligible summary, never future facts.
+    if (snapshot['memories'] is! List) {
+      final old = (await _db.memoriesForStory(storyId, activeOnly: false))
+          .where((m) => m.createdSeq <= expected).toList();
+      final summaries = old.where((m) => m.kind == 'summary').toList()
+        ..sort((a, b) => b.id.compareTo(a.id));
+      final facts = old.where((m) => m.kind == 'fact').toList()
+        ..sort((a, b) {
+          final cmp = b.importance.compareTo(a.importance);
+          return cmp != 0 ? cmp : b.id.compareTo(a.id);
+        });
+      final active = <int>{...facts.take(mem.maxPinned).map((m) => m.id),
+        if (summaries.isNotEmpty) summaries.first.id};
+      snapshot['memories'] = old.map((m) => {
+        ...m.toJson(), 'active': active.contains(m.id) ? 1 : 0,
+      }).toList();
+    }
+    if (snapshot['npc_memories'] is! List) {
+      final old = (await _db.npcMemoriesForStory(storyId, activeOnly: false))
+          .where((m) => m.createdSeq <= expected).toList()
+        ..sort((a, b) {
+          final cmp = b.importance.compareTo(a.importance);
+          return cmp != 0 ? cmp : b.id.compareTo(a.id);
+        });
+      final counts = <String, int>{};
+      snapshot['npc_memories'] = old.map((m) {
+        final name = m.npcName.toLowerCase();
+        final count = (counts[name] ?? 0) + 1;
+        counts[name] = count;
+        return {...m.toJson(), 'active': count <= mem.maxNpcMemoriesPerNpc ? 1 : 0};
+      }).toList();
+    }
     final rewound = story.copyWith(
-      lastMessageSeq: targetSeq,
-      turnCount: narrations,
-      currentState: restoredState,
+      lastMessageSeq: cutoff,
+      turnCount: (narrations.length - 1).clamp(0, 1 << 30),
+      currentState: Map<String, dynamic>.from(snapshot['state'] as Map),
       status: 'active',
     );
-    await _db.updateStory(rewound);
+    return (story: rewound, scenario: scenario, prior: prior, snapshot: snapshot);
+  }
 
-    // With a new action: persist it so the transcript stays complete.
-    // Without one: this is a pure "return to this point" rewind.
-    final actionFlag = isAction || StoryMessage.isActionSyntax(actionText);
-    final cleanAction = StoryMessage.stripActionSyntax(actionText);
-    final hasAction = cleanAction.isNotEmpty;
-    StoryMessage? userMsg;
-    var seqAfterTarget = targetSeq;
-    if (hasAction) {
-      seqAfterTarget = targetSeq + 1;
-      userMsg = StoryMessage(
-        storyId: storyId,
-        seq: seqAfterTarget,
-        role: 'user',
-        kind: actionFlag ? 'action' : 'speech',
-        content: cleanAction,
-      );
-      await _db.updateStory(rewound.copyWith(lastMessageSeq: seqAfterTarget));
-      await _db.insertMessage(userMsg);
+  /// A pure rewind does not invent a new reply or make an AI request.
+  Future<void> rewindOnly(int storyId, int cutoff) async {
+    final timeline = await _prepareTimeline(storyId, cutoff);
+    await _db.replaceTimeline(timeline.story, cutoff, timeline.snapshot, const []);
+  }
+
+  StoryMessage _replacementUser(_Timeline timeline, String text, {bool isAction = false}) {
+    final clean = StoryMessage.stripActionSyntax(text);
+    if (clean.isEmpty) {
+      throw const AiException('A message cannot be empty.', retryable: false);
     }
+    return StoryMessage(
+      storyId: timeline.story.id,
+      seq: timeline.story.lastMessageSeq + 1,
+      role: 'user',
+      kind: isAction || StoryMessage.isActionSyntax(text) ? 'action' : 'speech',
+      content: clean,
+    );
+  }
 
-    final bundle = await _buildBundle(
-      scenario,
-      rewound.copyWith(lastMessageSeq: seqAfterTarget),
-      actionText: hasAction ? cleanAction : null,
-      isContinue: !hasAction,
-      isAction: actionFlag,
+  /// Generate against the earlier checkpoint before committing any mutation.
+  Future<String> _generateReplacement(_Timeline timeline, {
+    StoryMessage? action, bool appendAction = false,
+    void Function(String delta)? onChunk,
+  }) async {
+    final prior = [...timeline.prior, if (appendAction && action != null) action]
+        .where((m) => !m.isRelationshipNotice).toList();
+    final limit = settings.contextMessages.clamp(1, 100);
+    final recent = prior.length > limit ? prior.sublist(prior.length - limit) : prior;
+    final memories = (timeline.snapshot['memories'] as List).whereType<Map>()
+        .map((m) => Memory.fromJson(Map<String, dynamic>.from(m)))
+        .where((m) => m.active).toList();
+    final npcMemories = (timeline.snapshot['npc_memories'] as List).whereType<Map>()
+        .map((m) => NPCMemory.fromJson(Map<String, dynamic>.from(m)))
+        .where((m) => m.active).toList();
+    final bundle = PromptBundle(
+      system: buildSystemPrompt(timeline.scenario, useKaomoji: settings.useKaomoji),
+      scenario: timeline.scenario,
+      character: timeline.story.character,
+      state: timeline.story.currentState,
+      npcs: _snapshotNpcs(timeline.snapshot),
+      memories: memories,
+      npcMemories: npcMemories,
+      recent: recent,
+      actionText: action?.content,
+      actionIsAction: action?.isUserAction ?? false,
+      isContinue: action == null,
+      useKaomoji: settings.useKaomoji,
     );
     final buffer = StringBuffer();
     await for (final part in gemini.generateNarrative(bundle)) {
       buffer.write(part);
       onChunk?.call(part);
     }
-    final narrative = buffer.toString().trim();
+    return buffer.toString().trim();
+  }
 
-    final nextSeq = seqAfterTarget + 1;
-    final assistantId = await _db.insertMessage(StoryMessage(
-      storyId: storyId,
-      seq: nextSeq,
-      role: 'assistant',
-      kind: 'narration',
-      content: narrative,
-      variants: [narrative],
-    ));
-    final refreshed = await _db.getStory(storyId);
-    await _db.updateStory(refreshed!.copyWith(
-      lastMessageSeq: nextSeq,
-      turnCount: refreshed.turnCount + 1,
-      status: 'active',
-    ));
-
-    List<StoryMessage> systemMsgs = const [];
-    var analysisOk = false;
-    var finalMsg = StoryMessage(
-      id: assistantId,
-      storyId: storyId,
-      seq: nextSeq,
-      role: 'assistant',
-      kind: 'narration',
-      content: narrative,
-      variants: [narrative],
+  /// Commit a single accepted narration and analyze it once. Prior world
+  /// state, NPC scores, and memory flags are restored before applying deltas.
+  Future<TurnResult> _acceptReplacement(_Timeline timeline, String text, {
+    StoryMessage? user,
+  }) async {
+    final narrative = text.trim();
+    if (narrative.isEmpty) {
+      throw const AiException('The replacement was empty. Nothing was changed.', retryable: false);
+    }
+    final cutoff = timeline.story.lastMessageSeq;
+    final seq = cutoff + (user == null ? 1 : 2);
+    final assistant = StoryMessage(storyId: timeline.story.id, seq: seq,
+      role: 'assistant', kind: 'narration', content: narrative, variants: [narrative]);
+    final updated = timeline.story.copyWith(
+      lastMessageSeq: seq,
+      turnCount: timeline.story.turnCount + (timeline.prior.any(_isNarration) ? 1 : 0),
     );
-    if (settings.autoMemory) {
-      final analysis = await _safeAnalyze(refreshed, narrative);
+    final ids = await _db.replaceTimeline(updated, cutoff, timeline.snapshot,
+        [if (user != null) user, assistant]);
+    var finalMsg = StoryMessage(id: ids.last, storyId: updated.id, seq: seq,
+        role: 'assistant', kind: 'narration', content: narrative, variants: [narrative]);
+    var analysisOk = false;
+    List<StoryMessage> systemMessages = const [];
+    if (settings.autoMemory || seq == 1) {
+      final analysis = await _safeAnalyze(updated, narrative);
       if (analysis != null) {
         analysisOk = true;
         finalMsg = _withSuggestions(finalMsg, analysis);
         await _db.updateMessageField(finalMsg.id, suggest: finalMsg.suggestions);
-        systemMsgs = await applyAnalysisToWorld(refreshed, analysis);
-        await _maybeSummarize(refreshed);
+        systemMessages = await applyAnalysisToWorld(updated, analysis);
+        if (seq != 1) await _maybeSummarize(updated);
       }
     }
-    await _db.touchPlayed(storyId);
+    await _db.touchPlayed(updated.id);
+    await _saveWorldSnapshot(updated.id, seq);
+    return TurnResult(userMessage: user, assistantMessage: finalMsg,
+        systemMessages: systemMessages, analysisOk: analysisOk);
+  }
 
-    await _saveWorldSnapshot(storyId, nextSeq);
+  /// An edited player action gets a fresh response. An edited AI reply is
+  /// preserved literally and reanalyzed rather than silently regenerated.
+  Future<TurnResult> editMessage(int storyId, int seq, String text, {
+    void Function(String delta)? onChunk,
+  }) async {
+    final messages = await _db.messagesForStory(storyId);
+    final target = messages.where((m) => m.seq == seq).firstOrNull;
+    if (target == null || target.isSystem || (!target.isUser && !_isNarration(target))) {
+      throw const AiException('This message cannot be edited.', retryable: false);
+    }
+    final timeline = await _prepareTimeline(storyId, seq - 1);
+    if (target.isUser) {
+      final user = _replacementUser(timeline, text);
+      final narrative = await _generateReplacement(timeline, action: user,
+          appendAction: true, onChunk: onChunk);
+      return _acceptReplacement(timeline, narrative, user: user);
+    }
+    return _acceptReplacement(timeline, text);
+  }
 
-    return TurnResult(
-      userMessage: userMsg,
-      assistantMessage: finalMsg,
-      systemMessages: systemMsgs,
-      analysisOk: analysisOk,
-    );
+  Future<TurnResult> rewindTo(int storyId, int targetSeq, String actionText, {
+    bool isAction = false, void Function(String delta)? onChunk,
+  }) async {
+    final timeline = await _prepareTimeline(storyId, targetSeq);
+    final user = actionText.trim().isEmpty
+        ? null : _replacementUser(timeline, actionText, isAction: isAction);
+    final narrative = await _generateReplacement(timeline, action: user,
+        appendAction: user != null, onChunk: onChunk);
+    return _acceptReplacement(timeline, narrative, user: user);
   }
 
   /// Captures the complete world (state map + NPCs + quests + items) after the
@@ -479,11 +531,15 @@ class StoryEngine {
       final npcs = await _db.npcsForStory(storyId);
       final quests = await _db.questsForStory(storyId);
       final items = await _db.inventoryForStory(storyId);
+      final memories = await _db.memoriesForStory(storyId, activeOnly: false);
+      final npcMemories = await _db.npcMemoriesForStory(storyId, activeOnly: false);
       await _db.saveWorldSnapshot(storyId, seq, {
         'state': story.currentState,
         'npcs': npcs.map((n) => n.toJson()).toList(),
         'quests': quests.map((q) => q.toJson()).toList(),
         'items': items.map((i) => i.toJson()).toList(),
+        'memories': memories.map((m) => m.toJson()).toList(),
+        'npc_memories': npcMemories.map((m) => m.toJson()).toList(),
       });
     } catch (e) {
       debugPrint('Snapshot skipped for story $storyId: $e');

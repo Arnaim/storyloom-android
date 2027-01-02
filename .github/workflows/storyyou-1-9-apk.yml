@@ -1,0 +1,133 @@
+name: Build StoryYou 1.9 with relationships and editable messages
+
+on:
+  push:
+    branches: [storyyou-v1.9-relationships]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storyyou-1-9-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify v1.8.2 content, artwork, branding and provider are unchanged
+        run: |
+          python3 - <<'PY'
+          import subprocess, pathlib
+          baseline = '1919197a330be4557dbfc19c0734e0b56b9ec644'
+          allowed = set([
+            'STORYYOU_1_9_PLAN.md', 'pubspec.yaml',
+            '.github/workflows/storyyou-1-9-apk.yml',
+            'lib/data/database.dart', 'lib/data/story_export.dart',
+            'lib/engine/memory.dart', 'lib/engine/prompt_builder.dart',
+            'lib/engine/story_engine.dart', 'lib/models/analysis.dart',
+            'lib/models/story.dart', 'lib/models/relationship.dart',
+            'lib/ui/player_page.dart', 'test/relationship_test.dart',
+            'test/timeline_edit_test.dart',
+          ])
+          changed = set(subprocess.check_output(['git','diff','--name-only',baseline,'HEAD'],text=True).splitlines())
+          assert changed <= allowed, sorted(changed - allowed)
+          engine = pathlib.Path('lib/engine/story_engine.dart').read_text()
+          assert 'scenario.openingScene' in engine
+          assert 'isRelationshipNoticeText' in engine
+          print('Exact supplied stories, artwork, approved branding, original provider and all unrelated files preserved.')
+          PY
+      - name: Check exact artwork readiness
+        id: art
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, hashlib, os
+          manifest = pathlib.Path('assets/storyyou/arcanum/artwork_manifest.json')
+          raw = manifest.read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == '0e47491239a3a6ddfc649604ac2f7926eb435c4d663d72c203f443d7453a2358'
+          entries = json.loads(raw)
+          assert len(entries) == 20
+          present = [p for p in entries if pathlib.Path(p).is_file()]
+          if present:
+              assert len(present) == 20, 'Incomplete owner artwork pack'
+              for path, entry in entries.items():
+                  data = pathlib.Path(path).read_bytes()
+                  assert len(data) == entry['bytes'] and hashlib.sha256(data).hexdigest() == entry['sha256'], path
+              print('All 20 supplied images verified byte-for-byte.')
+          else:
+              print('Artwork upload pending. Run source tests but do not produce an incomplete APK.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('ready=' + ('true' if len(present) == 20 else 'false') + '\n')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Verify approved logo and native splash resources
+        run: java -Djava.awt.headless=true tool/GenerateStoryYouBranding.java assets/branding "$RUNNER_TEMP/storyyou-branding"
+      - name: Resolve original dependencies
+        run: |
+          flutter --version
+          flutter pub get
+      - name: Analyze original source
+        run: flutter analyze --no-fatal-infos
+      - name: Run original tests
+        run: flutter test
+      - name: Compile StoryYou 1.9 release APK
+        if: steps.art.outputs.ready == 'true'
+        run: flutter build apk --release
+      - name: Verify package and signer's certificate
+        if: steps.art.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          apksigner="$(dirname "$aapt")/apksigner"
+          mkdir -p build/legacy-apk
+          cp "$apk" build/legacy-apk/StoryYou_1.9.0.apk
+          cd build/legacy-apk
+          "$aapt" dump badging StoryYou_1.9.0.apk > badging.txt
+          grep -F "package: name='io.storyloom.storyloom' versionCode='6' versionName='1.9.0'" badging.txt
+          grep -F "application-label:'StoryYou'" badging.txt
+          "$apksigner" verify --verbose --print-certs StoryYou_1.9.0.apk > signing.txt
+          sha256sum StoryYou_1.9.0.apk > SHA256SUMS.txt
+          python3 - <<'PY'
+          import json, pathlib, zipfile, hashlib, re, os
+          apk=pathlib.Path('StoryYou_1.9.0.apk')
+          badging=pathlib.Path('badging.txt').read_text()
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              assert 'AndroidManifest.xml' in z.namelist()
+              assert 'lib/arm64-v8a/libapp.so' in z.namelist()
+              for name in ('logo.png', 'app_icon.png'):
+                  packaged = z.read('assets/flutter_assets/assets/branding/' + name)
+                  assert packaged == (pathlib.Path('../../assets/branding') / name).read_bytes(), name
+              art = json.loads(pathlib.Path('../../assets/storyyou/arcanum/artwork_manifest.json').read_text())
+              for path, entry in art.items():
+                  assert hashlib.sha256(z.read('assets/flutter_assets/' + path)).hexdigest() == entry['sha256'], path
+          print(apk.stat().st_size, 'bytes')
+          receipt={'source_commit':'1919197a330be4557dbfc19c0734e0b56b9ec644','build_commit':os.environ['GITHUB_SHA'],'application_id':'io.storyloom.storyloom','version_name':'1.9.0','version_code':6,'bytes':apk.stat().st_size,'sha256':hashlib.file_digest(apk.open('rb'),'sha256').hexdigest(),'signing':'debug','build_compatibility':'Original engine; relationship meters and timeline editing','minimum_android_api':int(re.search(r"sdkVersion:'(\d+)'",badging).group(1))}
+          pathlib.Path('build-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          print(json.dumps(receipt,indent=2))
+          PY
+      - name: Upload verified StoryYou APK
+        if: steps.art.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: StoryYou-1.9.0-${{ github.sha }}
+          path: build/legacy-apk/
+          if-no-files-found: error
+          retention-days: 30
