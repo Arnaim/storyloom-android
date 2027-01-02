@@ -16,25 +16,32 @@ void main() {
     final defaults = SessionPreferences.fromJson(old);
     expect(defaults.readerFontSize, 18);
     expect(defaults.readerLineSpacing, 1.65);
+    expect(defaults.readerBubbleOpacity, 1.0);
     expect(defaults.showSceneArt, isTrue);
     expect(defaults.focusReading, isFalse);
     expect(defaults.toJson(), old);
     final changed = defaults.copyWith(
-      readerFontSize: 26, readerLineSpacing: 1.9, showSceneArt: false, focusReading: true,
+      readerFontSize: 26, readerLineSpacing: 1.9, readerBubbleOpacity: 0.4,
+      showSceneArt: false, focusReading: true,
     );
     final decoded = SessionPreferences.fromJson(changed.toJson());
     expect(decoded.readerFontSize, 26);
     expect(decoded.readerLineSpacing, 1.9);
+    expect(decoded.readerBubbleOpacity, 0.4);
+    expect(decoded.copyWith(temperature: 0.3).readerBubbleOpacity, 0.4);
     expect(decoded.showSceneArt, isFalse);
     expect(decoded.focusReading, isTrue);
     expect(decoded.copyWith(darkMode: false).focusReading, isTrue);
     expect(decoded.inputTokenBudget, 12000);
     expect(decoded.copyWith(temperature: 0.3).readerFontSize, 26);
     expect(decoded.copyWith(readerFontSize: 18, readerLineSpacing: 1.65,
+      readerBubbleOpacity: 1.0,
       showSceneArt: true, focusReading: false).toJson(), old);
     for (final invalid in [
       {'readerFontSize': 500}, {'readerFontSize': '18'}, {'readerFontSize': null},
       {'readerLineSpacing': 0.1}, {'readerLineSpacing': '1.65'},
+      {'readerBubbleOpacity': -0.1}, {'readerBubbleOpacity': 1.1},
+      {'readerBubbleOpacity': '0.5'}, {'readerBubbleOpacity': null},
       {'showSceneArt': 1}, {'showSceneArt': null},
       {'focusReading': 1}, {'focusReading': null},
     ]) {

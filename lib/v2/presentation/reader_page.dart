@@ -6,6 +6,7 @@ import '../domain/story_guidance.dart';
 import 'material_compat.dart';
 import 'reader_controller.dart';
 import 'reader_views.dart';
+import 'reader_message_text.dart';
 import 'reader_scene_artwork.dart';
 import 'settings_page.dart';
 import 'storyyou_session.dart';
@@ -158,7 +159,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     if (_savingAppearance) return;
     final session = widget.session;
     final initial = session.preferences;
-    final choice = await showDialog<({int size, double spacing, bool artwork, bool focus})>(
+    final choice = await showDialog<({int size, double spacing, double opacity, bool artwork, bool focus})>(
       context: context,
       builder: (_) => _ReadingPreferencesDialog(initial: initial),
     );
@@ -166,6 +167,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     await _saveAppearance(session.preferences.copyWith(
       readerFontSize: choice.size,
       readerLineSpacing: choice.spacing,
+      readerBubbleOpacity: choice.opacity,
       showSceneArt: choice.artwork,
       focusReading: choice.focus,
     ));
@@ -185,14 +187,14 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Checkpoint $revision', style: theme.textTheme.labelMedium?.copyWith(
+            Text(_reader.isHistorical ? 'Checkpoint $revision' : 'Conversation', style: theme.textTheme.labelMedium?.copyWith(
               color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600)),
             if (!_focusReading)
               Text('${_reader.modeLabel} · ${_reader.elapsedTime} elapsed',
                 style: theme.textTheme.bodySmall),
           ],
         )),
-        if (revision > 1)
+        if (_reader.isHistorical && revision > 1)
           IconButton(
             key: const ValueKey('reader-previous-scene'),
             tooltip: 'Previous scene',
@@ -437,6 +439,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                     )));
                   } else if (value == 'story-note') {
                     unawaited(_editStoryNote());
+                  } else if (value == 'previous-scene') {
+                    unawaited(_goToScene(_reader.visibleRevision - 1));
                   } else if (value == 'reading') {
                     unawaited(_readingPreferences());
                   } else if (value == 'diagnostics') {
@@ -459,6 +463,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                       value: 'story-note',
                       enabled: _reader.canEditStoryNote,
                       child: const Text('Story notes (OOC)'),
+                    ),
+                  if (!_reader.isHistorical && _reader.visibleRevision > 1)
+                    PopupMenuItem(
+                      value: 'previous-scene',
+                      enabled: _reader.canAct && !_navigating,
+                      child: const Text('Review previous scene'),
                     ),
                   const PopupMenuItem(
                     value: 'timeline',
@@ -568,11 +578,8 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                             if (_reader.acceptedNarration.isNotEmpty)
                               KeyedSubtree(
                                 key: _latestBeatKey,
-                                child: SelectableText(
-                                  _reader.acceptedNarration,
-                                  key: const ValueKey('reader-accepted'),
-                                  style: _proseStyle(context),
-                                ),
+                                child: _narratorBubble(context, _reader.acceptedNarration,
+                                  textKey: const ValueKey('reader-accepted')),
                               )
                             else
                               Padding(
@@ -627,9 +634,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                         if (_reader.draftText.isEmpty)
                                           const LinearProgressIndicator()
                                         else
-                                          SelectableText(
-                                            _reader.draftText,
+                                          readerMessageText(
+                                            text: _reader.draftText,
                                             style: _proseStyle(context),
+                                            narratedColor: color.onSurfaceVariant,
                                           ),
                                         const SizedBox(height: 12),
                                         OutlinedButton.icon(
@@ -756,7 +764,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(12),
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                    Text('Your next move', style: Theme.of(context).textTheme.titleMedium),
+                                    Text('Your message', style: Theme.of(context).textTheme.titleSmall),
                                     const SizedBox(height: 8),
                                     _composer(context),
                                   ]),
@@ -927,19 +935,47 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     );
   }
 
-  Widget _playerBubble(BuildContext context, TurnCommit turn) => Align(
-    alignment: Alignment.centerRight,
-    child: Container(
-      margin: const EdgeInsets.only(top: 12, bottom: 12, left: 28),
-      padding: const EdgeInsets.all(12),
+  Widget _narratorBubble(BuildContext context, String text, {Key? textKey}) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(14),
+        color: colors.surfaceContainerLow.withValues(
+          alpha: widget.session.preferences.readerBubbleOpacity),
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: SelectableText(turn.action,
-        style: Theme.of(context).textTheme.bodyMedium),
-    ),
-  );
+      child: readerMessageText(text: text, key: textKey,
+        style: _proseStyle(context)?.copyWith(color: colors.onSurface),
+        narratedColor: colors.onSurfaceVariant),
+    );
+  }
+
+  Widget _playerBubble(BuildContext context, TurnCommit turn) {
+    final colors = Theme.of(context).colorScheme;
+    final action = turn.playerAction;
+    final opacity = widget.session.preferences.readerBubbleOpacity;
+    // Blend the accent into the underlying surface; choose the corresponding
+    // foreground for readability even when the backing is fully transparent.
+    final foreground = opacity >= 0.5 ? colors.onPrimaryContainer : colors.onSurface;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        margin: const EdgeInsets.only(top: 10, bottom: 10, left: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: colors.primaryContainer.withValues(alpha: opacity),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: readerMessageText(
+          text: turn.action,
+          style: _proseStyle(context)?.copyWith(color: foreground),
+          narratedColor: foreground,
+          formatActions: action?.isRoleplay == true,
+          allNarrated: action?.isRoleplay == false && action?.kind == PlayerActionKind.act,
+        ),
+      ),
+    );
+  }
 
   Widget _conversationHistory(BuildContext context) {
     final turns = _reader.chatHistory;
@@ -967,7 +1003,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       for (final turn in turns.take(turns.isEmpty ? 0 : turns.length - 1)) ...[
         if (turn.playerAction?.kind != PlayerActionKind.opening)
           _playerBubble(context, turn),
-        SelectableText(turn.narration, style: _proseStyle(context)),
+        _narratorBubble(context, turn.narration),
         const SizedBox(height: 16),
       ],
       if (turns.length > 1) const Divider(),
@@ -1100,6 +1136,7 @@ final class _ReadingPreferencesDialog extends StatefulWidget {
 final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDialog> {
   late int _size;
   late double _spacing;
+  late double _opacity;
   late bool _artwork;
   late bool _focus;
 
@@ -1108,6 +1145,7 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
     super.initState();
     _size = widget.initial.readerFontSize;
     _spacing = widget.initial.readerLineSpacing;
+    _opacity = widget.initial.readerBubbleOpacity;
     _artwork = widget.initial.showSceneArt;
     _focus = widget.initial.focusReading;
   }
@@ -1148,6 +1186,13 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
           ],
         ),
         const SizedBox(height: 12),
+        Text('Text background · ${(_opacity * 100).round()}%'),
+        Slider(
+          key: const ValueKey('reader-bubble-opacity'),
+          value: _opacity, min: 0, max: 1, divisions: 10,
+          label: '${(_opacity * 100).round()}%',
+          onChanged: (value) => setState(() => _opacity = value),
+        ),
         SwitchListTile(
           key: const ValueKey('reader-show-art'),
           contentPadding: EdgeInsets.zero,
@@ -1165,10 +1210,17 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
           onChanged: (value) => setState(() => _focus = value),
         ),
         const SizedBox(height: 8),
-        Text(
-          'The lantern glows softly as the road stretches into the distance.',
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            fontSize: _size.toDouble(), height: _spacing,
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow.withValues(alpha: _opacity),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            'The lantern glows softly as the road stretches into the distance.',
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              fontSize: _size.toDouble(), height: _spacing,
+            ),
           ),
         ),
       ],
@@ -1179,7 +1231,7 @@ final class _ReadingPreferencesDialogState extends State<_ReadingPreferencesDial
       FilledButton(
         key: const ValueKey('reader-save-appearance'),
         onPressed: () => Navigator.of(context).pop(
-          (size: _size, spacing: _spacing, artwork: _artwork, focus: _focus),
+          (size: _size, spacing: _spacing, opacity: _opacity, artwork: _artwork, focus: _focus),
         ),
         child: const Text('Apply'),
       ),

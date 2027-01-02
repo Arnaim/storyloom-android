@@ -9,6 +9,7 @@ final class SessionPreferences {
     this.darkMode = true,
     this.readerFontSize = 18,
     this.readerLineSpacing = 1.65,
+    this.readerBubbleOpacity = 1.0,
     this.showSceneArt = true,
     this.focusReading = false,
     this.extractObservations = false,
@@ -20,6 +21,7 @@ final class SessionPreferences {
   }) {
     if (!readerFontSizes.contains(readerFontSize) ||
         !readerLineSpacings.contains(readerLineSpacing) ||
+        !readerBubbleOpacity.isFinite || readerBubbleOpacity < 0 || readerBubbleOpacity > 1 ||
         inputTokenBudget < 512 ||
         inputTokenBudget > 1000000 ||
         maxOutputTokens < 64 ||
@@ -42,6 +44,8 @@ final class SessionPreferences {
   final bool darkMode;
   final int readerFontSize;
   final double readerLineSpacing;
+  /// Alpha of text backing surfaces, not of the text or artwork itself.
+  final double readerBubbleOpacity;
   final bool showSceneArt;
   /// Focus mode hides secondary reader chrome and artwork, not story text.
   final bool focusReading;
@@ -61,6 +65,7 @@ final class SessionPreferences {
     bool? darkMode,
     int? readerFontSize,
     double? readerLineSpacing,
+    double? readerBubbleOpacity,
     bool? showSceneArt,
     bool? focusReading,
     bool? extractObservations,
@@ -74,6 +79,7 @@ final class SessionPreferences {
     darkMode: darkMode ?? this.darkMode,
     readerFontSize: readerFontSize ?? this.readerFontSize,
     readerLineSpacing: readerLineSpacing ?? this.readerLineSpacing,
+    readerBubbleOpacity: readerBubbleOpacity ?? this.readerBubbleOpacity,
     showSceneArt: showSceneArt ?? this.showSceneArt,
     focusReading: focusReading ?? this.focusReading,
     extractObservations: extractObservations ?? this.extractObservations,
@@ -91,6 +97,7 @@ final class SessionPreferences {
     // Defaults retain the original wire shape for existing installations.
     if (readerFontSize != 18) 'readerFontSize': readerFontSize,
     if (readerLineSpacing != 1.65) 'readerLineSpacing': readerLineSpacing,
+    if (readerBubbleOpacity != 1.0) 'readerBubbleOpacity': readerBubbleOpacity,
     if (!showSceneArt) 'showSceneArt': false,
     if (focusReading) 'focusReading': true,
     'extractObservations': extractObservations,
@@ -109,6 +116,7 @@ final class SessionPreferences {
       'darkMode',
       'readerFontSize',
       'readerLineSpacing',
+      'readerBubbleOpacity',
       'showSceneArt',
       'focusReading',
       'extractObservations',
@@ -122,6 +130,7 @@ final class SessionPreferences {
         data['schema'] != 1 ||
         data['darkMode'] is! bool ||
         (data.containsKey('readerLineSpacing') && data['readerLineSpacing'] is! num) ||
+        (data.containsKey('readerBubbleOpacity') && data['readerBubbleOpacity'] is! num) ||
         (data.containsKey('readerFontSize') && data['readerFontSize'] is! int) ||
         (data.containsKey('showSceneArt') && data['showSceneArt'] is! bool) ||
         (data.containsKey('focusReading') && data['focusReading'] is! bool) ||
@@ -136,6 +145,7 @@ final class SessionPreferences {
       darkMode: data['darkMode'] as bool,
       readerFontSize: (data['readerFontSize'] as int?) ?? 18,
       readerLineSpacing: (data['readerLineSpacing'] as num?)?.toDouble() ?? 1.65,
+      readerBubbleOpacity: (data['readerBubbleOpacity'] as num?)?.toDouble() ?? 1.0,
       showSceneArt: (data['showSceneArt'] as bool?) ?? true,
       focusReading: (data['focusReading'] as bool?) ?? false,
       extractObservations: data['extractObservations'] as bool,

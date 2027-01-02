@@ -192,7 +192,9 @@ void main() {
     final before = canonicalJson(
       (await tester.runAsync(() => harness.repo.head(id)))!.state.toJson(),
     );
-    await _tapKey(tester, 'reader-previous-scene');
+    expect(find.text('Conversation'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reader-previous-scene')), findsNothing);
+    await _menu(tester, 'Review previous scene');
     expect(find.text('Checkpoint 2'), findsOneWidget);
     expect(find.byKey(const ValueKey('reader-input')), findsNothing);
     await _tapKey(tester, 'reader-previous-scene');
@@ -200,7 +202,7 @@ void main() {
     await _tapKey(tester, 'reader-next-scene');
     expect(find.text('Checkpoint 2'), findsOneWidget);
     await _tapKey(tester, 'reader-return-latest');
-    expect(find.text('Checkpoint 3'), findsOneWidget);
+    expect(find.text('Conversation'), findsOneWidget);
     expect(find.byKey(const ValueKey('reader-input')), findsOneWidget);
     await _tapKey(tester, 'reader-jump-actions');
     expect(harness.gateway.calls, hasLength(calls));
