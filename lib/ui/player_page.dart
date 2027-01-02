@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 
 import '../app_state.dart';
 import '../data/database.dart';
+import '../data/arcanum_academy.dart';
 import '../engine/gemini_api.dart';
 import '../models/story.dart';
 import 'widgets.dart';
@@ -40,6 +42,88 @@ class _PlayerRouteState extends State<PlayerRoute> {
   bool _actionMode = false; // input mode: narrated action vs spoken dialogue
   int _localSeq = 0;
   String? _error;
+  double _artOpacity = 0.60;
+  String? _focusedSpeaker;
+
+  bool get _usesArcanumArt => ArcanumAcademy.isUpdated(_story.scenarioData);
+
+  String? get _visibleArt {
+    if (!_usesArcanumArt) return null;
+    if (!_streaming && _focusedSpeaker != null) {
+      final focused = ArcanumAcademy.portrait(_focusedSpeaker);
+      if (focused != null) return focused;
+    }
+    var narration = _streaming ? _stream : '';
+    if (narration.isEmpty) {
+      for (final message in _messages.reversed) {
+        if (!message.isUser && !message.isSystem && message.kind == 'narration') {
+          narration = message.activeContent;
+          break;
+        }
+      }
+    }
+    return ArcanumAcademy.portrait(ArcanumAcademy.speakerFor(narration))
+        ?? ArcanumAcademy.scenery(_location);
+  }
+
+  Future<void> _loadArtOpacity() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final saved = prefs.getDouble('storyyou_reader_art_opacity') ?? 0.60;
+    setState(() => _artOpacity = saved.clamp(0.35, 0.94).toDouble());
+  }
+
+  Future<void> _saveArtOpacity(double value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('storyyou_reader_art_opacity', value);
+  }
+
+  void _focusSpeaker(String name) {
+    if (ArcanumAcademy.portrait(name) == null) return;
+    setState(() => _focusedSpeaker = name);
+  }
+
+  void _showArtOpacity() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Chat background opacity',
+                    style: Theme.of(context).textTheme.titleMedium),
+                Row(
+                  children: [
+                    const Text('More art'),
+                    Expanded(
+                      child: Slider(
+                        value: _artOpacity,
+                        min: 0.35,
+                        max: 0.94,
+                        onChanged: (value) {
+                          setState(() => _artOpacity = value);
+                          setSheetState(() {});
+                        },
+                        onChangeEnd: (value) => _saveArtOpacity(value),
+                      ),
+                    ),
+                    const Text('More text'),
+                  ],
+                ),
+                Text('${(_artOpacity * 100).round()}%',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -47,6 +131,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
     _story = widget.story;
     _storyId = widget.story.id;
     _localSeq = widget.story.lastMessageSeq;
+    if (_usesArcanumArt) _loadArtOpacity();
     _reload(scrollToBottom: true);
   }
 
@@ -73,6 +158,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
       _messages
         ..clear()
         ..addAll(results[0] as List<StoryMessage>);
+      _focusedSpeaker = null;
       _npcs = results[1] as List<StoryNPC>;
       _quests = results[2] as List<Quest>;
       _inventory = results[3] as List<InventoryItem>;
@@ -253,6 +339,12 @@ class _PlayerRouteState extends State<PlayerRoute> {
         ],
       ),
       actions: [
+        if (_usesArcanumArt)
+          IconButton(
+            tooltip: 'Chat background opacity',
+            icon: const Icon(Icons.tune),
+            onPressed: _showArtOpacity,
+          ),
         IconButton(
           tooltip: 'Immersive',
           icon: const Icon(Icons.fullscreen),
@@ -334,13 +426,33 @@ class _PlayerRouteState extends State<PlayerRoute> {
   }
 
   Widget _buildStory() {
+    final art = _visibleArt;
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Expanded(
           child: Stack(
             children: [
-              // Background image
-              if (_story.backgroundArt != null && _story.backgroundArt!.isNotEmpty)
+              // User-supplied character/scenery artwork for the new Arcanum
+              // edition only. Leave every other story's reader unchanged.
+              if (_usesArcanumArt && art != null) ...[
+                Positioned.fill(
+                  child: Image.asset(
+                    art,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: scheme.surface.withValues(alpha: _artOpacity),
+                    ),
+                  ),
+                ),
+              ] else if (!_usesArcanumArt && _story.backgroundArt != null && _story.backgroundArt!.isNotEmpty)
                 Container(
                   decoration: BoxDecoration(
                     image: DecorationImage(
@@ -375,6 +487,7 @@ class _PlayerRouteState extends State<PlayerRoute> {
                             _messages.indexOf(m),
                         onRewind: _rewindAndSend,
                         messageSeq: m.seq,
+                        onSpeakerTap: _usesArcanumArt ? _focusSpeaker : null,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -901,9 +1014,11 @@ class _MessageView extends StatelessWidget {
     required this.isLastAssistantMessage,
     required this.onRewind,
     required this.messageSeq,
+    this.onSpeakerTap,
   });
 
   final StoryMessage message;
+  final ValueChanged<String>? onSpeakerTap;
   final void Function(String, {bool isContinue}) onSuggestion;
   final VoidCallback? onRegenerate;
   final bool isLastAssistantMessage;
@@ -1088,12 +1203,15 @@ class _MessageView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(block.speaker!,
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.3,
-                      color: theme.colorScheme.primary)),
+              GestureDetector(
+                onTap: onSpeakerTap == null ? null : () => onSpeakerTap!(block.speaker!),
+                child: Text(block.speaker!,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        color: theme.colorScheme.primary)),
+              ),
               const SizedBox(height: 2),
               SelectableText('"${block.quote}"',
                   style: TextStyle(
@@ -1431,8 +1549,17 @@ class _CompanionsTab extends StatelessWidget {
       separatorBuilder: (_, _) => const Divider(),
       itemBuilder: (context, i) {
         final n = npcs[i];
+        final bundledPortrait = ArcanumAcademy.isUpdated(story.scenarioData)
+            ? ArcanumAcademy.portrait(n.name) : null;
         return ListTile(
-          leading: n.image != null && n.image!.isNotEmpty
+          leading: bundledPortrait != null
+              ? CircleAvatar(
+                  foregroundImage: AssetImage(bundledPortrait),
+                  onForegroundImageError: (_, _) {},
+                  radius: 20,
+                  child: Text(n.name.isEmpty ? '?' : n.name[0].toUpperCase()),
+                )
+              : n.image != null && n.image!.isNotEmpty
               ? CircleAvatar(
                   backgroundImage: FileImage(File(n.image!)),
                   radius: 20,

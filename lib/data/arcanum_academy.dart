@@ -458,6 +458,19 @@ abstract final class ArcanumAcademy {
     return null;
   }
 
+  /// The original engine already emits Name: "Dialogue." on its own line.
+  /// Only exact cast names/first-name aliases are accepted; unknown speakers
+  /// never display another character's portrait.
+  static String? speakerFor(String narration) {
+    if (narration.trim() == opening.trim()) return 'Elena Luminaris';
+    final pattern = RegExp(r'^\s*(?:\*\*)?([^:\n"]{1,45}?)(?:\*\*)?:\s*(?:\*\*)?[“"]',
+        multiLine: true);
+    final matches = pattern.allMatches(narration);
+    if (matches.isEmpty) return null;
+    final name = matches.last.group(1)!.replaceAll('**', '').trim();
+    return portrait(name) == null ? null : name;
+  }
+
   // Only explicit, known locations may select a background. No model text
   // is ever used as a filesystem path.
   static String? scenery(String location) {

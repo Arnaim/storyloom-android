@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../data/database.dart';
+import '../data/arcanum_academy.dart';
 import '../engine/cover_art.dart';
 import '../engine/gemini_api.dart';
 import '../models/character.dart';
@@ -217,6 +218,9 @@ class _ScenarioPageState extends State<ScenarioPage> {
                         ?.copyWith(color: scheme.primary),
                   ),
                   const SizedBox(height: 16),
+                  if (ArcanumAcademy.isUpdated(scenario.toJson()))
+                    const _ArcanumPlot()
+                  else ...[
                   Text(
                     'PREMISE',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -252,6 +256,7 @@ class _ScenarioPageState extends State<ScenarioPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(scenario.rules, style: Theme.of(context).textTheme.bodyMedium),
+                  ],
                   ],
                   if (scenario.npcs.isNotEmpty) ...[
                     const SizedBox(height: 16),
@@ -407,7 +412,10 @@ class _NpcCardState extends State<_NpcCard> {
     final name = ((npc['name'] as String?) ?? '').trim();
     final role = ((npc['profession_class'] as String?) ?? '').trim();
     final desc = ((npc['description'] as String?) ?? '').trim();
-    final personality = ((npc['personality'] as String?) ?? '').trim();
+    final personality = ((npc['profile_detail'] as String?) ??
+        (npc['personality'] as String?) ?? '').trim();
+    final suppliedPortrait = ArcanumAcademy.portrait(name);
+    final portrait = npc['image'] == suppliedPortrait ? suppliedPortrait : null;
     final speech = ((npc['speech_style'] as String?) ?? '').trim();
     final backstory = ((npc['backstory_hook'] as String?) ?? '').trim();
 
@@ -437,6 +445,8 @@ class _NpcCardState extends State<_NpcCard> {
                 children: [
                   CircleAvatar(
                     radius: 20,
+                    foregroundImage: portrait == null ? null : AssetImage(portrait),
+                    onForegroundImageError: portrait == null ? null : (_, _) {},
                     backgroundColor: gradientColorFor(name).withValues(alpha: 0.45),
                     child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
                         style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -650,4 +660,88 @@ class _CharacterSheetState extends State<_CharacterSheet> {
         personality: _personality.text.trim(),
         background: _background.text.trim(),
       );
+}
+
+/// Public world guide and intentionally struck-through hidden sections,
+/// preserving the owner's original plot copy.
+class _ArcanumPlot extends StatelessWidget {
+  const _ArcanumPlot();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget panel(String title, String subtitle, String body, {bool secret = false}) {
+      final decoration = secret ? TextDecoration.lineThrough : TextDecoration.none;
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          border: Border(
+            left: BorderSide(color: colors.primary, width: 3),
+            top: BorderSide(color: colors.outline),
+            right: BorderSide(color: colors.outline),
+            bottom: BorderSide(color: colors.outline),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: theme.textTheme.titleSmall?.copyWith(
+              color: colors.primary, decoration: decoration)),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(subtitle, style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.primary, decoration: decoration)),
+            ],
+            const SizedBox(height: 7),
+            Text(body, style: theme.textTheme.bodyMedium?.copyWith(decoration: decoration)),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(
+          child: Column(
+            children: [
+              Text('ARCANUM', textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: colors.primary, letterSpacing: 4, fontWeight: FontWeight.w700)),
+              Text('ACADEMY OF THE SEVEN ARCHIVES',
+                  textAlign: TextAlign.center, style: theme.textTheme.labelMedium),
+              const SizedBox(height: 6),
+              const Text('Where Skill Defines Destiny', textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        panel('ENROLLMENT', '', ArcanumAcademy.metadata),
+        for (final section in ArcanumAcademy.plot) ...[
+          const SizedBox(height: 15),
+          Text(section['heading'] as String,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: colors.primary,
+                letterSpacing: 1.5,
+                decoration: section['heading'] == 'HIDDEN MYSTERIES'
+                    ? TextDecoration.lineThrough : TextDecoration.none)),
+          const SizedBox(height: 8),
+          Divider(color: colors.primary, height: 1),
+          const SizedBox(height: 12),
+          for (final card in section['cards'] as List)
+            panel(card['title'] as String, card['subtitle'] as String,
+                card['body'] as String, secret: card['secret'] == true),
+        ],
+        const SizedBox(height: 14),
+        panel('CRITICAL NOTICE', '', ArcanumAcademy.notice),
+        const SizedBox(height: 18),
+        Center(child: Text('YOUR GRIMOIRE AWAITS',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: colors.primary, letterSpacing: 2))),
+      ],
+    );
+  }
 }
