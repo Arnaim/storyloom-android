@@ -81,12 +81,14 @@ final class ReaderController extends ChangeNotifier {
   final Future<void> Function()? onCommitted;
 
   static const historyPageSize = 40;
+  static const chatPageSize = 20;
   static const draftRefreshInterval = Duration(milliseconds: 50);
 
   String _timelineId;
   TimelineHead? _head;
   ScenarioDefinition? _scenario;
   List<TurnCommit> _history = const [];
+  List<TurnCommit> _chatHistory = const [];
   List<TimelineReference> _branches = const [];
   TurnCommit? _headTurn;
   TurnCommit? _inspectedTurn;
@@ -131,6 +133,9 @@ final class ReaderController extends ChangeNotifier {
 
   /// A single bounded window, independent of the scene currently being read.
   List<TurnCommit> get history => _history;
+  List<TurnCommit> get chatHistory => _chatHistory;
+  bool get hasEarlierChat => _chatHistory.isNotEmpty &&
+      _chatHistory.first.expectedRevision > 0;
   List<TimelineReference> get branches => _branches;
   bool get isHistoryLoading => _historyLoading;
   String? get historyProblem => _historyProblem;
@@ -503,6 +508,7 @@ final class ReaderController extends ChangeNotifier {
       _scenario = loaded[0] as ScenarioDefinition;
       _experiencePolicy = null;
       _history = List.unmodifiable(history);
+      _chatHistory = List.unmodifiable(history.reversed.take(chatPageSize).toList().reversed);
       _headTurn = history.lastOrNull;
       _branches = List.unmodifiable(references);
       _staleHead = false;
@@ -585,6 +591,44 @@ final class ReaderController extends ChangeNotifier {
     for (final turn in turns) {
       if (turn.expectedRevision != expected++) {
         throw StateError('Checkpoint page contains a revision gap');
+      }
+    }
+  }
+
+  /// Expand the same transcript without changing the active world checkpoint.
+  Future<bool> loadEarlierChat() async {
+    final head = _head;
+    if (head == null || !hasEarlierChat || !canAct || _disposed) return false;
+    final through = _chatHistory.first.expectedRevision;
+    final epoch = ++_historyEpoch;
+    final readEpoch = _readEpoch;
+    _historyLoading = true;
+    _historyProblem = null;
+    _changed();
+    try {
+      final turns = await timelines.history(head.id, throughRevision: through,
+        limit: chatPageSize);
+      final references = await timelines.related(head.adventureId);
+      if (_disposed || epoch != _historyEpoch || readEpoch != _readEpoch) return false;
+      _checkReferences(head, references);
+      _checkHistory(turns, through, chatPageSize);
+      _chatHistory = List.unmodifiable([...turns, ..._chatHistory]);
+      return true;
+    } catch (failure) {
+      if (!_disposed && epoch == _historyEpoch && readEpoch == _readEpoch) {
+        _historyProblem = errorMessage(failure);
+        if (failure is RevisionConflict) {
+          _staleHead = true;
+          _retryIntent = null;
+          _problem = _historyProblem;
+          _phase = ReaderPhase.failed;
+        }
+      }
+      return false;
+    } finally {
+      if (!_disposed && epoch == _historyEpoch && readEpoch == _readEpoch) {
+        _historyLoading = false;
+        _changed();
       }
     }
   }
@@ -921,6 +965,13 @@ final class ReaderController extends ChangeNotifier {
       );
       _timelineId = outcome.timelineId;
       _headTurn = outcome.turn;
+      final chatPrefix = _chatHistory
+          .where((turn) => turn.expectedRevision < intent.baseRevision).toList();
+      if (chatPrefix.isNotEmpty &&
+          chatPrefix.last.expectedRevision + 1 != intent.baseRevision) {
+        chatPrefix.clear();
+      }
+      _chatHistory = List.unmodifiable([...chatPrefix, outcome.turn]);
       final inherited = _history
           .where((turn) => turn.expectedRevision < intent.baseRevision)
           .toList();
@@ -953,6 +1004,15 @@ final class ReaderController extends ChangeNotifier {
         // Install accepted narration first. A paging read failure cannot turn
         // a successful commit into a failed generation or erase its scene.
         await _loadHistoryWindow(outcome.revision);
+      }
+      final expectedChat = outcome.revision < chatPageSize
+          ? outcome.revision : chatPageSize;
+      if (_chatHistory.length < expectedChat &&
+          _history.isNotEmpty &&
+          _history.last.expectedRevision + 1 == outcome.revision) {
+        _chatHistory = List.unmodifiable(
+          _history.reversed.take(chatPageSize).toList().reversed);
+        _changed();
       }
       await _refreshSession();
       return true;

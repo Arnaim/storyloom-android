@@ -234,6 +234,18 @@ void main() {
     expect(await harness.repo.history(originalId), hasLength(2));
   });
 
+  test('chat transcript resumes accepted exchanges without an AI request', () async {
+    expect(await reader.submit(PlayerAction.opening()), isTrue);
+    expect(await reader.submitRoleplay('Hello there.'), isTrue);
+    expect(reader.chatHistory, hasLength(2));
+    expect(reader.chatHistory.last.action, 'Hello there.');
+    final count = harness.gateway.calls.length;
+    expect(await reader.load(), isTrue);
+    expect(reader.chatHistory, hasLength(2));
+    expect(reader.chatHistory.last.action, 'Hello there.');
+    expect(harness.gateway.calls, hasLength(count));
+  });
+
   test('failed turns keep accepted narration and reopening never retries automatically', () async {
     await reader.submit(PlayerAction.opening());
     final before = canonicalJson(reader.head!.state.toJson());

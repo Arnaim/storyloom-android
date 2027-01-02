@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../application/timeline_repository.dart';
 import '../domain/player_action.dart';
 import 'material_compat.dart';
 import 'reader_controller.dart';
@@ -27,6 +28,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _composerKey = GlobalKey();
+  final _latestBeatKey = GlobalKey();
   int? _lastSceneRevision;
   String? _lastSceneTimeline;
   bool _navigating = false;
@@ -95,7 +97,12 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
           timeline != _reader.timelineId || revision != _reader.visibleRevision) {
         return;
       }
-      _scroll.jumpTo(0);
+      final latest = _latestBeatKey.currentContext;
+      if (!_reader.isHistorical && latest != null && _reader.chatHistory.length > 1) {
+        unawaited(Scrollable.ensureVisible(latest, alignment: 0));
+      } else {
+        _scroll.jumpTo(0);
+      }
     });
   }
 
@@ -534,6 +541,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                               ),
                             ],
+                            if (!_reader.isHistorical) _conversationHistory(context),
                             if (widget.session.preferences.showSceneArt && !_focusReading)
                               if (_reader.visibleState case final state?)
                                 RepaintBoundary(
@@ -549,10 +557,13 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
                                 ),
                             const SizedBox(height: 10),
                             if (_reader.acceptedNarration.isNotEmpty)
-                              SelectableText(
-                                _reader.acceptedNarration,
-                                key: const ValueKey('reader-accepted'),
-                                style: _proseStyle(context),
+                              KeyedSubtree(
+                                key: _latestBeatKey,
+                                child: SelectableText(
+                                  _reader.acceptedNarration,
+                                  key: const ValueKey('reader-accepted'),
+                                  style: _proseStyle(context),
+                                ),
                               )
                             else
                               Padding(
@@ -799,6 +810,55 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       ),
     ),
   );
+
+  Widget _playerBubble(BuildContext context, TurnCommit turn) => Align(
+    alignment: Alignment.centerRight,
+    child: Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 12, left: 28),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: SelectableText(turn.action,
+        style: Theme.of(context).textTheme.bodyMedium),
+    ),
+  );
+
+  Widget _conversationHistory(BuildContext context) {
+    final turns = _reader.chatHistory;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_reader.hasEarlierChat)
+        TextButton.icon(
+          key: const ValueKey('reader-earlier-chat'),
+          onPressed: _reader.isHistoryLoading || _reader.isWorking
+              ? null : () async {
+                  final oldExtent = _scroll.hasClients ? _scroll.position.maxScrollExtent : 0.0;
+                  final oldOffset = _scroll.hasClients ? _scroll.offset : 0.0;
+                  if (await _reader.loadEarlierChat()) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted || !_scroll.hasClients) return;
+                      final extent = _scroll.position.maxScrollExtent;
+                      _scroll.jumpTo((oldOffset + extent - oldExtent)
+                          .clamp(0.0, extent).toDouble());
+                    });
+                  }
+                },
+          icon: const Icon(Icons.history),
+          label: const Text('Load earlier messages'),
+        ),
+      if (_reader.historyProblem != null) Text(_reader.historyProblem!),
+      for (final turn in turns.take(turns.isEmpty ? 0 : turns.length - 1)) ...[
+        if (turn.playerAction?.kind != PlayerActionKind.opening)
+          _playerBubble(context, turn),
+        SelectableText(turn.narration, style: _proseStyle(context)),
+        const SizedBox(height: 16),
+      ],
+      if (turns.length > 1) const Divider(),
+      if (turns.isNotEmpty && turns.last.playerAction?.kind != PlayerActionKind.opening)
+        _playerBubble(context, turns.last),
+    ]);
+  }
 
   Widget _composer(BuildContext context) {
     final kind = _effectiveKind;
