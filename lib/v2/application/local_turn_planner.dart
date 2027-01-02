@@ -64,7 +64,7 @@ final class LocalTurnPlanner {
     if (companionCommand != null && companionCommand.usesCompanion) {
       rpg.actionMinutes(scenario, before, companionCommand);
     }
-    final narrativeFirst = usesNarrativeFirst(before, action, simulationRulesVersion);
+    final narrativeFirst = usesNarrativeFirst(action, simulationRulesVersion);
     if (narrativeArrival && !narrativeFirst) {
       throw const FormatException('Narrative arrival requires narrative-first intent');
     }

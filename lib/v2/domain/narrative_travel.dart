@@ -5,9 +5,8 @@ import 'scenario_definition.dart';
 import 'simulation_models.dart';
 import 'world_state.dart';
 
-bool usesNarrativeFirst(WorldState state, PlayerAction action, int version) =>
-    version == narrativeSimulationRulesVersion &&
-    action.isRoleplay && !state.rpgEnabled;
+bool usesNarrativeFirst(PlayerAction action, int version) =>
+    version == narrativeSimulationRulesVersion && action.isRoleplay;
 
 /// Only an unambiguous authored movement authorizes relocation. A model
 /// may confirm the attempt or describe an obstacle, not choose a destination.
@@ -17,7 +16,7 @@ final class NarrativeTravel {
 
   static NarrativeTravel? candidate(ScenarioDefinition scenario,
       WorldState state, PlayerAction action, int version) {
-    if (!usesNarrativeFirst(state, action, version) ||
+    if (!usesNarrativeFirst(action, version) ||
         state.mode == ExperienceMode.character || action.hasSpeech) return null;
     final parts = parseRoleplay(action.text);
     if (parts.length != 1 || parts.single.channel != RoleplayChannel.narrated) {

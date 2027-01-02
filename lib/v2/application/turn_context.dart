@@ -66,7 +66,7 @@ final class TurnContextBuilder {
     required List<TurnCommit> history,
   }) {
     final action = intent.action;
-    final narrativeFirst = usesNarrativeFirst(before, action, intent.simulationRulesVersion);
+    final narrativeFirst = usesNarrativeFirst(action, intent.simulationRulesVersion);
     final travel = NarrativeTravel.candidate(scenario, planned, action,
       intent.simulationRulesVersion);
     final rules = scenario.source['rules'];

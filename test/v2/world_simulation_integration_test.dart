@@ -13,6 +13,7 @@ import 'package:storyyou/v2/domain/json_value.dart';
 import 'package:storyyou/v2/domain/narrative_models.dart';
 import 'package:storyyou/v2/domain/player_action.dart';
 import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/simulation_models.dart';
 import 'package:storyyou/v2/domain/world_event.dart';
 import 'package:storyyou/v2/domain/world_records.dart';
 import 'package:storyyou/v2/infrastructure/sqlite_timeline_repository.dart';
@@ -249,6 +250,28 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('ordinary roleplay defers automatic timed developments until explicit simulation', () async {
+    final started = await start();
+    var current = started;
+    for (var index = 0; index < 11; index++) {
+      gateway.scripts.add(_reply('Ari listens to your question.'));
+      current = await engine.submit(TurnIntent(
+        requestId: 'chat-$index', sourceId: 'world', expectedHead: current.revision,
+        action: PlayerAction.roleplay('Can you tell me more?', targetActorId: 'ari'),
+        profile: profile, simulationRulesVersion: narrativeSimulationRulesVersion));
+    }
+    expect(current.state.minute, 16);
+    expect(current.state.facts['bell_rung'], isNull);
+    expect(current.state.facts['vault_code'], isNull);
+    expect(current.state.scheduled, hasLength(3));
+    expect(current.turn.events.where((e) => e.kind == WorldEventKind.resolveScheduled), isEmpty);
+    gateway.scripts.add(_reply('The hall bell rings.'));
+    final afterWait = await engine.submit(intent('wait-after-chat', current.revision,
+      PlayerAction.wait(1)));
+    expect(afterWait.state.facts['bell_rung'], 'yes');
+    expect(afterWait.state.scheduled.values.single.dueMinute, 60);
   });
 
   test('failed timed consequences remain a draft; retry commits each due event exactly once', () async {

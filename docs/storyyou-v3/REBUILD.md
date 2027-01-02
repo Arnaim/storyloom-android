@@ -15,6 +15,13 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - Reader renders a continuous transcript including previous player messages and narration, with older-message paging. Only accepted replies enter the transcript. Reopen is read-only and does not call the model.
 - Added/updated regression tests for input, listener knowledge, prompt ordering, active chat selection and reopening. CI and live-model tests remain required.
 
+## M4 — narrative-first foundation
+
+- Free-form roleplay uses persisted simulation rules v3 in every story, including RPG-enabled stories. Short exchanges advance one minute without preemptive scheduled developments or goal activation. Explicit mechanical actions (including wait, travel controls and RPG checks) retain the established rules; pending autonomous developments remain queued until such a turn. This is a provisional pacing policy, not the final living-world design.
+- A single unambiguous first-person movement segment to a uniquely named, policy-allowed location can receive a private ARRIVED/STAY outcome marker in the same narration request. The marker is stripped before the transcript and storage. The world commit revalidates the complete allowed plan; an invalid/missing outcome cannot silently move the player or commit a partial reply.
+- Current limitations: movement matching is deliberately narrow (single English action segment, no mixed speech, known location only). No general semantic coherence proof, free-form NPC relocation or full narrative state extraction yet. Explicit RPG checks and costs remain deterministic. These limitations must be addressed before claiming the engine defect is resolved.
+- Prior CI completed static analysis and 540 tests, with two SQLite migration-fixture failures due to an already-present activity_order column. The migration is now idempotent for that column/index; a new CI run is required to verify the fix.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.
@@ -27,4 +34,4 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 
 ## Known limitations
 
-The first slice still uses the v2 deterministic pre-narration world planner; arbitrary narrative movement is not yet reconciled into world state. Prompt rules and speech-channel isolation do not guarantee every model response is coherent. There is no new semantic output validator yet. The current chat index hides branches but legacy checkpoint navigation still exists, and rename/delete and previews are pending. No live provider test or device test has been performed for this branch at the time of writing.
+M4 adds narrowly validated movement reconciliation; general free-form changes still need validated narrative outcomes. Prompt rules and speech-channel isolation do not guarantee every model response is coherent. There is no new semantic output validator yet. The current chat index hides branches but legacy checkpoint navigation still exists, and rename/delete and previews are pending. No live provider test or device test has been performed for this branch at the time of writing.
