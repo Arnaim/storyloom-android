@@ -5,6 +5,7 @@ import '../application/local_turn_planner.dart';
 import '../application/adventure_backup_store.dart';
 import '../application/timeline_repository.dart';
 import '../application/turn_journal.dart';
+import '../application/transcript_recall.dart';
 import '../domain/character_profile.dart';
 import '../domain/character_state.dart';
 import '../domain/experience_policy.dart';
@@ -22,7 +23,7 @@ import 'sqlite_adventure_backup_store.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
 /// All writes use one transaction and a compare-and-set head revision.
-final class SqliteTimelineRepository implements TimelineRepository, TurnJournal, ChatTimelineIndex {
+final class SqliteTimelineRepository implements TimelineRepository, TurnJournal, ChatTimelineIndex, TranscriptRecallIndex {
   SqliteTimelineRepository._(Database db)
       : _db = db, scenarios = SqliteScenarioCatalog(db);
 
@@ -437,6 +438,43 @@ ORDER BY t.activity_order DESC, t.rowid DESC
         }
         return List.unmodifiable(segments.reversed.expand((turns) => turns));
       });
+
+  @override
+  Future<List<TranscriptRecallHit>> recallTranscript(String timelineId, {
+    required int throughRevision, required List<String> terms,
+  }) async {
+    final query = transcriptRecallTerms(terms.join(' '));
+    if (query.isEmpty || throughRevision == 0) return const [];
+    return _db.transaction((tx) async {
+      var row = await _row(tx, timelineId, columns: _metadataColumns);
+      var through = throughRevision;
+      _checkRevision(row, through);
+      final visited = <String>{};
+      final candidates = <TurnCommit>[];
+      final score = query.map((_) =>
+        'CASE WHEN instr(lower(turn_json), ?) > 0 THEN 1 ELSE 0 END').join(' + ');
+      while (through > 0) {
+        if (!visited.add(row['id'] as String)) {
+          throw StateError('Timeline ancestry cycle');
+        }
+        final base = row['fork_revision'] as int;
+        if (through > base) {
+          final rows = await tx.rawQuery(
+            'SELECT *, ($score) AS recall_matches FROM turns '
+            'WHERE timeline_id = ? AND revision > ? AND revision <= ? '
+            'ORDER BY recall_matches DESC, revision DESC LIMIT 24',
+            [...query, row['id'], base, through]);
+          candidates.addAll(rows.where((item) =>
+            (item['recall_matches'] as int) > 0).map(_decodeTurn));
+        }
+        if (row['parent_id'] == null) break;
+        if (through > base) through = base;
+        row = await _parent(tx, row, metadataOnly: true);
+        _checkRevision(row, through);
+      }
+      return rankTranscriptRecall(candidates, query);
+    });
+  }
 
   Future<void> _validateCharacterAndMemoryEvents(DatabaseExecutor tx,
       Map<String, Object?> row, WorldState previous, TurnCommit turn, int revision) async {

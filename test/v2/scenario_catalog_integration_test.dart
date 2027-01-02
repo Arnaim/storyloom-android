@@ -1899,7 +1899,7 @@ BEGIN SELECT RAISE(ABORT, 'injected catalog failure'); END
     final reopened = await factory.openDatabase(databasePath);
     expect(
       (await reopened.rawQuery('PRAGMA user_version')).single.values.single,
-      3,
+      SqliteTimelineRepository.databaseVersion,
     );
     expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });

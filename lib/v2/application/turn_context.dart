@@ -17,6 +17,7 @@ import 'context_payload_budget.dart';
 import 'memory_engine.dart';
 import 'relationship_engine.dart';
 import 'timeline_repository.dart';
+import 'transcript_recall.dart';
 import 'turn_journal.dart';
 
 /// Explicit player time/location changes. M7 applies bounded autonomous
@@ -64,6 +65,7 @@ final class TurnContextBuilder {
     required WorldState before,
     required WorldState planned,
     required List<TurnCommit> history,
+    List<TranscriptRecallHit> transcriptRecall = const [],
   }) {
     final action = intent.action;
     final narrativeFirst = usesNarrativeFirst(action, intent.simulationRulesVersion);
@@ -130,6 +132,9 @@ Choose a natural local respondent when dialogue has no specific listener.
 Do not assume the entire cast heard. Nearby NPCs may talk to each other when
 relevant; they need not all comment on the player. An own agenda is a possible
 motivation, not a scene event or an instruction to force a plot.
+Recalled transcript passages are earlier player-visible history, not new events
+or shared NPC knowledge. A private thought remains private even in old history.
+Authored scene lore describes setting constraints, not knowledge every NPC has.
 ''' : ''}
 Response cues guide behavior, not factual claims about motives or past events.
 Local scene changes compare before/after presence and activity only; do not
@@ -379,7 +384,7 @@ ${rules is String ? rules : ''}
     if (sceneHistory.isNotEmpty) {
       final latest = sceneHistory.last;
       final used = budget.estimatedInputTokens;
-      final hasRelevantRecall = hits.any((hit) =>
+      final hasRelevantRecall = transcriptRecall.isNotEmpty || hits.any((hit) =>
           !hit.requiredInContext && hit.relevant &&
           !(hit.record.kind == MemoryKind.episodic &&
             hit.record.origin == MemoryOrigin.narration &&
@@ -409,8 +414,32 @@ ${rules is String ? rules : ''}
     if (sceneChanges.isNotEmpty) optional('localSceneChanges', sceneChanges);
     final baseline = budget.estimatedInputTokens;
     final memoryCeiling = baseline + ((intent.inputTokenBudget - baseline) * 45 ~/ 100);
+    // Exact recalled excerpts compete with compressed memory in a bounded
+    // budget. Keep the latest scene and pinned facts ahead of both.
+    final recalled = <Map<String, Object?>>[];
+    final recallEvidence = <String>{};
+    if (narrativeFirst) {
+      final recallCeiling = baseline + (memoryCeiling - baseline) ~/ 2;
+      for (final hit in transcriptRecall.take(4)) {
+        if (hit.revision > intent.baseRevision ||
+            recentEvidence.contains('turn:${hit.requestId}')) {
+          continue;
+        }
+        recalled.add(hit.toJson());
+        if (budget.trySet('recalledTranscript', recalled, ceiling: recallCeiling)) {
+          recallEvidence.add('turn:${hit.requestId}');
+        } else {
+          recalled.removeLast();
+        }
+      }
+    }
     var optionalCount = 0;
     for (final hit in hits.where((h) => !h.requiredInContext)) {
+      if (hit.record.kind == MemoryKind.episodic &&
+          hit.record.origin == MemoryOrigin.narration &&
+          recallEvidence.contains(hit.record.evidenceId)) {
+        continue;
+      }
       if (optionalCount >= 12) break;
       // Relevant promises and rare-term matches compete before generic recency.
       if (addMemory(hit, ceiling: memoryCeiling)) optionalCount++;

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyyou/v2/application/timeline_repository.dart';
+import 'package:storyyou/v2/application/transcript_recall.dart';
 import 'package:storyyou/v2/domain/json_value.dart';
 import 'package:storyyou/v2/domain/scenario_definition.dart';
 import 'package:storyyou/v2/domain/world_event.dart';
@@ -113,6 +114,33 @@ BEGIN SELECT RAISE(ABORT, 'test projection failure'); END
     expect(outcomes.where((success) => success), hasLength(1));
     expect(await repo.history('root'), hasLength(1));
     expect((await repo.head('root')).revision, 1);
+  });
+
+  test('transcript recall retrieves middle text and never crosses chat or fork history', () async {
+    await createRoot();
+    final padding = List.filled(1000, 'x').join();
+    await repo.commit(turn('root', 'old-detail', 0, [],
+      narration: 'Start $padding Sapphire compass is behind the bookshelf. $padding End.'));
+    await repo.commit(turn('root', 'discarded', 1, [],
+      narration: 'Sapphire compass WRONG_FUTURE.'));
+    await repo.fork(parentId: 'root', revision: 1, newTimelineId: 'branch');
+    await repo.commit(turn('branch', 'branch-detail', 1, [],
+      narration: 'The sapphire compass is still missing.'));
+    await createRoot('other');
+    await repo.commit(turn('other', 'other-detail', 0, [],
+      narration: 'Sapphire compass OTHER_CHAT.'));
+    final terms = transcriptRecallTerms('Where is the sapphire compass?');
+    final matches = await repo.recallTranscript('branch', throughRevision: 2, terms: terms);
+    expect(matches.map((hit) => hit.requestId).toSet(), {'old-detail', 'branch-detail'});
+    final old = matches.singleWhere((hit) => hit.requestId == 'old-detail');
+    expect(old.narrationExcerpt, contains('behind the bookshelf'));
+    expect(old.narrationExcerpt.length, lessThan(510));
+    expect((await repo.recallTranscript('branch', throughRevision: 1, terms: terms))
+      .map((hit) => hit.requestId), ['old-detail']);
+    await repo.close();
+    repo = await SqliteTimelineRepository.open(factory: factory, path: path);
+    expect((await repo.recallTranscript('branch', throughRevision: 2, terms: terms))
+      .map((hit) => hit.requestId), matches.map((hit) => hit.requestId));
   });
 
   test('nested historical forks isolate memory, secrets, clock and future events', () async {

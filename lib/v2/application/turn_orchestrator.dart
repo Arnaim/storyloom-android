@@ -13,6 +13,7 @@ import 'local_turn_planner.dart';
 import 'memory_engine.dart';
 import 'relationship_engine.dart';
 import 'timeline_repository.dart';
+import 'transcript_recall.dart';
 import 'turn_context.dart';
 import 'turn_journal.dart';
 
@@ -99,6 +100,14 @@ final class TurnOrchestrator {
           ? head.state : await timelines.loadAt(intent.sourceId, intent.baseRevision);
       final history = await timelines.history(intent.sourceId,
         throughRevision: intent.baseRevision, limit: 8);
+      final recallIndex = timelines;
+      final recallThrough = history.isEmpty ? intent.baseRevision : history.first.expectedRevision;
+      final recall = usesNarrativeFirst(intent.action, intent.simulationRulesVersion) &&
+              recallIndex is TranscriptRecallIndex && recallThrough > 0
+          ? await (recallIndex as TranscriptRecallIndex).recallTranscript(
+              intent.sourceId, throughRevision: recallThrough,
+              terms: transcriptRecallTerms(intent.action.text))
+          : const <TranscriptRecallHit>[];
       token.check();
       final planner = LocalTurnPlanner(characters: characters,
         relationships: relationships, simulation: simulation, director: director, rpg: rpg);
@@ -113,7 +122,8 @@ final class TurnOrchestrator {
       final choice = intent.action.arcChoice;
       var narration = choice == null
           ? await _generate(context.narration(intent: intent, scenario: scenario,
-              before: before, planned: local.state, history: history), token,
+              before: before, planned: local.state, history: history,
+               transcriptRecall: recall), token,
                 onDraft: travel == null ? onDraft : null)
           : AiCompleted(text: choice == ArcChoice.defer
               ? 'Storyline set aside. World consequences may still unfold.'
