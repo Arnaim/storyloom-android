@@ -22,7 +22,18 @@ jobs:
           fetch-depth: 0
       - name: Verify exact historical application source
         run: |
-          git diff --exit-code 157a7e899e88e97a0d7e00441cafb315eeecbd26 HEAD -- . ':(exclude).github/workflows/legacy-apk.yml'
+          git diff --exit-code 157a7e899e88e97a0d7e00441cafb315eeecbd26 HEAD -- . ':(exclude).github/workflows/legacy-apk.yml' ':(exclude)android/settings.gradle.kts'
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          path = 'android/settings.gradle.kts'
+          old = subprocess.check_output(['git', 'show', '157a7e899e88e97a0d7e00441cafb315eeecbd26:' + path])
+          before = b'id("com.android.application") version "9.1.0"'
+          after = b'id("com.android.application") version "9.1.1"'
+          assert old.count(before) == 1
+          assert Path(path).read_bytes() == old.replace(before, after)
+          print('Original source unchanged; only AGP 9.1.0 -> 9.1.1 for Flutter compatibility.')
+          PY
           test "$(git rev-parse 157a7e899e88e97a0d7e00441cafb315eeecbd26^{tree})" = 8427a8b2b3a2b21f4f18401d9afdfdf8abec18fa
       - uses: actions/setup-java@v4
         with:
@@ -68,7 +79,7 @@ jobs:
               assert 'AndroidManifest.xml' in z.namelist()
               assert 'lib/arm64-v8a/libapp.so' in z.namelist()
           print(apk.stat().st_size, 'bytes')
-          receipt={'source_commit':'157a7e899e88e97a0d7e00441cafb315eeecbd26','build_commit':os.environ['GITHUB_SHA'],'application_id':'io.storyloom.storyloom','version_name':'1.8.0','version_code':3,'bytes':apk.stat().st_size,'sha256':hashlib.file_digest(apk.open('rb'),'sha256').hexdigest(),'signing':'debug','minimum_android_api':int(re.search(r"sdkVersion:'(\d+)'",badging).group(1))}
+          receipt={'source_commit':'157a7e899e88e97a0d7e00441cafb315eeecbd26','build_commit':os.environ['GITHUB_SHA'],'application_id':'io.storyloom.storyloom','version_name':'1.8.0','version_code':3,'bytes':apk.stat().st_size,'sha256':hashlib.file_digest(apk.open('rb'),'sha256').hexdigest(),'signing':'debug','build_compatibility':'AGP 9.1.1 only','minimum_android_api':int(re.search(r"sdkVersion:'(\d+)'",badging).group(1))}
           pathlib.Path('build-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
           print(json.dumps(receipt,indent=2))
           PY
