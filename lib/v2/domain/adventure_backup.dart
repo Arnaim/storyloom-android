@@ -3,6 +3,7 @@ import 'json_value.dart';
 import 'player_action.dart';
 import 'scenario_package.dart';
 import 'simulation_models.dart';
+import 'story_guidance.dart';
 import 'world_event.dart';
 import 'world_state.dart';
 
@@ -18,6 +19,7 @@ final class AdventureBackup {
     required String adventureId,
     required String selectedTimelineId,
     required Iterable<AdventureBackupTimeline> timelines,
+    String? storyNote,
   }) {
     final copy = backupBoundedList(
       timelines,
@@ -28,6 +30,7 @@ final class AdventureBackup {
       backupId(adventureId),
       backupId(selectedTimelineId),
       List.unmodifiable(copy),
+      normalizeStoryGuidance(storyNote),
     );
     const AdventureBackupValidator().validate(result);
     return result;
@@ -38,6 +41,7 @@ final class AdventureBackup {
     this.adventureId,
     this.selectedTimelineId,
     this.timelines,
+    this.storyNote,
   );
 
   static const format = 'storyloom.adventure';
@@ -46,6 +50,7 @@ final class AdventureBackup {
   final String adventureId;
   final String selectedTimelineId;
   final List<AdventureBackupTimeline> timelines;
+  final String? storyNote;
 
   int get turnCount => timelines.fold(0, (sum, branch) => sum + branch.turns.length);
 
@@ -55,6 +60,7 @@ final class AdventureBackup {
     'scenario': scenario.toJson(),
     'adventureId': adventureId,
     'selectedTimelineId': selectedTimelineId,
+    if (storyNote != null) 'storyNote': storyNote,
     'timelines': timelines.map((branch) => branch.toJson()).toList(),
   };
 
@@ -68,7 +74,7 @@ final class AdventureBackup {
     final data = backupObject(raw, {
       'format', 'version', 'scenario', 'adventureId',
       'selectedTimelineId', 'timelines',
-    });
+    }, optional: const {'storyNote'});
     if (data['format'] != format || data['version'] is! int ||
         data['version'] != formatVersion) {
       throw const FormatException('Unsupported adventure backup format or version.');
@@ -106,6 +112,7 @@ final class AdventureBackup {
       adventureId: backupId(data['adventureId']),
       selectedTimelineId: backupId(data['selectedTimelineId']),
       timelines: branches.map(AdventureBackupTimeline.fromJson),
+      storyNote: data['storyNote'] == null ? null : requireText(data['storyNote'], 'story note'),
     );
     if (canonicalJson(result.toJson()) != canonicalJson(raw)) {
       throw const FormatException('Adventure backup contains unsupported or noncanonical fields.');

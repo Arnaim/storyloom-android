@@ -147,6 +147,13 @@ final class RequestConflict implements Exception {
 }
 
 /// Presentation index: one active path per independent conversation.
+/// Editable narrator preferences are scoped to one independent conversation.
+/// They are not ledger turns or NPC knowledge.
+abstract interface class ChatNotesStore {
+  Future<String?> readStoryNote(String timelineId);
+  Future<void> saveStoryNote(String timelineId, String? note);
+}
+
 abstract interface class ChatTimelineIndex {
   Future<List<TimelineHead>> listChats();
 }

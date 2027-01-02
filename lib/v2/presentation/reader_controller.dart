@@ -14,6 +14,7 @@ import '../domain/rpg_engine.dart';
 import '../domain/rpg_models.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/simulation_models.dart';
+import '../domain/story_guidance.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
 import 'material_compat.dart';
@@ -110,6 +111,8 @@ final class ReaderController extends ChangeNotifier {
   bool _historyLoading = false;
   bool _staleHead = false;
   String? _historyProblem;
+  String? _storyNote;
+  bool _savingStoryNote = false;
   List<ReaderRpgChoice>? _rpgChoices;
   ExperiencePolicy? _experiencePolicy;
   List<ScenarioEntity>? _dialogueTargets;
@@ -125,6 +128,9 @@ final class ReaderController extends ChangeNotifier {
   }
 
   String get timelineId => _timelineId;
+  String? get storyNote => _storyNote;
+  bool get supportsStoryNotes => timelines is ChatNotesStore;
+  bool get canEditStoryNote => supportsStoryNotes && canAct && !_savingStoryNote;
   TimelineHead? get head => _head;
   ReaderPhase get phase => _phase;
   String? get problem => _problem;
@@ -160,7 +166,7 @@ final class ReaderController extends ChangeNotifier {
       !isHistoryLoading &&
       !hasStaleHead &&
       !isHistorical &&
-      !_externalPending;
+      !_externalPending && !_savingStoryNote;
   bool get canBegin => canAct && _head!.revision == 0;
   bool get canRetry =>
       canAct &&
@@ -476,7 +482,7 @@ final class ReaderController extends ChangeNotifier {
 
   /// No generation, scheduler call or journal recovery is performed here.
   Future<bool> load({String? timelineId}) async {
-    if (_disposed || isWorking) return false;
+    if (_disposed || isWorking || _savingStoryNote) return false;
     final selected = timelineId ?? _timelineId;
     final epoch = ++_readEpoch;
     _historyEpoch++;
@@ -499,12 +505,16 @@ final class ReaderController extends ChangeNotifier {
         journal.recentRequests(selected),
       ]);
       final references = await timelines.related(head.adventureId);
+      final store = timelines;
+      final note = store is ChatNotesStore
+          ? await (store as ChatNotesStore).readStoryNote(selected) : null;
       if (_disposed || epoch != _readEpoch) return false;
       _checkReferences(head, references);
       final history = loaded[1] as List<TurnCommit>;
       _checkHistory(history, head.revision, historyPageSize);
       _timelineId = selected;
       _head = head;
+      _storyNote = note;
       _scenario = loaded[0] as ScenarioDefinition;
       _experiencePolicy = null;
       _history = List.unmodifiable(history);
@@ -761,6 +771,27 @@ final class ReaderController extends ChangeNotifier {
     return null;
   }
 
+  /// Notes save independently of accepted story turns and use no provider.
+  Future<bool> saveStoryNote(String? text) async {
+    if (_disposed || !canEditStoryNote) return false;
+    final store = timelines as ChatNotesStore;
+    _savingStoryNote = true;
+    _changed();
+    try {
+      final note = normalizeStoryGuidance(text);
+      await store.saveStoryNote(_timelineId, note);
+      if (_disposed) return false;
+      _storyNote = note;
+      return true;
+    } catch (failure) {
+      if (!_disposed) _problem = errorMessage(failure);
+      return false;
+    } finally {
+      _savingStoryNote = false;
+      if (!_disposed) _changed();
+    }
+  }
+
   Future<bool> submit(PlayerAction action) async {
     if (!canAct || _disposed) return false;
     final settings = _requestSettings();
@@ -772,6 +803,7 @@ final class ReaderController extends ChangeNotifier {
         expectedHead: _head!.revision,
         action: action,
         profile: settings.profile!,
+        storyNote: _storyNote,
         simulationRulesVersion: action.isRoleplay
             ? narrativeSimulationRulesVersion : currentSimulationRulesVersion,
         extractObservations: settings.extractObservations,
@@ -874,6 +906,7 @@ final class ReaderController extends ChangeNotifier {
         isWorking ||
         isLoading ||
         isHistoryLoading ||
+        _savingStoryNote ||
         hasStaleHead ||
         _externalPending ||
         replace < 1 ||
@@ -899,6 +932,7 @@ final class ReaderController extends ChangeNotifier {
         profile: settings.profile!,
         editedAction: editedAction,
         rewriteDirection: rewriteDirection,
+        storyNote: _storyNote,
         extractObservations: settings.extractObservations,
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,
@@ -927,6 +961,7 @@ final class ReaderController extends ChangeNotifier {
         isWorking ||
         isLoading ||
         isHistoryLoading ||
+        _savingStoryNote ||
         hasStaleHead ||
         _externalPending ||
         revision < 0 ||

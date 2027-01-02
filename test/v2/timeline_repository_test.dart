@@ -116,6 +116,30 @@ BEGIN SELECT RAISE(ABORT, 'test projection failure'); END
     expect((await repo.head('root')).revision, 1);
   });
 
+  test('chat notes persist, follow rewrites, and restore without crossing conversations', () async {
+    await createRoot();
+    await repo.saveStoryNote('root', '  Keep the pacing gentle.  ');
+    expect(await repo.readStoryNote('root'), 'Keep the pacing gentle.');
+    expect(await repo.history('root'), isEmpty);
+    await repo.commit(turn('root', 'note-test', 0, []));
+    await repo.fork(parentId: 'root', revision: 1, newTimelineId: 'note-branch');
+    expect(await repo.readStoryNote('note-branch'), 'Keep the pacing gentle.');
+    await createRoot('independent-note');
+    expect(await repo.readStoryNote('independent-note'), isNull);
+    await repo.saveStoryNote('note-branch', 'Keep the dialogue natural.');
+    final exported = await repo.backups.exportAdventure('note-branch');
+    expect(exported.storyNote, 'Keep the dialogue natural.');
+    final restored = await repo.backups.restore(exported, newAdventureId: 'note-copy');
+    expect(await repo.readStoryNote(restored.selectedTimelineId), 'Keep the dialogue natural.');
+    await repo.close();
+    repo = await SqliteTimelineRepository.open(factory: factory, path: path);
+    expect(await repo.readStoryNote('root'), 'Keep the dialogue natural.');
+    await repo.saveStoryNote('note-branch', '');
+    expect(await repo.readStoryNote('root'), isNull);
+    expect(await repo.readStoryNote(restored.selectedTimelineId), 'Keep the dialogue natural.');
+    expect((await repo.head('root')).revision, 1);
+  });
+
   test('transcript recall retrieves middle text and never crosses chat or fork history', () async {
     await createRoot();
     final padding = List.filled(1000, 'x').join();

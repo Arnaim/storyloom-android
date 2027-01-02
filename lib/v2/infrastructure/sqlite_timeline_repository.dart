@@ -15,6 +15,7 @@ import '../domain/rpg_models.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/story_guidance.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
@@ -23,7 +24,7 @@ import 'sqlite_adventure_backup_store.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
 /// All writes use one transaction and a compare-and-set head revision.
-final class SqliteTimelineRepository implements TimelineRepository, TurnJournal, ChatTimelineIndex, TranscriptRecallIndex {
+final class SqliteTimelineRepository implements TimelineRepository, TurnJournal, ChatTimelineIndex, TranscriptRecallIndex, ChatNotesStore {
   SqliteTimelineRepository._(Database db)
       : _db = db, scenarios = SqliteScenarioCatalog(db);
 
@@ -119,6 +120,13 @@ CREATE TABLE turns (
           // Additive query acceleration for existing schema-three databases.
           await db.execute('CREATE INDEX IF NOT EXISTS turn_requests_source_history ON turn_requests(source_id)');
           await db.execute('CREATE INDEX IF NOT EXISTS timelines_adventure_identity ON timelines(adventure_id, id)');
+          // Additive local chat metadata, no ledger or checkpoint migration.
+          await db.execute('''
+CREATE TABLE IF NOT EXISTS chat_notes (
+  adventure_id TEXT PRIMARY KEY NOT NULL REFERENCES timelines(id) ON DELETE CASCADE,
+  note TEXT NOT NULL
+)
+''');
         },
       ),
     );
@@ -438,6 +446,29 @@ ORDER BY t.activity_order DESC, t.rowid DESC
         }
         return List.unmodifiable(segments.reversed.expand((turns) => turns));
       });
+
+  @override
+  Future<String?> readStoryNote(String timelineId) => _db.transaction((tx) async {
+    final row = await _row(tx, timelineId, columns: _metadataColumns);
+    final rows = await tx.query('chat_notes', columns: ['note'],
+      where: 'adventure_id = ?', whereArgs: [row['adventure_id']]);
+    return rows.isEmpty ? null : normalizeStoryGuidance(rows.single['note'] as String);
+  });
+
+  @override
+  Future<void> saveStoryNote(String timelineId, String? note) async {
+    final value = normalizeStoryGuidance(note);
+    await _db.transaction((tx) async {
+      final row = await _row(tx, timelineId, columns: _metadataColumns);
+      final adventureId = row['adventure_id'];
+      if (value == null) {
+        await tx.delete('chat_notes', where: 'adventure_id = ?', whereArgs: [adventureId]);
+      } else {
+        await tx.insert('chat_notes', {'adventure_id': adventureId, 'note': value},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+  }
 
   @override
   Future<List<TranscriptRecallHit>> recallTranscript(String timelineId, {

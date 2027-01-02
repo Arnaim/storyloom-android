@@ -82,7 +82,10 @@ SELECT a.asset_id, a.mime_type, a.data FROM scenario_assets a
 JOIN scenario_revision_assets r ON r.scenario_id = a.scenario_id AND r.asset_id = a.asset_id
 WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
 ''', [scenarioId, scenarioRevision]);
-      return _ExportRows(adventureId, timelineId, definition, branches, turns, assets);
+      final notes = await tx.query('chat_notes', columns: ['note'],
+        where: 'adventure_id = ?', whereArgs: [adventureId]);
+      return _ExportRows(adventureId, timelineId, definition, branches, turns, assets,
+        notes.isEmpty ? null : notes.single['note'] as String);
     }, exclusive: false);
     // The transaction has ended before parsing/replay begins. The worker
     // captures plain data only, never a connection or live repository.
@@ -176,6 +179,9 @@ WHERE r.scenario_id = ? AND r.revision = ? ORDER BY a.asset_id
         batch.insert('turns', turn);
       }
       await batch.commit(noResult: true);
+      if (backup.storyNote != null) {
+        await tx.insert('chat_notes', {'adventure_id': newAdventureId, 'note': backup.storyNote});
+      }
       // The exported selection, not arbitrary branch insertion order, is
       // the active chat when the portable adventure is restored.
       final activity = (await tx.rawQuery(
@@ -203,8 +209,9 @@ bool _sameBytes(List<int> first, List<int> second) {
 
 final class _ExportRows {
   const _ExportRows(this.adventureId, this.selectedId, this.definition,
-    this.timelines, this.turns, this.assets);
+    this.timelines, this.turns, this.assets, this.storyNote);
   final String adventureId, selectedId, definition;
+  final String? storyNote;
   final List<Map<String, Object?>> timelines, turns, assets;
 }
 
@@ -231,6 +238,7 @@ AdventureBackup _decodeRows(_ExportRows rows) {
     'version': AdventureBackup.formatVersion,
     'adventureId': rows.adventureId,
     'selectedTimelineId': rows.selectedId,
+    if (rows.storyNote != null) 'storyNote': rows.storyNote,
     'scenario': {
       'format': ScenarioPackage.format,
       'version': ScenarioPackage.formatVersion,
