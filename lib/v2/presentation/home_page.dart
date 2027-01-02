@@ -380,9 +380,9 @@ class _V2HomePageState extends State<V2HomePage> {
         'Search scenarios',
       ),
       _LibraryTab.adventures => (
-        'Adventures',
-        'Return to a saved story or one of its alternate timelines.',
-        'Search adventures',
+        'Chats',
+        'Continue any story right where you left off. Your chats save automatically.',
+        'Search chats',
       ),
       _LibraryTab.drafts => (
         'Drafts',
@@ -566,7 +566,7 @@ class _V2HomePageState extends State<V2HomePage> {
     final session = widget.session;
     final hasEntries = switch (_tab) {
       _LibraryTab.discover => session.catalogEntries.isNotEmpty,
-      _LibraryTab.adventures => session.adventures.isNotEmpty,
+      _LibraryTab.adventures => session.chats.isNotEmpty,
       _LibraryTab.drafts => session.savedDrafts.isNotEmpty,
     };
     if (session.loading && !hasEntries) {
@@ -613,10 +613,10 @@ class _V2HomePageState extends State<V2HomePage> {
           );
         }
       case _LibraryTab.adventures:
-        for (final head in session.adventures) {
+        for (final head in session.chats) {
           final title = _adventureTitle(head);
           final search =
-              '$title ${head.state.playerName} ${_modeName(head.state.mode)} ${head.parentId == null ? 'primary' : 'alternate branch'}'
+              '$title ${head.state.playerName} ${_modeName(head.state.mode)}'
                   .toLowerCase();
           if (!search.contains(_query) ||
               !_ratingMatches(head.state.rating) ||
@@ -700,7 +700,7 @@ class _V2HomePageState extends State<V2HomePage> {
                   selected: _tab == tab,
                   label: switch (tab) {
                     _LibraryTab.discover => 'Discover',
-                    _LibraryTab.adventures => 'Adventures',
+                    _LibraryTab.adventures => 'Chats',
                     _LibraryTab.drafts => 'Drafts',
                   },
                   onTap: () => _select(tab),
@@ -748,7 +748,7 @@ class _V2HomePageState extends State<V2HomePage> {
                               Text(
                                 switch (tab) {
                                   _LibraryTab.discover => 'Discover',
-                                  _LibraryTab.adventures => 'Adventures',
+                                  _LibraryTab.adventures => 'Chats',
                                   _LibraryTab.drafts => 'Drafts',
                                 },
                                 textAlign: TextAlign.center,
@@ -1036,19 +1036,10 @@ class _AdventureCard extends StatelessWidget {
                 Text('${head.state.playerName} · ${_modeName(head.state.mode)}'),
               ])),
             ]),
-            const SizedBox(height: 12),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Text(
-              head.parentId == null
-                  ? 'Primary timeline'
-                  : 'Alternate timeline · branched at turn ${head.forkRevision}',
-            ),
-            const SizedBox(height: 4),
-            StoryYouPill(
-              head.revision == 0
-                  ? 'Ready for an opening scene'
-                  : 'Saved at turn ${head.revision}',
-              icon: Icons.bookmark_outline,
+              head.revision == 0 ? 'Ready to begin' : 'Conversation saved automatically',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -1059,11 +1050,11 @@ class _AdventureCard extends StatelessWidget {
                   key: ValueKey('resume-adventure-${head.id}'),
                   onPressed: onResume,
                   icon: const Icon(Icons.menu_book_outlined),
-                  label: const Text('Resume'),
+                  label: const Text('Continue chat'),
                 ),
                 TextButton(
                   onPressed: onScenario,
-                  child: const Text('Scenario revision'),
+                  child: const Text('Story details'),
                 ),
               ],
             ),

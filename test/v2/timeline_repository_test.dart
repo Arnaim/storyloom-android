@@ -204,6 +204,23 @@ BEGIN SELECT RAISE(ABORT, 'test projection failure'); END
     expect(await repo.history('root'), hasLength(120));
   });
 
+  test('chat index persists one active path per independent conversation', () async {
+    await createRoot();
+    await repo.commit(turn('root', 'base', 0, [], narration: 'First reply.'));
+    await createRoot('independent');
+    await repo.fork(parentId: 'root', revision: 1, newTimelineId: 'alternate');
+    await repo.commit(turn('alternate', 'next', 1, [], narration: 'Continued reply.'));
+    expect((await repo.listChats()).map((head) => head.id), ['alternate', 'independent']);
+    expect(await repo.list(), hasLength(3));
+    await repo.close();
+    repo = await SqliteTimelineRepository.open(factory: factory, path: path);
+    final chats = await repo.listChats();
+    expect(chats.map((head) => head.id), ['alternate', 'independent']);
+    expect((await repo.history(chats.first.id)).map((turn) => turn.narration),
+      ['First reply.', 'Continued reply.']);
+    expect(await repo.history('independent'), isEmpty);
+  });
+
   test('legacy database path is refused and legacy file remains untouched', () async {
     final legacy = File(p.join(temp.path, 'storyloom.db'));
     await legacy.writeAsString('legacy sentinel');

@@ -69,6 +69,7 @@ final class StoryYouSession extends ChangeNotifier {
 
   List<ScenarioSummary> catalogEntries = const [];
   List<TimelineHead> adventures = const [];
+  List<TimelineHead> chats = const [];
   List<ScenarioDraft> savedDrafts = const [];
   bool loading = false;
   String? error;
@@ -99,15 +100,29 @@ final class StoryYouSession extends ChangeNotifier {
     error = null;
     _changed();
     try {
+      final chatIndex = timelines is ChatTimelineIndex ? timelines as ChatTimelineIndex : null;
       final values = await Future.wait<Object>([
         catalog.listScenarios(),
         timelines.list(),
         drafts.listDrafts(),
+        if (chatIndex != null) chatIndex.listChats(),
       ]);
       if (_disposed || epoch != _refreshEpoch) return;
       catalogEntries = List.unmodifiable(values[0] as List<ScenarioSummary>);
       adventures = List.unmodifiable(values[1] as List<TimelineHead>);
       savedDrafts = List.unmodifiable(values[2] as List<ScenarioDraft>);
+      if (values.length == 4) {
+        chats = List.unmodifiable(values[3] as List<TimelineHead>);
+      } else {
+        final grouped = <String, TimelineHead>{};
+        for (final head in adventures) {
+          final old = grouped[head.adventureId];
+          if (old == null || head.revision >= old.revision) {
+            grouped[head.adventureId] = head;
+          }
+        }
+        chats = List.unmodifiable(grouped.values);
+      }
     } catch (failure) {
       if (!_disposed && epoch == _refreshEpoch) error = safeUiError(failure);
     } finally {

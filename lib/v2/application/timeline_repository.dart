@@ -146,6 +146,11 @@ final class RequestConflict implements Exception {
   String toString() => 'Request ID reused with different content: $requestId';
 }
 
+/// Presentation index: one active path per independent conversation.
+abstract interface class ChatTimelineIndex {
+  Future<List<TimelineHead>> listChats();
+}
+
 abstract interface class TimelineRepository {
   Future<TimelineHead> create({
     required String timelineId,

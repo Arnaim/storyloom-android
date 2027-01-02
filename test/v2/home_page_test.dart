@@ -219,7 +219,8 @@ void main() {
       await _show(tester, find.byKey(const Key('adventure-card-saved-branch')));
       expect(find.text('The archive'), findsWidgets);
       expect(find.text('The rewritten garden'), findsNothing);
-      expect(find.textContaining('branched at turn 1'), findsOneWidget);
+      expect(find.text('Conversation saved automatically'), findsOneWidget);
+      expect(find.byKey(Key('adventure-card-${heads.$1.id}')), findsNothing);
       await _tap(
         tester,
         find.byKey(const Key('resume-adventure-saved-branch')),

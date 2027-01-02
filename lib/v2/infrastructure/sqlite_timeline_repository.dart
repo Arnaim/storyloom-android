@@ -21,12 +21,12 @@ import 'sqlite_adventure_backup_store.dart';
 
 /// V2-only storage. Never opens, upgrades or deletes the legacy storyloom.db.
 /// All writes use one transaction and a compare-and-set head revision.
-final class SqliteTimelineRepository implements TimelineRepository, TurnJournal {
+final class SqliteTimelineRepository implements TimelineRepository, TurnJournal, ChatTimelineIndex {
   SqliteTimelineRepository._(Database db)
       : _db = db, scenarios = SqliteScenarioCatalog(db);
 
   static const databaseName = 'storyloom_v2.db';
-  static const databaseVersion = 3;
+  static const databaseVersion = 4;
   static const _metadataColumns = [
     'id', 'adventure_id', 'parent_id', 'scenario_id', 'scenario_revision',
     'fork_revision', 'head_revision',
@@ -73,6 +73,7 @@ CREATE TABLE timelines (
   head_revision INTEGER NOT NULL CHECK (head_revision >= fork_revision),
   base_json TEXT NOT NULL,
   head_json TEXT NOT NULL,
+  activity_order INTEGER NOT NULL DEFAULT 0,
   FOREIGN KEY (scenario_id, scenario_revision)
     REFERENCES scenario_revisions(scenario_id, revision) ON DELETE RESTRICT,
   CHECK (parent_id IS NOT NULL OR (fork_revision = 0 AND adventure_id = id)),
@@ -91,15 +92,20 @@ CREATE TABLE turns (
 ''');
           await db.execute('CREATE INDEX timelines_adventure ON timelines(adventure_id)');
           await db.execute('CREATE INDEX timelines_parent ON timelines(parent_id)');
+          await db.execute('CREATE INDEX timelines_chat_activity ON timelines(adventure_id, activity_order)');
           await _createJournal(db);
           await SqliteScenarioCatalog.createSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion < 1 || oldVersion >= newVersion || newVersion != 3) {
+          if (oldVersion < 1 || oldVersion >= newVersion || newVersion != 4) {
             throw StateError('No migration from $oldVersion to $newVersion');
           }
           if (oldVersion < 2) await _createJournal(db);
           if (oldVersion < 3) await SqliteScenarioCatalog.createSchema(db);
+          if (oldVersion < 4) {
+            await db.execute('ALTER TABLE timelines ADD COLUMN activity_order INTEGER NOT NULL DEFAULT 0');
+            await db.execute('CREATE INDEX timelines_chat_activity ON timelines(adventure_id, activity_order)');
+          }
         },
         onDowngrade: (db, oldVersion, newVersion) async {
           throw StateError('Database downgrade is not supported');
@@ -174,6 +180,13 @@ CREATE TABLE turn_requests (
     });
   }
 
+  // Transaction-local ordering does not depend on wall-clock changes.
+  Future<int> _nextActivity(DatabaseExecutor db) async {
+    final rows = await db.rawQuery(
+      'SELECT COALESCE(MAX(activity_order), 0) + 1 AS next_activity FROM timelines');
+    return rows.single['next_activity'] as int;
+  }
+
   Future<void> _insertTimeline(
     DatabaseExecutor db, {
     required String id,
@@ -188,6 +201,7 @@ CREATE TABLE turn_requests (
       'scenario_id': state.scenarioId, 'scenario_revision': state.scenarioRevision,
       'fork_revision': revision, 'head_revision': revision,
       'base_json': snapshot, 'head_json': snapshot,
+      'activity_order': await _nextActivity(db),
     });
   }
 
@@ -235,6 +249,24 @@ CREATE TABLE turn_requests (
   Future<List<TimelineHead>> list() async => List.unmodifiable(
     (await _db.query('timelines', columns: _headColumns,
       orderBy: 'adventure_id, id')).map(_head),
+  );
+
+  /// Keep all branches in storage, but show the most recently active path
+  /// per conversation. Pre-v4 and imported paths use insertion order until
+  /// their next accepted turn because older data contains no activity order.
+  @override
+  Future<List<TimelineHead>> listChats() async => List.unmodifiable(
+    (await _db.rawQuery('''
+SELECT ${_headColumns.map((c) => 't.$c').join(', ')}
+FROM timelines t
+WHERE t.id = (
+  SELECT candidate.id FROM timelines candidate
+  WHERE candidate.adventure_id = t.adventure_id
+  ORDER BY candidate.activity_order DESC, candidate.rowid DESC
+  LIMIT 1
+)
+ORDER BY t.activity_order DESC, t.rowid DESC
+''')).map(_head),
   );
 
   @override
@@ -599,6 +631,7 @@ CREATE TABLE turn_requests (
         });
         final updated = await tx.update('timelines', {
           'head_revision': revision, 'head_json': canonicalJson(state.toJson()),
+           'activity_order': await _nextActivity(tx),
         }, where: 'id = ? AND head_revision = ?',
           whereArgs: [turn.timelineId, current]);
         if (updated != 1) throw RevisionConflict(current, current + 1);
