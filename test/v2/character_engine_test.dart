@@ -8,6 +8,7 @@ import 'package:storyyou/v2/domain/character_state.dart';
 import 'package:storyyou/v2/domain/json_value.dart';
 import 'package:storyyou/v2/domain/player_action.dart';
 import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/simulation_models.dart';
 import 'package:storyyou/v2/domain/world_event.dart';
 import 'package:storyyou/v2/domain/world_records.dart';
 import 'package:storyyou/v2/domain/world_state.dart';
@@ -250,6 +251,64 @@ void main() {
     expect(next.memories['heard:direct:npc:a']?.ownerId, 'npc:a');
     expect(next.characters['npc:a']?.activity, CharacterActivity.converse);
     expect(state.characters['npc:a']?.activity, CharacterActivity.idle);
+  });
+
+  test('natural roleplay identifies a local listener, not every nearby character', () {
+    final scenario = fixture();
+    final state = reduceWorld(initialized(scenario), [
+      WorldEvent.moveActor('player', 'location:hall'),
+    ]);
+    String? target(WorldState world, String input) => engine.dialogueTarget(
+      world, PlayerAction.roleplay(input), scenario: scenario, inferRoleplayTarget: true);
+    expect(target(state, 'Good morning.'), 'npc:a');
+    expect(target(state, 'Bo, where are you?'), isNull);
+    expect(target(state, '*I privately wonder about Ari.*'), isNull);
+    final group = reduceWorld(state, [WorldEvent.moveActor('npc:b', 'location:hall')]);
+    expect(target(group, 'What happened?'), isNull);
+    expect(target(group, 'Hey Bo, what happened?'), 'npc:b');
+    expect(target(group, '*I hesitate.* Ari, tell me more.'), 'npc:a');
+    expect(target(group, 'I saw Ari earlier.'), isNull);
+    expect(target(group, 'Ari, hello. *I turn.* Bo, hello.'), isNull);
+    final events = engine.planCommand(scenario, group,
+      action: PlayerAction.roleplay('*I hide my doubts.* Ari, tell me more.'),
+      revision: 2, requestId: 'natural-address', inferRoleplayTarget: true);
+    final after = reduceWorld(group, events);
+    expect(after.knowledge['speech:natural-address:npc:a']?.claim, 'Ari, tell me more.');
+    expect(after.knowledge.containsKey('speech:natural-address:npc:b'), isFalse);
+    expect(after.memories['heard:natural-address:npc:a']?.text,
+      'The player said: Ari, tell me more.');
+    expect(canonicalJson(events.map((event) => event.toJson()).toList()),
+      isNot(contains('hide my doubts')));
+  });
+
+  test('v3 present actors recall only their own evidenced conversations and relevant lore', () {
+    final scenario = fixture();
+    final state = reduceWorld(initialized(scenario), [
+      WorldEvent.moveActor('player', 'location:hall'),
+    ]);
+    final after = reduceWorld(state, engine.planCommand(scenario, state,
+      action: PlayerAction.roleplay('The red key is missing.'),
+      revision: 2, requestId: 'prior-speech', inferRoleplayTarget: true, activateGoals: false));
+    final request = TurnIntent(requestId: 'new-question', sourceId: 'root',
+      expectedHead: 2, action: PlayerAction.roleplay('Is the north road open?'),
+      profile: profile, simulationRulesVersion: narrativeSimulationRulesVersion);
+    final planned = reduceWorld(after, engine.planTurn(scenario, after, request));
+    final result = const TurnContextBuilder().narration(intent: request,
+      scenario: scenario, before: after, planned: planned, history: []);
+    final data = decodeObject(result.messages.last.text);
+    final views = requireList(data['narratorCharacterProfiles'], 'views').map(jsonObject);
+    final a = views.singleWhere((row) => row['id'] == 'npc:a');
+    final b = views.singleWhere((row) => row['id'] == 'npc:b');
+    expect(data['dialogueTargetId'], 'npc:a');
+    expect(canonicalJson(a['ownRelevantLore']), contains('north road is closed'));
+    expect(canonicalJson(a['personalRecollections']), contains('red key is missing'));
+    expect(canonicalJson(a['personalRecollections']), isNot(contains('Is the north road open')));
+    expect(a['possibleOwnAgenda'], 'Study history');
+    expect(b['presence'], 'confirmedElsewhere');
+    expect(b.containsKey('ownRelevantLore'), isFalse);
+    expect(b.containsKey('personalRecollections'), isFalse);
+    expect(result.messages.last.text, isNot(contains('PRIVATE_SECRET')));
+    expect(result.messages.last.text, isNot(contains('north road is open.')));
   });
 
   test('one-to-one character mode allows its explicit pair without inventing a physical location', () {

@@ -22,6 +22,14 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - Current limitations: movement matching is deliberately narrow (single English action segment, no mixed speech, known location only). No general semantic coherence proof, free-form NPC relocation or full narrative state extraction yet. Explicit RPG checks and costs remain deterministic. These limitations must be addressed before claiming the engine defect is resolved.
 - Prior CI completed static analysis and 540 tests, with two SQLite migration-fixture failures due to an already-present activity_order column. The migration is now idempotent for that column/index; a new CI run is required to verify the fix.
 
+## M5 — scoped character intelligence
+
+- V3 ordinary speech can infer a sole confirmed local listener or a uniquely addressed local NPC (full/first-name vocative). Ambiguous group dialogue, multiple speech segments and remote addressees are not silently attributed to everyone. Mixed messages share only speech.
+- Present actors receive bounded, relevant nonsecret authored lore and their own evidence-backed prior conversations or observed social interactions. Unshared secrets, raw private profiles, unrelated memories and remote actor knowledge remain outside the narration context. Reports are not confirmed facts.
+- Public available goals guide portrayal without activating a plot. Confirmed-away NPCs are distinguished from unknown presence. Nearby characters may speak to one another without the whole cast revolving around the protagonist.
+- Authored player role restored to the v3 prompt. Existing optional social extraction remains the only general persistent NPC-to-NPC social inference; broader narrative validation and state changes remain incomplete.
+- M4 strict analyzer warnings were fixed. New automated regressions and live-model behavior remain unverified at this commit.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.

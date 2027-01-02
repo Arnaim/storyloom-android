@@ -5,6 +5,7 @@ import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
 import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
+import '../domain/roleplay_input.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
@@ -105,6 +106,10 @@ final class CharacterEngine {
     }
     if (!inferRoleplayTarget || !action.isRoleplay || scenario == null ||
         state.mode == ExperienceMode.character) {
+      return null;
+    }
+    if (parseRoleplay(action.text).where((part) =>
+        part.channel == RoleplayChannel.speech).length != 1) {
       return null;
     }
     // A vocative is stronger evidence than a mere mention. Match the entire
@@ -298,18 +303,28 @@ final class CharacterEngine {
   /// Narration is one affordable call, not one call per NPC. Legacy prose is
   /// author direction (not public knowledge); explicit secret/backstory and
   /// private knowledge/memory payloads never enter the ordinary narrator view.
-  /// Only beliefs with a propagation root also held by the player can appear.
+  /// V3 also includes bounded relevant nonsecret lore and evidenced local recollections.
   List<Map<String, Object?>> narratorViews(ScenarioDefinition scenario, WorldState state,
-      {required String query, String? targetActorId, String? focusActorId, int limit = 4}) {
+      {required String query, String? targetActorId, String? focusActorId, int limit = 4,
+       bool narrativeFirst = false, String currentUtterance = '',
+       String? currentEvidenceId}) {
     if (limit < 1 || limit > 16) throw const FormatException('Invalid narrator actor limit');
     final mentioned = mentionedMemoryEntities(scenario, query).toSet();
     final terms = memoryTerms(query);
+    final currentTerms = memoryTerms(currentUtterance);
+    final currentMentioned = mentionedMemoryEntities(scenario, currentUtterance).toSet();
     final playerLocation = state.actorLocations['player'];
     final profiles = scenarioCharacters(scenario).toList()
       ..sort((a, b) {
         int rank(CharacterProfile p) {
           if (p.id == targetActorId || p.id == focusActorId) return 0;
           final local = playerLocation != null && state.actorLocations[p.id] == playerLocation;
+          if (narrativeFirst) {
+            if (local) {
+              return currentMentioned.contains(p.id) ? 1 : mentioned.contains(p.id) ? 2 : 3;
+            }
+            return currentMentioned.contains(p.id) ? 4 : mentioned.contains(p.id) ? 5 : 6;
+          }
           if (local) return mentioned.contains(p.id) ? 1 : 2;
           return mentioned.contains(p.id) ? 3 : 4;
         }
@@ -331,13 +346,55 @@ final class CharacterEngine {
       final publicGoal = profile.goals.where((g) => g.isPublic && g.id == actor?.activeGoalId)
           .firstOrNull;
       final beliefs = state.knowledge.values.where((k) => k.holderId == profile.id &&
-          roots.contains(knowledgeRoot(k, state.knowledge))).toList()
+          (!narrativeFirst || observable) && roots.contains(knowledgeRoot(k, state.knowledge))).toList()
         ..sort((a, b) {
           int score(KnowledgeRecord record) =>
               memoryTerms(record.claim).intersection(terms).length * 100 + record.confidence;
           final relevance = score(b).compareTo(score(a));
           return relevance != 0 ? relevance : a.id.compareTo(b.id);
         });
+      final availableAgenda = narrativeFirst && observable && publicGoal == null
+          ? (profile.goals.where((goal) => goal.isPublic &&
+                actor?.goals[goal.id]?.status == GoalStatus.available).toList()
+              ..sort((a, b) {
+                final priority = b.priority.compareTo(a.priority);
+                return priority != 0 ? priority : a.id.compareTo(b.id);
+              })).firstOrNull
+          : null;
+      final relevantLore = narrativeFirst && observable && currentTerms.isNotEmpty
+          ? (state.knowledge.values.where((record) =>
+                record.holderId == profile.id && record.origin == KnowledgeOrigin.authored &&
+                !record.isSecret && memoryTerms(record.claim).intersection(currentTerms).isNotEmpty)
+              .toList()..sort((a, b) {
+                int relevance(KnowledgeRecord record) =>
+                    memoryTerms(record.claim).intersection(currentTerms).length;
+                final order = relevance(b).compareTo(relevance(a));
+                return order != 0 ? order : a.id.compareTo(b.id);
+              })).take(2)
+          : const <KnowledgeRecord>[];
+      final heard = <String, Set<String>>{};
+      if (narrativeFirst && observable) {
+        for (final belief in beliefs) {
+          if (belief.origin == KnowledgeOrigin.reported && belief.speakerId == 'player' &&
+              belief.source != currentEvidenceId && !belief.isSecret) {
+            (heard[belief.source] ??= {}).add('The player said: ${belief.claim}');
+          }
+        }
+      }
+      final recollections = narrativeFirst && observable
+          ? (state.memories.values.where((record) => record.ownerId == profile.id &&
+                record.isActive && record.evidenceId != currentEvidenceId &&
+                (record.id.startsWith('heard:') &&
+                    record.origin == MemoryOrigin.playerAction &&
+                    (heard[record.evidenceId]?.contains(record.text) ?? false) ||
+                 record.id.startsWith('social-witness:') &&
+                    record.origin == MemoryOrigin.observation &&
+                    record.kind == MemoryKind.relationship))
+              .toList()..sort((a, b) {
+                final order = b.revision.compareTo(a.revision);
+                return order != 0 ? order : a.id.compareTo(b.id);
+              })).take(3)
+          : const <MemoryRecord>[];
       views.add({
         'id': profile.id, 'name': profile.name, 'ageBand': profile.ageBand.name,
         if (profile.publicDescription.isNotEmpty)
@@ -346,16 +403,33 @@ final class CharacterEngine {
         if (personality.isNotEmpty) 'portrayalGuidance': memoryExcerpt(personality, 500),
         if (speech.isNotEmpty) 'speechStyle': memoryExcerpt(speech, 400),
         'presence': playerLocation != null && state.actorLocations[profile.id] == playerLocation
-            ? 'confirmedCoLocated' : profile.id == targetActorId ? 'directConversation' : 'unconfirmed',
+            ? 'confirmedCoLocated' : profile.id == targetActorId ? 'directConversation'
+            : narrativeFirst && playerLocation != null && state.actorLocations[profile.id] != null
+                ? 'confirmedElsewhere' : 'unconfirmed',
         if (actor != null && observable) ...{
           'activity': actor.activity.name, 'mood': actor.mood,
           'tension': actor.tension, 'energy': actor.energy,
           'hasOwnActiveGoal': actor.activeGoalId != null,
         },
         if (publicGoal != null && observable) 'publicGoal': memoryExcerpt(publicGoal.objective, 300),
+        if (availableAgenda != null) 'possibleOwnAgenda': memoryExcerpt(availableAgenda.objective, 220),
+        if (relevantLore.isNotEmpty) 'ownRelevantLore': [
+          for (final record in relevantLore) {
+            'claim': memoryExcerpt(record.claim, 240), 'confidence': record.confidence,
+          },
+        ],
+        if (recollections.isNotEmpty) 'personalRecollections': [
+          for (final record in recollections) {
+            'turn': record.revision,
+            'source': record.origin == MemoryOrigin.playerAction ? 'heardPlayer' : 'witnessedInteraction',
+            'text': memoryExcerpt(record.text, 200),
+          },
+        ],
         if (beliefs.isNotEmpty) 'sharedBeliefs': [
           for (final belief in beliefs.take(3))
-            {'claim': memoryExcerpt(belief.claim, 240), 'confidence': belief.confidence},
+            {'claim': memoryExcerpt(belief.claim, 240), 'confidence': belief.confidence,
+              if (narrativeFirst) 'origin': belief.origin.name,
+              if (narrativeFirst && belief.speakerId != null) 'speakerId': belief.speakerId},
         ],
       });
     }

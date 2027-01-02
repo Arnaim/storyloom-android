@@ -121,6 +121,16 @@ reader-visible narration and another actor's beliefs are not shared knowledge.
 Do not treat an unconfirmed presence as proof of an encounter. Respect each
 actor's goals, activity, portrayal guidance, speech and relationship tone.
 Let NPCs be busy, decline requests, disagree and keep their own priorities.
+${narrativeFirst ? '''
+Each actor's ownRelevantLore, personalRecollections and sharedBeliefs belong
+only to that actor. Reported claims are not verified facts. Do not let other
+NPCs use information until they learn it. Actors confirmed elsewhere cannot
+react in the present scene; unknown presence is not proof of an encounter.
+Choose a natural local respondent when dialogue has no specific listener.
+Do not assume the entire cast heard. Nearby NPCs may talk to each other when
+relevant; they need not all comment on the player. An own agenda is a possible
+motivation, not a scene event or an instruction to force a plot.
+''' : ''}
 Response cues guide behavior, not factual claims about motives or past events.
 Local scene changes compare before/after presence and activity only; do not
 invent witnessed travel, exact timing, dialogue, destinations or hidden causes.
@@ -180,6 +190,8 @@ ${rules is String ? rules : ''}
       if (action.isRoleplay)
         'roleplaySegments': parseRoleplay(action.text).map((s) => s.toJson()).toList(),
       'dialogueTargetId': ?target,
+      if (narrativeFirst && scenario.source['player_role'] is String)
+        'playerRole': _bounded(scenario.source['player_role'] as String, 600),
       // These short authored anchors must survive optional context packing.
       for (final key in ['premise', 'world_description'])
         if (scenario.source[key] is String)
@@ -204,7 +216,13 @@ ${rules is String ? rules : ''}
               location.id,
       ],
       'cast': [for (final actor in actorProfiles)
-        {'id': actor.id, 'name': actor.name, 'ageBand': actor.ageBand.name}],
+        {'id': actor.id, 'name': actor.name, 'ageBand': actor.ageBand.name,
+          if (narrativeFirst) 'scenePresence':
+            actor.id == target ? 'directConversation'
+            : planned.actorLocations['player'] == null || planned.actorLocations[actor.id] == null
+                ? 'unconfirmed'
+                : planned.actorLocations[actor.id] == planned.actorLocations['player']
+                    ? 'confirmedCoLocated' : 'confirmedElsewhere'}],
     };
     final mechanics = planned.rpg;
     data['rpg'] = mechanics == null
@@ -255,7 +273,9 @@ ${rules is String ? rules : ''}
     final views = planned.mode == ExperienceMode.character && focus == null
         ? <Map<String, Object?>>[]
         : characters.narratorViews(scenario, planned, query: query,
-            targetActorId: target, focusActorId: focus, limit: limits.narratorActors);
+            targetActorId: target, focusActorId: focus, limit: limits.narratorActors,
+             narrativeFirst: narrativeFirst, currentUtterance: action.spokenText,
+             currentEvidenceId: 'turn:${intent.requestId}');
     final visibleActorIds = views.map((v) => v['id'] as String).toSet();
     final actorViews = views.map((view) {
       final social = relationships.portrayal(planned, view['id'] as String,
