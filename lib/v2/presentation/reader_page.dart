@@ -32,7 +32,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
   bool _navigating = false;
   bool _savingAppearance = false;
   bool get _focusReading => widget.session.preferences.focusReading;
-  PlayerActionKind _kind = PlayerActionKind.say;
   String? _listener;
 
   @override
@@ -314,7 +313,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
 
   PlayerActionKind? get _effectiveKind {
     final allowed = _reader.allowedActions;
-    if (allowed.contains(_kind)) return _kind;
     if (allowed.contains(PlayerActionKind.say)) return PlayerActionKind.say;
     if (allowed.contains(PlayerActionKind.act)) return PlayerActionKind.act;
     return null;
@@ -344,11 +342,10 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
     final target = _reader.dialogueTargets.any((actor) => actor.id == _listener)
         ? _listener
         : null;
-    final accepted = await _reader.submitText(
-      text,
-      kind: kind,
-      targetActorId: target,
-    );
+    final accepted = kind == PlayerActionKind.act &&
+            !_reader.allowedActions.contains(PlayerActionKind.say)
+        ? await _reader.submitText(text, kind: PlayerActionKind.act)
+        : await _reader.submitRoleplay(text, targetActorId: target);
     if (accepted && mounted) _input.clear();
   }
 
@@ -819,28 +816,6 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (kind != null) ...[
-          if (allowed.contains(PlayerActionKind.say) &&
-              allowed.contains(PlayerActionKind.act))
-            SegmentedButton<PlayerActionKind>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: PlayerActionKind.say,
-                  icon: Icon(Icons.chat_bubble_outline, size: 18),
-                  label: Text('Say'),
-                ),
-                ButtonSegment(
-                  value: PlayerActionKind.act,
-                  icon: Icon(Icons.touch_app_outlined, size: 18),
-                  label: Text('Do'),
-                ),
-              ],
-              selected: {kind},
-              onSelectionChanged: enabled
-                  ? (value) => setState(() => _kind = value.single)
-                  : null,
-            ),
-          const SizedBox(height: 8),
           if (kind == PlayerActionKind.say && targets.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               key: ValueKey('reader-listener-${_reader.visibleRevision}'),
@@ -877,11 +852,9 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
             maxLength: 8000,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: kind == PlayerActionKind.say
-                  ? 'Your words'
-                  : 'Your action',
+              labelText: 'Your message',
               hintText: kind == PlayerActionKind.say
-                  ? 'What do you say?'
+                  ? 'Speak normally. Use *actions or thoughts*.'
                   : 'What do you do?',
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               counterText: '',
@@ -895,9 +868,7 @@ final class _V2ReaderPageState extends State<V2ReaderPage> {
               key: const ValueKey('reader-send'),
               onPressed: enabled && value.text.trim().isNotEmpty ? _send : null,
               icon: const Icon(Icons.arrow_upward, size: 18),
-              label: Text(
-                kind == PlayerActionKind.say ? 'Send words' : 'Take action',
-              ),
+              label: const Text('Send'),
             ),
           ),
           const SizedBox(height: 8),

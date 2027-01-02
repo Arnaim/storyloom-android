@@ -1,6 +1,7 @@
 import 'json_value.dart';
 import 'narrative_models.dart';
 import 'rpg_models.dart';
+import 'roleplay_input.dart';
 import 'social_models.dart';
 
 enum PlayerActionKind { opening, say, act, continueStory, wait, move, rpg }
@@ -8,7 +9,7 @@ enum PlayerActionKind { opening, say, act, continueStory, wait, move, rpg }
 /// Explicit player intent. Free-form prose remains prose: the model cannot
 /// silently turn dialogue into a different player command.
 final class PlayerAction {
-  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice, this.rpgCommand});
+  PlayerAction._(this.kind, this.text, this.minutes, this.destinationId, {this.targetActorId, this.socialGesture, this.arcId, this.arcChoice, this.rpgCommand, this.isRoleplay = false});
 
   final PlayerActionKind kind;
   final String text;
@@ -19,6 +20,23 @@ final class PlayerAction {
   final String? arcId;
   final ArcChoice? arcChoice;
   final RpgCommand? rpgCommand;
+  final bool isRoleplay;
+
+  /// Mixed messages remain one durable turn. Their entire text must never be
+  /// passed into a character's spoken-knowledge or social-gesture pipeline.
+  factory PlayerAction.roleplay(String text, {String? targetActorId}) {
+    final value = _text(text);
+    final segments = parseRoleplay(value);
+    if (segments.every((s) => s.channel == RoleplayChannel.speech)) {
+      // Keep the exact authored transcript, including escaped punctuation.
+      final speech = targetActorId == null
+          ? PlayerAction.say(value) : PlayerAction.sayTo(targetActorId, value);
+      return PlayerAction._(speech.kind, speech.text, null, null,
+        targetActorId: speech.targetActorId, isRoleplay: true);
+    }
+    return PlayerAction._(PlayerActionKind.act, value, null, null,
+      isRoleplay: true);
+  }
 
   factory PlayerAction.opening() =>
       PlayerAction._(PlayerActionKind.opening, 'Begin story', null, null);
@@ -88,6 +106,7 @@ final class PlayerAction {
 
   Map<String, Object?> toJson() => {
     'kind': kind.name, 'text': text,
+    if (isRoleplay) 'roleplay': true,
     if (minutes != null) 'minutes': minutes,
     if (destinationId != null) 'destinationId': destinationId,
     if (targetActorId != null) 'targetActorId': targetActorId,
@@ -100,7 +119,10 @@ final class PlayerAction {
   factory PlayerAction.fromJson(Object? value) {
     final data = jsonObject(value);
     final kind = PlayerActionKind.values.byName(requireText(data['kind'], 'action kind'));
-    final action = switch (kind) {
+    final action = data['roleplay'] == true
+        ? PlayerAction.roleplay(requireText(data['text'], 'roleplay text'),
+            targetActorId: data['targetActorId'] as String?)
+        : switch (kind) {
       PlayerActionKind.opening => PlayerAction.opening(),
       PlayerActionKind.say => data['socialGesture'] != null
           ? PlayerAction.socialTo(requireText(data['targetActorId'], 'target actor'),

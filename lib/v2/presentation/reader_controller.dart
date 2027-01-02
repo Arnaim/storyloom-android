@@ -742,6 +742,21 @@ final class ReaderController extends ChangeNotifier {
 
   /// Text fields count grapheme clusters while the command envelope bounds
   /// code units. Keep malformed or oversized input in a safe local error state.
+  /// The normal composer accepts speech and *narrated prose* in one message.
+  /// Retain the typed API for explicit legacy and mechanical actions.
+  Future<bool> submitRoleplay(String text, {String? targetActorId}) async {
+    if (!canAct || _disposed) return false;
+    try {
+      final action = PlayerAction.roleplay(text, targetActorId: targetActorId);
+      if (!allowedActions.contains(action.kind)) {
+        throw const FormatException('This story does not allow that action');
+      }
+      return await submit(action);
+    } catch (failure) {
+      return _inputFailure(failure);
+    }
+  }
+
   Future<bool> submitText(
     String text, {
     required PlayerActionKind kind,
