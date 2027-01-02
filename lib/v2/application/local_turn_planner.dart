@@ -65,6 +65,7 @@ final class LocalTurnPlanner {
       rpg.actionMinutes(scenario, before, companionCommand);
     }
     final narrativeFirst = usesNarrativeFirst(action, simulationRulesVersion);
+    final adaptive = simulationRulesVersion == adaptiveSimulationRulesVersion;
     if (narrativeArrival && !narrativeFirst) {
       throw const FormatException('Narrative arrival requires narrative-first intent');
     }
@@ -104,14 +105,14 @@ final class LocalTurnPlanner {
           revision: revision, requestId: requestId));
       }
       apply(characters.planCommand(scenario, current, action: action,
-        revision: revision, requestId: requestId, activateGoals: !narrativeFirst,
+        revision: revision, requestId: requestId, activateGoals: !narrativeFirst || adaptive,
         inferRoleplayTarget: narrativeFirst));
       apply(relationships.planCommand(scenario, current, action: action,
         revision: revision, requestId: requestId, inferRoleplayTarget: narrativeFirst));
       if (narrativeArrival) {
         apply([WorldEvent.moveActor('player', travel!.destination.id)]);
       }
-      if (!narrativeFirst) {
+      if (!narrativeFirst || (adaptive && travel == null)) {
         apply(simulation.plan(scenario: scenario, before: before, planned: current,
           action: action, revision: revision, requestId: requestId,
           simulationRulesVersion: simulationRulesVersion));

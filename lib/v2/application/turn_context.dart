@@ -8,6 +8,7 @@ import '../domain/player_action.dart';
 import '../domain/rpg_engine.dart';
 import '../domain/roleplay_input.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
@@ -17,6 +18,7 @@ import 'context_payload_budget.dart';
 import 'memory_engine.dart';
 import 'relationship_engine.dart';
 import 'scene_lore.dart';
+import 'story_continuity.dart';
 import 'timeline_repository.dart';
 import 'transcript_recall.dart';
 import 'turn_journal.dart';
@@ -70,6 +72,8 @@ final class TurnContextBuilder {
   }) {
     final action = intent.action;
     final narrativeFirst = usesNarrativeFirst(action, intent.simulationRulesVersion);
+    final adaptive = intent.simulationRulesVersion == adaptiveSimulationRulesVersion;
+    final scopedCharacters = narrativeFirst || adaptive;
     final travel = NarrativeTravel.candidate(scenario, planned, action,
       intent.simulationRulesVersion);
     final rules = scenario.source['rules'];
@@ -79,7 +83,67 @@ final class TurnContextBuilder {
     final focus = policy.focusedActorId(planned, action);
     final target = characters.dialogueTarget(planned, action, focusActorId: focus,
       scenario: scenario, inferRoleplayTarget: narrativeFirst);
-    final system = '''
+    final system = adaptive ? '''
+You are StoryYou's immersive interactive-fiction narrator and game master.
+You simulate the world and its characters; the player alone controls the
+protagonist. Write an evolving story, not isolated reactions or a fixed novel.
+
+STORYTELLING RULES
+1. Start by responding directly to the latest player message. Continue from
+   the precise end of the previous accepted scene. Treat speech as audible,
+   marked actions as attempts, and private thoughts as private. Never supply
+   the player's dialogue, choices, emotions, consent or unrequested actions.
+2. Maintain cause and effect. storySoFar, recentTurns, recalledTranscript
+   and established relationships describe the ongoing continuity. Carry
+   forward unresolved questions, offers, promises, relationships and goals.
+   Do not reset the scene or replay a solved event. Prefer canonical state,
+   then explicit player facts and actual recent text over a fallible summary.
+3. Be an active narrator. NPCs are people with independent priorities,
+   routines and relationships. Let them initiate relevant conversation,
+   disagree, investigate, negotiate, change their attitudes and pursue their
+   own goals. Existing threads should develop naturally without requiring the
+   player to invent each next event. Introduce a fitting opportunity or
+   consequence when the scene is ready; never force acceptance, rush into an
+   unrelated crisis, or repeatedly push an ignored route. Use
+   narrativeDirection.activePublicThreads as continuing optional context,
+   not as events that already happened. Keep the story moving even when the
+   player simply listens. Honor refusal, quiet moments and deliberate detours.
+4. Respect established character knowledge and presence. Private thoughts,
+   another actor's private beliefs, future secrets and narrator-only notes
+   are not shared knowledge. Local characters may speak to each other;
+   confirmed absent actors cannot appear in person without a supported
+   arrival. Use authored named characters; unnamed background figures are
+   fine. Let individuals develop rather than recite static biographies.
+5. Respect scenario canon and mechanical state. Narrate believable everyday
+   developments, social consequences and observable reactions without
+   inventing numerical rewards, inventory, checks or contradictory locations.
+   Describe recorded world notices and RPG outcomes accurately. Do not
+   manufacture hidden facts from a rumor or declare an arc completed simply
+   because it was suggested. Relationships grow through mutual choices;
+   attraction, consent and player commitments cannot be presumed.
+6. Opening: introduce the premise, player role and opening situation before
+   the first decision. Continue: develop the current scene naturally, with
+   NPC initiative when appropriate. Wait/move/RPG: honor the recorded result.
+   Story notes and rewrite directions are narrator-only guidance, not speech.
+7. Aim for 180–300 words in readable paragraphs, adjusting to the scene and
+   player's preferred pace. Rich dialogue and natural consequences matter
+   more than length. End where the player can respond or act, not with an
+   artificial menu or repetitive request for permission.
+8. Respect age-appropriate portrayal and provider policies. The scenario
+   rating does not establish anyone's age. Never sexualize minors or
+   ambiguous-age characters.
+
+FORMAT: Narrative prose only. Put each spoken exchange on its own line
+as Name: "Speech." Use exact cast names. Separate dialogue from narration.
+No JSON, headings or OOC commentary.
+${travel == null
+    ? 'Keep the canonical player location unless a legal movement is recorded.'
+    : 'The player explicitly attempts the narrativeTravel destination. End with exactly one separate line [[SCENE_MOVE:ARRIVED]] or [[SCENE_MOVE:STAY]], consistent with the prose. No other metadata.'}
+Scenario: ${scenario.title}
+Audience: ${scenario.rating.name}
+Scenario rules:
+${rules is String ? rules : ''}
+''' : '''
 You are the narrator and NPCs of StoryYou, an interactive roleplay. The player
 alone controls their protagonist. This is a collaborative scene, not a novel
 you write to a predetermined ending.
@@ -213,7 +277,7 @@ ${rules is String ? rules : ''}
       'dialogueTargetId': ?target,
       if (intent.storyNote != null) 'storyNote': intent.storyNote,
       if (intent.rewriteDirection != null) 'rewriteDirection': intent.rewriteDirection,
-      if ((narrativeFirst || action.kind == PlayerActionKind.opening) &&
+      if ((scopedCharacters || action.kind == PlayerActionKind.opening) &&
           scenario.source['player_role'] is String)
         'playerRole': _bounded(scenario.source['player_role'] as String, 600),
       // These short authored anchors must survive optional context packing.
@@ -241,7 +305,7 @@ ${rules is String ? rules : ''}
       ],
       'cast': [for (final actor in actorProfiles)
         {'id': actor.id, 'name': actor.name, 'ageBand': actor.ageBand.name,
-          if (narrativeFirst) 'scenePresence':
+          if (scopedCharacters) 'scenePresence':
             actor.id == target ? 'directConversation'
             : planned.actorLocations['player'] == null || planned.actorLocations[actor.id] == null
                 ? 'unconfirmed'
@@ -253,8 +317,8 @@ ${rules is String ? rules : ''}
         ? {'status': planned.rpgEnabled ? 'unconfigured' : 'disabled'}
         : {'status': 'active', ...rpg.narratorView(scenario, planned,
             includeOutcome: mechanics.lastOutcome?.revision == intent.baseRevision + 1)};
-    final guidance = director.guidance(scenario, planned);
-    if (!narrativeFirst && guidance.isNotEmpty) data['narrativeDirection'] = guidance;
+    final guidance = director.guidance(scenario, planned, includeActiveThreads: adaptive);
+    if ((!narrativeFirst || adaptive) && guidance.isNotEmpty) data['narrativeDirection'] = guidance;
     final developments = planned.knowledge.values.where((record) =>
       record.holderId == 'player' && record.id.startsWith('world:') &&
       !before.knowledge.containsKey(record.id)).toList()
@@ -298,7 +362,7 @@ ${rules is String ? rules : ''}
         ? <Map<String, Object?>>[]
         : characters.narratorViews(scenario, planned, query: query,
             targetActorId: target, focusActorId: focus, limit: limits.narratorActors,
-             narrativeFirst: narrativeFirst, currentUtterance: action.spokenText,
+             narrativeFirst: scopedCharacters, currentUtterance: action.spokenText,
              currentEvidenceId: 'turn:${intent.requestId}');
     final visibleActorIds = views.map((v) => v['id'] as String).toSet();
     final actorViews = views.map((view) {
@@ -338,6 +402,7 @@ ${rules is String ? rules : ''}
 
     bool addMemory(MemoryHit hit, {int? ceiling}) {
       final m = hit.record;
+      if (adaptive && m.origin == MemoryOrigin.rollingSummary) return false;
       if (selectedIds.contains(m.id)) return false;
       if (!hit.requiredInContext &&
           (coveredSources.contains(m.id) ||
@@ -415,7 +480,7 @@ ${rules is String ? rules : ''}
       final ceiling = hasRelevantRecall
           ? used + (intent.inputTokenBudget - used) * 65 ~/ 100
           : intent.inputTokenBudget;
-      if (!addRecent(latest, ceiling: ceiling) &&
+      if (!addRecent(latest, narrationLimit: adaptive ? 2000 : 1200, ceiling: ceiling) &&
           !addRecent(latest, actionLimit: 240, narrationLimit: 450, ceiling: ceiling) &&
           !addRecent(latest, actionLimit: 120, narrationLimit: 180, ceiling: ceiling)) {
         if (!addRecent(latest, actionLimit: 120, narrationLimit: 180)) {
@@ -424,10 +489,25 @@ ${rules is String ? rules : ''}
         }
       }
     }
+    // The latest scene is mandatory. The rolling narrative is the next
+    // priority, independent of lexical similarity to this particular message.
+    if (adaptive) {
+      final summary = latestStorySummary(before);
+      if (summary != null && !budget.trySet('storySoFar', summary.text)) {
+        budget.trySet('storySoFar', continuityExcerpt(summary.text, 800));
+      }
+    }
     // An untargeted scene still needs a voice from its actual local cast.
     if (selectedActors.isEmpty) {
       for (final view in actorViews) {
         if (view['presence'] == 'confirmedCoLocated' && addActor(view)) break;
+      }
+    }
+    if (adaptive && sceneHistory.length > 1) {
+      final ceiling = budget.estimatedInputTokens +
+          (intent.inputTokenBudget - budget.estimatedInputTokens) ~/ 3;
+      for (final turn in sceneHistory.reversed.skip(1).take(2)) {
+        if (!addRecent(turn, narrationLimit: 1600, ceiling: ceiling)) break;
       }
     }
     final sceneChanges = characters.localSceneChanges(before, planned);
@@ -489,7 +569,7 @@ ${rules is String ? rules : ''}
       final value = scenario.source[key];
       if (value is String) optional(key, _bounded(value, 1200));
     }
-    for (final turn in sceneHistory.reversed.skip(1).take(7)) {
+    for (final turn in sceneHistory.reversed.skip(recent.length).take(7)) {
       if (!addRecent(turn)) break;
     }
 

@@ -14,6 +14,7 @@ import 'local_turn_planner.dart';
 import 'memory_engine.dart';
 import 'narration_validator.dart';
 import 'relationship_engine.dart';
+import 'story_continuity.dart';
 import 'timeline_repository.dart';
 import 'transcript_recall.dart';
 import 'turn_context.dart';
@@ -144,7 +145,8 @@ final class TurnOrchestrator {
       }
       final events = acceptedPlan.events.toList();
       final planned = acceptedPlan.state;
-      if (choice == null && (usesNarrativeFirst(intent.action, intent.simulationRulesVersion) ||
+      if (choice == null && (intent.simulationRulesVersion == adaptiveSimulationRulesVersion ||
+          usesNarrativeFirst(intent.action, intent.simulationRulesVersion) ||
           intent.rewriteDirection != null)) {
         const NarrationValidator().validate(scenario: scenario, before: before,
           after: planned, action: intent.action, narration: narration.text, history: history);
@@ -172,12 +174,36 @@ final class TurnOrchestrator {
           scenario: scenario, state: planned, intent: intent, narration: narration.text,
           raw: context.socialProposals(result.text)));
       }
-      // Capture only completed, accepted draft evidence. No additional AI
-      // request; memory and narration share the same atomic finalization.
+      // Capture only completed, validated draft evidence. The periodic
+      // narrative summary is a separate, best-effort continuity record.
       if (choice == null) {
         final memoryEvents = memory.capture(intent: intent, scenario: scenario,
           before: before, after: planned, narration: narration.text, observations: observationEvents);
         events.addAll(memoryEvents);
+        if (intent.simulationRulesVersion == adaptiveSimulationRulesVersion &&
+            (intent.baseRevision + 1) % storySummaryInterval == 0) {
+          // The legacy engine summarized periodically. Never make a valid
+          // reply fail solely because a maintenance call ran out of free
+          // quota, was unavailable, or returned malformed summary text.
+          try {
+            final previous = latestStorySummary(before);
+            final summaryHistory = await timelines.history(intent.sourceId,
+              throughRevision: intent.baseRevision, limit: 18);
+            token.check();
+            final sourceState = reduceWorld(before, events);
+            final draft = buildStorySummaryRequest(intent: intent, scenario: scenario,
+              previous: previous, history: summaryHistory, narration: narration.text,
+              evidenceState: sourceState);
+            final response = await _generate(draft.request, token);
+            token.check();
+            events.add(draft.accept(response.text));
+          } on AiFailure catch (failure) {
+            if (failure.kind == AiFailureKind.cancelled) rethrow;
+            token.check();
+          } on FormatException {
+            token.check();
+          }
+        }
       }
       reduceWorld(before, events);
       token.check();
@@ -271,6 +297,7 @@ final class TurnOrchestrator {
     PlayerAction? editedAction,
     String? rewriteDirection,
     String? storyNote,
+    bool useAdaptiveNarration = false,
     bool extractObservations = false,
     int inputTokenBudget = 8000,
     int maxOutputTokens = 1024,
@@ -289,7 +316,8 @@ final class TurnOrchestrator {
       extractObservations: extractObservations, inputTokenBudget: inputTokenBudget,
       maxOutputTokens: maxOutputTokens, temperature: temperature,
       storyNote: storyNote, rewriteDirection: rewriteDirection,
-      simulationRulesVersion: editedAction?.isRoleplay == true
-          ? narrativeSimulationRulesVersion : previous.simulationRulesVersion);
+      simulationRulesVersion: useAdaptiveNarration ? adaptiveSimulationRulesVersion
+          : editedAction?.isRoleplay == true
+              ? narrativeSimulationRulesVersion : previous.simulationRulesVersion);
   }
 }

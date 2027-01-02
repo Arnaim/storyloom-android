@@ -193,7 +193,8 @@ final class NarrativeDirector {
 
   /// No raw trigger values, secret goal text, future steps or hidden arcs.
   /// The hint is an opportunity, not a command to move or choose for the player.
-  Map<String, Object?> guidance(ScenarioDefinition scenario, WorldState state) {
+  Map<String, Object?> guidance(ScenarioDefinition scenario, WorldState state,
+      {bool includeActiveThreads = false}) {
     final narrative = state.narrative;
     if (narrative == null) return const {};
     final definitions = narrativeArcs(scenario);
@@ -214,7 +215,24 @@ final class NarrativeDirector {
       };
       if (text != null) outcomes.add({'title': definition.publicTitle, 'outcome': text});
     }
+    // Persistent public threads give the narrator continuity even between
+    // optional offers. Reveal only the current, already-public step.
+    final active = includeActiveThreads && state.mode != ExperienceMode.character
+        ? (definitions.where((definition) {
+            final p = narrative.arcs[definition.id];
+            return p != null && p.status == ArcStatus.active && !p.deferred &&
+                _visibleStep(definition, p.step, state);
+          }).toList()..sort((a, b) {
+            final order = b.priority.compareTo(a.priority);
+            return order != 0 ? order : a.id.compareTo(b.id);
+          }))
+        : const <NarrativeArc>[];
     return {
+      if (active.isNotEmpty) 'activePublicThreads': [
+        for (final definition in active.take(3))
+          {'title': definition.publicTitle,
+            'hint': definition.steps[narrative.arcs[definition.id]!.step].publicHint},
+      ],
       'pace': narrative.pace.name,
       'instruction': switch (narrative.pace) {
         NarrativePace.opening => 'Establish the current scene; leave the next action open.',

@@ -809,8 +809,7 @@ final class ReaderController extends ChangeNotifier {
         action: action,
         profile: settings.profile!,
         storyNote: _storyNote,
-        simulationRulesVersion: action.isRoleplay
-            ? narrativeSimulationRulesVersion : currentSimulationRulesVersion,
+        simulationRulesVersion: adaptiveSimulationRulesVersion,
         extractObservations: settings.extractObservations,
         inputTokenBudget: settings.inputTokenBudget,
         maxOutputTokens: settings.maxOutputTokens,
@@ -937,6 +936,7 @@ final class ReaderController extends ChangeNotifier {
         profile: settings.profile!,
         editedAction: editedAction,
         rewriteDirection: rewriteDirection,
+        useAdaptiveNarration: true,
         storyNote: _storyNote,
         extractObservations: settings.extractObservations,
         inputTokenBudget: settings.inputTokenBudget,

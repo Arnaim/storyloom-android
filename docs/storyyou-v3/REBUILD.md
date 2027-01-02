@@ -71,6 +71,16 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - No artwork files, story definitions or world state are changed by presentation. Preserve the exact selectable transcript and respect the existing artwork/focus setting.
 - Tests cover label parsing, highlighted text, natural input without a dropdown and the new length prompt. Live AI/device confirmation remains required.
 
+## M10.2 — restore legacy storytelling strengths
+
+Owner device feedback: conversations improved but still lacked a coherent, self-propelling story. V4 restores the original Storyloom pattern: an active narrator, a rolling semantic story-so-far, authored thread context and bounded independent world activity. Preserve player agency, current story assets, all existing saved transcripts, and v1–v3 replay semantics.
+
+- New reader turns select adaptive rules version 4. Old accepted turns are never recalculated. Retry uses its original intent. Explicit regeneration may use the new policy.
+- Shorter narrator prompt emphasizes causal continuity, autonomous NPC interactions, meaningful opportunities, direct response and flexible story pacing. Active public arc hints remain available even between formal offers.
+- V4 advances existing authored autonomous simulation while protecting the local conversational cast from abrupt scheduler relocation. Explicit narrative travel remains separately authorized.
+- A periodic best-effort semantic summary uses the same provider/profile and quota-aware gateway every six revisions, references actual accepted episodes, and is carried into later prompts regardless of lexical relevance. No extra call on ordinary non-summary turns unless existing optional extraction is enabled. Summary failure cannot discard a valid narration, and a summary is never authoritative mechanical state or shared NPC knowledge.
+- Existing artwork, catalog definitions, chat controls and database recovery remain intact. Actual live storytelling quality must be evaluated against the original Storyloom, not inferred from unit tests alone.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.

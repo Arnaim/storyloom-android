@@ -570,6 +570,13 @@ ORDER BY t.activity_order DESC, t.rowid DESC
           if (memory.origin != MemoryOrigin.legacy && memory.revision != revision) {
             throw const FormatException('Memory evidence revision does not match turn');
           }
+          if (memory.origin == MemoryOrigin.rollingSummary &&
+              (turn.simulationRulesVersion != adaptiveSimulationRulesVersion ||
+               turn.playerAction == null || memory.evidenceId != 'turn:${turn.requestId}' ||
+               memory.id != 'rolling:${turn.requestId}' ||
+               !memory.sourceMemoryIds.contains('episode:${turn.requestId}'))) {
+            throw const FormatException('Rolling summary must cite its accepted turn');
+          }
         case WorldEventKind.initializeCharacter:
           final character = CharacterState.fromJson(event.data);
           final profile = await profileFor(character.actorId);

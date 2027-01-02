@@ -183,18 +183,24 @@ final class WorldSimulation {
           .compareTo(definitions[b.payload['definitionId']]!.dueMinute);
       return authored != 0 ? authored : a.id.compareTo(b.id);
     });
-    final protectedActor = action.hasSpeech
-        ? action.targetActorId
-        : null;
+    final protectedActor = action.hasSpeech ? action.targetActorId : null;
+    // V4 permits other NPCs and authored events to progress without
+    // relocating the cast currently engaged with the player mid-conversation.
+    final sceneLocation = planned.actorLocations['player'];
+    final sceneActors = version == adaptiveSimulationRulesVersion &&
+            action.isRoleplay && sceneLocation != null
+        ? actorIds.where((id) => planned.actorLocations[id] == sceneLocation).toSet()
+        : const <String>{};
+    bool protected(String id) => id == protectedActor ||
+        (action.hasSpeech && sceneActors.contains(id));
     final scheduledActors = <String>{};
     final movedActors = <String>{};
     var delivered = 0;
     for (final queued in due) {
       if (delivered >= limits.dueEvents) break;
       final event = definitions[queued.payload['definitionId']]!;
-      if (protectedActor != null &&
-          (event.moves.containsKey(protectedActor) ||
-              event.activities.containsKey(protectedActor))) {
+      if (event.moves.keys.any((id) => protected(id) || sceneActors.contains(id)) ||
+          event.activities.keys.any(protected)) {
         continue; // Defer the whole event; unrelated due work can still proceed.
       }
       for (final id in event.moves.keys.toList()..sort()) {
@@ -246,7 +252,7 @@ final class WorldSimulation {
       final id = actorIds[index];
       examined++;
       nextActor = (index + 1) % actorIds.length;
-      if (id == protectedActor ||
+      if (protected(id) ||
           scheduledActors.contains(id) ||
           current.minute - actorMinutes[id]! < actorInterval) {
         continue;
@@ -262,7 +268,8 @@ final class WorldSimulation {
           ? CharacterActivity.rest
           : segment?.activity ?? goal?.activity ?? CharacterActivity.idle;
       final location = segment?.locationId;
-      if (location != null && current.actorLocations[id] != location) {
+      if (location != null && current.actorLocations[id] != location &&
+          !sceneActors.contains(id)) {
         movedActors.add(id);
         emit(WorldEvent.moveActor(id, location));
       }
@@ -338,7 +345,7 @@ final class WorldSimulation {
           ready(task, current) &&
           uninterruptedRoutine(task) &&
           !movedActors.contains(task.actorId) &&
-          task.actorId != protectedActor &&
+          !protected(task.actorId) &&
           !scheduledActors.contains(task.actorId);
       if (!continuous) {
         taskMinutes[task.id] = current.minute;
@@ -435,14 +442,14 @@ final class WorldSimulation {
     for (var first = 0; first < actorIds.length; first++) {
       final a = actorIds[first];
       if (current.minute < encounterInterval ||
-          a == protectedActor ||
+          protected(a) ||
           current.actorLocations[a] == null ||
           !available(a)) {
         continue;
       }
       for (var second = first + 1; second < actorIds.length; second++) {
         final b = actorIds[second];
-        if (b != protectedActor &&
+        if (!protected(b) &&
             available(b) &&
             current.actorLocations[a] == current.actorLocations[b]) {
           pairs.add((a, b));

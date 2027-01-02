@@ -6,7 +6,7 @@ import 'simulation_models.dart';
 import 'world_state.dart';
 
 bool usesNarrativeFirst(PlayerAction action, int version) =>
-    version == narrativeSimulationRulesVersion && action.isRoleplay;
+    (version == narrativeSimulationRulesVersion || version == adaptiveSimulationRulesVersion) && action.isRoleplay;
 
 /// Only an unambiguous authored movement authorizes relocation. A model
 /// may confirm the attempt or describe an obstacle, not choose a destination.

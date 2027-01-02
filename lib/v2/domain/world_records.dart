@@ -143,7 +143,7 @@ String knowledgeRoot(KnowledgeRecord record, Map<String, KnowledgeRecord> record
 
 enum MemoryKind { episodic, semantic, promise, relationship, summary }
 enum MemoryStatus { active, archived, resolved, superseded }
-enum MemoryOrigin { legacy, playerAction, narration, observation, curated, extractiveSummary }
+enum MemoryOrigin { legacy, playerAction, narration, observation, curated, extractiveSummary, rollingSummary }
 
 /// Memory is evidence with an owner, not global knowledge. Metadata added in
 /// M4 is optional in the wire format so M1-M3 snapshots replay byte-for-byte.
@@ -181,6 +181,9 @@ final class MemoryRecord {
           (this.subjectKey == null || origin != MemoryOrigin.curated)) ||
         (kind == MemoryKind.summary && origin == MemoryOrigin.extractiveSummary &&
           this.sourceMemoryIds.isEmpty) ||
+        (origin == MemoryOrigin.rollingSummary &&
+          (kind != MemoryKind.summary || ownerId != 'player' || pinned ||
+           this.sourceMemoryIds.isEmpty || text.runes.length > 2200)) ||
         (this.sourceMemoryIds.isNotEmpty && kind != MemoryKind.summary) ||
         (status == MemoryStatus.resolved && kind != MemoryKind.promise) ||
         (status == MemoryStatus.archived && pinned)) {

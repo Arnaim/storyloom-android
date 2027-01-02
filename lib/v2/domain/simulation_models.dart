@@ -10,11 +10,13 @@ const legacySimulationRulesVersion = 1;
 const currentSimulationRulesVersion = 2;
 /// Version 3 is the free-form, narrative-first policy.
 const narrativeSimulationRulesVersion = 3;
+/// Version 4 restores adaptive story direction and bounded autonomous activity.
+const adaptiveSimulationRulesVersion = 4;
 
 int requireSimulationRulesVersion(Object? raw) {
   if (raw is! int ||
       (raw != legacySimulationRulesVersion && raw != currentSimulationRulesVersion &&
-         raw != narrativeSimulationRulesVersion)) {
+         raw != narrativeSimulationRulesVersion && raw != adaptiveSimulationRulesVersion)) {
     throw const FormatException('Unsupported simulation rules version');
   }
   return raw;
