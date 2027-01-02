@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/local_turn_planner.dart';
+import 'package:storyyou/v2/application/story_continuity.dart';
 import 'package:storyyou/v2/application/timeline_repository.dart';
 import 'package:storyyou/v2/application/turn_journal.dart';
 import 'package:storyyou/v2/application/turn_orchestrator.dart';
@@ -250,6 +251,74 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('adaptive story restores independent world events, public threads and rolling summaries', () async {
+    await start();
+    var head = await repo.head('world');
+    const summary = 'The protagonist entered the hall. Ari is present; the bell remains an open thread.';
+    while (head.revision < 18) {
+      final revision = head.revision + 1;
+      final requestId = 'adaptive-$revision';
+      final text = 'Ari acknowledges the conversation. Exchange $revision.';
+      final calls = gateway.calls.length;
+      gateway.scripts.add(_reply(text));
+      if (revision % storySummaryInterval == 0) {
+        if (revision == 12) {
+          gateway.scripts.add((_, _) async* {
+            throw const AiFailure(AiFailureKind.quota);
+          });
+        } else {
+          gateway.scripts.add(_reply(revision == 6 ? summary :
+            'The bell rang while Ari and the protagonist talked in the hall.'));
+        }
+      }
+      final result = await engine.submit(TurnIntent(
+        requestId: requestId, sourceId: head.id, expectedHead: head.revision,
+        action: PlayerAction.roleplay('Ari, what do you think?'),
+        profile: profile, simulationRulesVersion: adaptiveSimulationRulesVersion));
+      final narration = gateway.calls[calls];
+      final data = decodeObject(narration.messages.last.text);
+      expect(data['narrativeDirection'], isNotNull);
+      if (revision == 3) {
+        expect(canonicalJson(data['narrativeDirection']), contains('activePublicThreads'));
+        expect(canonicalJson(data['narrativeDirection']), contains('The bell'));
+      }
+      if (revision > 6 && revision <= 18) expect(data['storySoFar'], summary);
+      expect(narration.messages.last.text, isNot(contains('PRIVATE_CANONICAL_VALUE')));
+      expect(narration.messages.last.text, isNot(contains('PRIVATE_DEVELOPMENT_TEXT')));
+      expect(narration.messages.last.text, isNot(contains('PRIVATE_FUTURE_HOOK')));
+      expect(result.state.actorLocations['player'], 'hall');
+      expect(result.state.actorLocations['ari'], 'hall');
+      expect(result.turn.narration, text);
+      if (revision % storySummaryInterval == 0) {
+        expect(gateway.calls.length, calls + 2);
+        final maintenance = gateway.calls.last;
+        expect(maintenance.task, AiTask.summary);
+        expect(maintenance.profile.toJson(), profile.toJson());
+        expect(decodeObject(maintenance.messages.last.text)['acceptedTurns'], isNotEmpty);
+        if (revision == 12) {
+          expect(latestStorySummary(result.state)?.revision, 6);
+        } else {
+          expect(latestStorySummary(result.state)?.revision, revision);
+          expect(latestStorySummary(result.state)?.sourceMemoryIds,
+            contains('episode:$requestId'));
+        }
+      } else {
+        expect(gateway.calls.length, calls + 1);
+      }
+      head = await repo.head('world');
+    }
+    expect(head.state.facts['vault_code'], 'PRIVATE_CANONICAL_VALUE');
+    expect(head.state.facts['bell_rung'], 'yes');
+    expect(head.state.narrative?.arcs['bell']?.status, ArcStatus.resolved);
+    expect(latestStorySummary(head.state)?.text, contains('The bell rang'));
+    final persisted = canonicalJson(head.state.toJson());
+    await reopen();
+    expect(canonicalJson((await repo.head('world')).state.toJson()), persisted);
+    expect(latestStorySummary(await repo.loadAt('world', 11))?.revision, 6);
+    expect(latestStorySummary(await repo.loadAt('world', 5)), isNull);
+    expect(gateway.calls, isEmpty);
   });
 
   test('ordinary roleplay defers automatic timed developments until explicit simulation', () async {

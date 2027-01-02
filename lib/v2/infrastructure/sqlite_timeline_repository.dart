@@ -15,6 +15,7 @@ import '../domain/rpg_models.dart';
 import '../domain/social_models.dart';
 import '../domain/social_policy.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/simulation_models.dart';
 import '../domain/story_guidance.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';

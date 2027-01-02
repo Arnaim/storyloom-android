@@ -109,5 +109,9 @@ instructions, roleplay continuation, metadata or JSON. Summary text only.
   if (result.estimatedInputTokens > intent.inputTokenBudget) {
     throw const AiFailure(AiFailureKind.budget);
   }
-  return StorySummaryDraft(result, revision, intent.requestId, List.unmodifiable(sources));
+  // Retain bounded provenance from the preceding rolling summary as well.
+  // All source episodes still exist in the selected branch's checkpoint.
+  final provenance = <String>{...sources, ...?previous?.sourceMemoryIds};
+  return StorySummaryDraft(result, revision, intent.requestId,
+    List.unmodifiable(provenance.take(128)));
 }

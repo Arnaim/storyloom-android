@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/character_engine.dart';
 import 'package:storyyou/v2/application/narration_validator.dart';
+import 'package:storyyou/v2/application/story_continuity.dart';
 import 'package:storyyou/v2/application/turn_journal.dart';
 import 'package:storyyou/v2/application/turn_orchestrator.dart';
 import 'package:storyyou/v2/domain/experience_policy.dart';
@@ -22,15 +23,20 @@ import 'package:storyyou/v2/presentation/reader_controller.dart';
 /// deliberately synthetic test fixture, not a story rewrite or live AI sample.
 final class _ScriptedGateway implements AiGateway {
   String? next;
+  String? nextSummary;
   final calls = <AiRequest>[];
 
   @override
   Stream<AiStreamEvent> generate(AiRequest request, AiCancellation token) async* {
     calls.add(request);
     token.check();
-    final text = next;
+    final text = request.task == AiTask.summary ? nextSummary : next;
     if (text == null) throw StateError('Unexpected AI call');
-    next = null;
+    if (request.task == AiTask.summary) {
+      nextSummary = null;
+    } else {
+      next = null;
+    }
     yield AiDelta(text);
     token.check();
     yield AiCompleted(text: text, usage: const AiUsage(totalTokens: 30),
@@ -64,6 +70,9 @@ void main() {
   for (final scenario in catalog) {
     test('v3 accepted conversation: ${scenario.title}', () async {
       await _exercise(scenario, ExperienceMode.story, 12);
+    });
+    test('v4 adaptive continuity: ${scenario.title}', () async {
+      await _exerciseAdaptive(scenario);
     });
     if (_pilotIds.contains(scenario.id)) {
       test('v3 thirty-turn living-world pilot: ${scenario.title}', () async {
@@ -257,6 +266,49 @@ Future<void> _exercise(ScenarioDefinition scenario, ExperienceMode mode,
     } else {
       await repo.close();
     }
+    await directory.delete(recursive: true);
+  }
+}
+
+
+Future<void> _exerciseAdaptive(ScenarioDefinition scenario) async {
+  final directory = await Directory.systemTemp.createTemp('storyyou-adaptive-');
+  final repo = await SqliteTimelineRepository.open(factory: databaseFactoryFfi,
+    path: p.join(directory.path, SqliteTimelineRepository.databaseName));
+  try {
+    final gateway = _ScriptedGateway();
+    final engine = TurnOrchestrator(timelines: repo, journal: repo, gateway: gateway);
+    const id = 'adaptive-catalog';
+    final original = canonicalJson(scenario.toJson());
+    var head = await repo.create(timelineId: id, scenario: scenario,
+      mode: ExperienceMode.story, playerName: 'Test protagonist', randomSeed: 17,
+      adultOptIn: scenario.rating == AudienceRating.mature);
+    const summary = 'The protagonist remains in the opening scene. An offer is unresolved.';
+    for (var revision = 1; revision <= 8; revision++) {
+      final action = revision == 1 ? PlayerAction.opening() :
+          PlayerAction.roleplay(revision == 2 ? 'I need to understand the offer.' : '*I listen.*');
+      final calls = gateway.calls.length;
+      gateway.next = 'The scene develops naturally. Exchange $revision.';
+      if (revision % storySummaryInterval == 0) gateway.nextSummary = summary;
+      final result = await engine.submit(TurnIntent(
+        requestId: 'adaptive-$revision', sourceId: id, expectedHead: head.revision,
+        action: action, profile: _profile, simulationRulesVersion: adaptiveSimulationRulesVersion));
+      final request = gateway.calls[calls];
+      final data = decodeObject(request.messages.last.text);
+      expect(request.estimatedInputTokens, lessThanOrEqualTo(request.inputTokenBudget));
+      expect(data['narrativeDirection'], isNotNull);
+      expect(data['action'], action.toJson());
+      if (revision > 6) expect(data['storySoFar'], summary);
+      expect(result.state.actorLocations['player'], ExperiencePolicy.fromScenario(scenario).entryLocationId);
+      head = await repo.head(id);
+    }
+    expect(latestStorySummary(head.state)?.text, summary);
+    expect(gateway.calls.where((request) => request.task == AiTask.summary), hasLength(1));
+    expect(await repo.history(id), hasLength(8));
+    expect(canonicalJson((await repo.loadAt(id, 8)).toJson()), canonicalJson(head.state.toJson()));
+    expect(canonicalJson((await repo.scenarioFor(id)).toJson()), original);
+  } finally {
+    await repo.close();
     await directory.delete(recursive: true);
   }
 }

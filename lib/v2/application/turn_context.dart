@@ -283,7 +283,7 @@ ${rules is String ? rules : ''}
       // These short authored anchors must survive optional context packing.
       for (final key in ['premise', 'world_description'])
         if (scenario.source[key] is String)
-          key: _bounded(scenario.source[key] as String, 800),
+          key: _bounded(scenario.source[key] as String, adaptive ? 1600 : 800),
       'worldMinuteBefore': before.minute,
       'worldMinuteAfter': planned.minute,
       'playerLocationBefore': before.actorLocations['player'],

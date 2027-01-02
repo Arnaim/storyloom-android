@@ -7,6 +7,7 @@ import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
 import '../domain/roleplay_input.dart';
 import '../domain/scenario_definition.dart';
+import '../domain/simulation_models.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
 import '../domain/world_state.dart';
@@ -177,7 +178,8 @@ final class CharacterEngine {
   List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState planned, TurnIntent intent) =>
       planCommand(scenario, planned, action: intent.action,
         revision: intent.baseRevision + 1, requestId: intent.requestId,
-        activateGoals: !usesNarrativeFirst(intent.action, intent.simulationRulesVersion),
+        activateGoals: intent.simulationRulesVersion == adaptiveSimulationRulesVersion ||
+             !usesNarrativeFirst(intent.action, intent.simulationRulesVersion),
         inferRoleplayTarget: usesNarrativeFirst(intent.action, intent.simulationRulesVersion));
 
   List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState planned, {
