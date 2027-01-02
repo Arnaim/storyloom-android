@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:storyyou/v2/presentation/material_compat.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:storyyou/v2/presentation/reader_message_text.dart';
 

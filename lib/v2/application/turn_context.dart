@@ -206,7 +206,8 @@ ${rules is String ? rules : ''}
       'dialogueTargetId': ?target,
       if (intent.storyNote != null) 'storyNote': intent.storyNote,
       if (intent.rewriteDirection != null) 'rewriteDirection': intent.rewriteDirection,
-      if (narrativeFirst && scenario.source['player_role'] is String)
+      if ((narrativeFirst || action.kind == PlayerActionKind.opening) &&
+          scenario.source['player_role'] is String)
         'playerRole': _bounded(scenario.source['player_role'] as String, 600),
       // These short authored anchors must survive optional context packing.
       for (final key in ['premise', 'world_description'])

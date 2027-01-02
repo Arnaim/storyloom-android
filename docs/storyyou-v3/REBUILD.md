@@ -55,6 +55,14 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - Regression tests cover preferences, presentation formatting, chat preview isolation and navigation. M8 build and device verification still required.
 - M9 is a test/adaptation audit using existing stories without rewriting them. M10 remains final live model and Android verification/release.
 
+## M9 — frozen-catalog roleplay regression suite
+
+- Test all fourteen currently discoverable revision-two story definitions in Story mode. Also run thirty-turn Living World sessions for A Second Life, Unhurried, Summoned Together and The Only Human Beyond the Border.
+- Use the actual orchestrator, context builder, versioned planner, SQLite ledger and a fresh offline reader after database reopen. The provider is deliberately scripted; the test prose is synthetic and is never added to any authored story.
+- Acceptance checks: exact latest input, authored opening, token budget, mixed speech and private thought isolation, no involuntary scheduled/RPG consequences on ordinary chat, exact historical recall, internal chapter evidence, invalid reply rollback, directed correction under one visible chat, policy-allowed travel arrival/stay, persistent notes, and full transcript on reopening. Exercise older-message paging in longer sessions.
+- Opening now carries the authored protagonist role as well as the premise and opening guide. M8 strict analysis failed on a deprecated import in its new text-formatting test; switched to the existing Material compatibility export.
+- These checks are engine integration regressions, not proof of creative quality. Live-model scoring, native/device testing and release remain gated in M10. Do not rewrite the existing story definitions or change artwork to make tests pass.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.
