@@ -65,6 +65,7 @@ void main() {
     final id = await engine.createStory(scenario, null);
     final opening = await engine.generateOpening(id);
     expect(opening.activeContent, ArcanumAcademy.opening);
+    expect((await db.getStory(id))!.lastMessageSeq, opening.seq);
     final initial = (await db.npcsForStory(id)).singleWhere((n) => n.name == 'Elena Luminaris');
     final start = initial.relationshipValue;
 
@@ -73,7 +74,13 @@ void main() {
     final elena = (await db.npcsForStory(id)).singleWhere((n) => n.name == 'Elena Luminaris');
     expect(elena.relationshipValue, start + 40);
     expect(second.systemMessages.where((m) => m.isRelationshipNotice), isEmpty);
-    final before = (await db.messagesForStory(id)).map((m) => m.activeContent).toList();
+    final originalMessages = await db.messagesForStory(id);
+    expect(originalMessages.map((m) => m.seq), [1, 2, 3, 4, 5]);
+    expect(originalMessages.where((m) => m.isUser).map((m) => m.content),
+        ['Hello Elena.', 'I will help.']);
+    expect((await db.getStory(id))!.lastMessageSeq, second.assistantMessage.seq);
+    expect((await db.getStory(id))!.turnCount, 2);
+    final before = originalMessages.map((m) => m.activeContent).toList();
     ai.fail = true;
     await expectLater(engine.regenerate(id), throwsStateError);
     expect((await db.messagesForStory(id)).map((m) => m.activeContent), before);
@@ -88,7 +95,11 @@ void main() {
     final edited = await engine.editMessage(id, regenerated.assistantMessage.seq, 'Elena: "I understand."');
     expect(edited.assistantMessage.activeContent, 'Elena: "I understand."');
     expect((await db.messagesForStory(id)).last.activeContent, 'Elena: "I understand."');
-    final user = (await db.messagesForStory(id)).firstWhere((m) => m.isUser);
+    final retained = await db.messagesForStory(id);
+    expect(retained.where((m) => m.isUser).map((m) => m.content),
+        ['Hello Elena.', 'I will help.']);
+    expect((await db.getStory(id))!.turnCount, 2);
+    final user = retained.firstWhere((m) => m.isUser);
     ai.next = 'Elena: "I see."';
     await engine.editMessage(id, user.seq, '*I wave quietly.*');
     final messages = await db.messagesForStory(id);
@@ -97,6 +108,8 @@ void main() {
     expect(ai.lastPrompt, contains('[ACTION] I wave quietly.'));
     expect((await db.npcsForStory(id)).singleWhere((n) => n.name == 'Elena Luminaris').relationshipValue, start);
     expect(await db.memoriesForStory(id), isEmpty);
+    expect(messages.map((m) => m.seq), [1, 2, 3]);
+    expect((await db.getStory(id))!.turnCount, 1);
     final calls = ai.calls;
     await engine.rewindOnly(id, opening.seq);
     expect(ai.calls, calls);

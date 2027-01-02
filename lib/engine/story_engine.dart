@@ -93,7 +93,8 @@ class StoryEngine {
         : (await gemini.generateOpening(prompt, systemPrompt: systemPrompt)).trim();
 
     final seq = story.lastMessageSeq + 1;
-    await _db.updateStory(story.copyWith(lastMessageSeq: seq));
+    final accepted = story.copyWith(lastMessageSeq: seq);
+    await _db.updateStory(accepted);
     final msgId = await _db.insertMessage(StoryMessage(
       storyId: storyId,
       seq: seq,
@@ -112,9 +113,9 @@ class StoryEngine {
       variants: [opening],
     );
 
-    final analysis = await _safeAnalyze(story, opening);
+    final analysis = await _safeAnalyze(accepted, opening);
     if (analysis != null) {
-      await applyAnalysisToWorld(story, analysis);
+      await applyAnalysisToWorld(accepted, analysis);
       msg = _withSuggestions(msg, analysis);
       await _db.updateMessageField(msg.id, suggest: msg.suggestions);
     }
@@ -180,11 +181,15 @@ class StoryEngine {
       variants: [narrative],
     ));
     final refreshed = await _db.getStory(storyId);
-    await _db.updateStory(refreshed!.copyWith(
+    // Analyze the accepted narration's state, never the pre-narration row.
+    // Otherwise analysis writes an older sequence back and the next player
+    // message collides with the existing narration's unique sequence.
+    final accepted = refreshed!.copyWith(
       lastMessageSeq: nextSeq,
       turnCount: refreshed.turnCount + 1,
       status: 'active',
-    ));
+    );
+    await _db.updateStory(accepted);
 
     // Analysis (soft-fail) + apply + summarize.
     List<StoryMessage> systemMsgs = const [];
@@ -199,13 +204,13 @@ class StoryEngine {
       variants: [narrative],
     );
     if (settings.autoMemory) {
-      final analysis = await _safeAnalyze(refreshed, narrative);
+      final analysis = await _safeAnalyze(accepted, narrative);
       if (analysis != null) {
         analysisOk = true;
         finalMsg = _withSuggestions(finalMsg, analysis);
         await _db.updateMessageField(finalMsg.id, suggest: finalMsg.suggestions);
-        systemMsgs = await applyAnalysisToWorld(refreshed, analysis);
-        await _maybeSummarize(refreshed);
+        systemMsgs = await applyAnalysisToWorld(accepted, analysis);
+        await _maybeSummarize(accepted);
       }
     }
     await _db.touchPlayed(storyId);
