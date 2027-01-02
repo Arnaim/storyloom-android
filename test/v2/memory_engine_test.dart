@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:storyyou/v2/application/ai_gateway.dart';
 import 'package:storyyou/v2/application/character_engine.dart';
 import 'package:storyyou/v2/application/memory_engine.dart';
+import 'package:storyyou/v2/application/scene_lore.dart';
 import 'package:storyyou/v2/application/timeline_repository.dart';
 import 'package:storyyou/v2/application/turn_context.dart';
 import 'package:storyyou/v2/application/turn_journal.dart';
@@ -11,6 +12,7 @@ import 'package:storyyou/v2/domain/json_value.dart';
 import 'package:storyyou/v2/domain/memory_index.dart';
 import 'package:storyyou/v2/domain/player_action.dart';
 import 'package:storyyou/v2/domain/scenario_definition.dart';
+import 'package:storyyou/v2/domain/simulation_models.dart';
 import 'package:storyyou/v2/domain/world_event.dart';
 import 'package:storyyou/v2/domain/world_records.dart';
 import 'package:storyyou/v2/domain/world_state.dart';
@@ -175,6 +177,58 @@ void main() {
     expect(canonicalJson(data['recentTurns']), contains('The lantern goes out.'));
     expect(canonicalJson(data['longTermMemory']), contains('old-compass'));
     expect((data['action'] as Map)['text'], action.text);
+  });
+
+  test('v3 keeps chapter evidence and captures only spoken mixed-message promises', () {
+    var state = initial();
+    for (var i = 0; i < 12; i++) {
+      final action = PlayerAction.roleplay(i == 0
+          ? '*I wonder if I can keep my word.* I promise Ari a sapphire compass.'
+          : i == 1 ? '*I promise myself to leave.*' : '*I walk quietly.*');
+      final request = TurnIntent(requestId: 'v3-$i', sourceId: 'root',
+        expectedHead: i, action: action, profile: profile,
+        simulationRulesVersion: narrativeSimulationRulesVersion);
+      final events = engine.capture(intent: request, scenario: scenario,
+        before: state, narration: 'A quiet scene.', observations: []);
+      state = reduceWorld(state, events);
+    }
+    expect(state.memories['promise:v3-0']?.text, 'I promise Ari a sapphire compass.');
+    expect(state.memories.containsKey('promise:v3-1'), isFalse);
+    final chapter = state.memories['summary:v3-11']!;
+    expect(chapter.sourceMemoryIds, hasLength(12));
+    expect(chapter.text, contains('[Turn 1]'));
+    expect(chapter.text, contains('[Turn 12]'));
+    expect(state.memories['episode:v3-0']?.isActive, isTrue);
+    final request = TurnIntent(requestId: 'later', sourceId: 'root', expectedHead: 12,
+      action: PlayerAction.roleplay('Ari, the sapphire compass?'), profile: profile,
+      simulationRulesVersion: narrativeSimulationRulesVersion);
+    final data = prompt(state, request);
+    expect(canonicalJson(data['longTermMemory']), contains('I promise Ari a sapphire compass.'));
+  });
+
+  test('authored lore is selected by relevance and confirmed scene only', () {
+    final setting = ScenarioDefinition(id: 'lore', revision: 1, title: 'Lore',
+      rating: AudienceRating.general, rpgEnabled: false, actors: [],
+      locations: [
+        ScenarioEntity(id: 'hall', name: 'Hall',
+          source: {'description': 'A public stone hall.', 'secret': 'PRIVATE_FIELD'}),
+        ScenarioEntity(id: 'garden', name: 'Garden',
+          source: {'description': 'A garden of roses.'}),
+        ScenarioEntity(id: 'vault', name: 'Vault',
+          source: {'description': 'UNRELATED_VAULT'}),
+      ],
+      source: {'world_description':
+        '${List.filled(100, 'A quiet day.').join(' ')} Sapphire compasses cannot cross water.'});
+    final state = reduceWorld(WorldState.initial(setting, mode: ExperienceMode.story,
+      playerName: 'Player', randomSeed: 1), [WorldEvent.moveActor('player', 'hall')]);
+    final lore = sceneLore(setting, state, 'What about sapphire compasses?',
+      requestedLocationId: 'garden');
+    final json = canonicalJson(lore);
+    expect(json, contains('A public stone hall.'));
+    expect(json, contains('requestedDestination'));
+    expect(json, contains('Sapphire compasses cannot cross water.'));
+    expect(json, isNot(contains('PRIVATE_FIELD')));
+    expect(json, isNot(contains('UNRELATED_VAULT')));
   });
 
   test('legacy memory JSON remains byte-compatible for prior timeline replay', () {

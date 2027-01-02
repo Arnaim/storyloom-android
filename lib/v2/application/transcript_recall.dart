@@ -13,16 +13,20 @@ final class TranscriptRecallHit {
   const TranscriptRecallHit({
     required this.requestId, required this.revision,
     required this.actionExcerpt, required this.narrationExcerpt,
-    required this.score,
+    required this.score, this.actionKind, this.isRoleplay = false,
   });
   final String requestId;
   final int revision;
   final String actionExcerpt;
   final String narrationExcerpt;
   final int score;
+  final String? actionKind;
+  final bool isRoleplay;
 
   Map<String, Object?> toJson() => {
     'turn': revision, 'evidence': 'turn:$requestId',
+    if (actionKind != null) 'actionKind': actionKind,
+    if (isRoleplay) 'roleplay': true,
     if (actionExcerpt.isNotEmpty) 'playerInputExcerpt': actionExcerpt,
     if (narrationExcerpt.isNotEmpty) 'narrationExcerpt': narrationExcerpt,
   };
@@ -87,7 +91,8 @@ List<TranscriptRecallHit> rankTranscriptRecall(
       requestId: turn.requestId, revision: turn.expectedRevision + 1,
       actionExcerpt: _window(turn.action, matches, 240),
       narrationExcerpt: _window(turn.narration, matches, 480),
-      score: matches.length,
+      score: matches.length, actionKind: turn.playerAction?.kind.name,
+      isRoleplay: turn.playerAction?.isRoleplay ?? false,
     ));
   }
   result.sort((a, b) {

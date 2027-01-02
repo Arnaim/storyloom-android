@@ -30,6 +30,15 @@ Keep the current main/release intact, the 14 story concepts and existing art, op
 - Authored player role restored to the v3 prompt. Existing optional social extraction remains the only general persistent NPC-to-NPC social inference; broader narrative validation and state changes remain incomplete.
 - M4 strict analyzer warnings were fixed. New automated regressions and live-model behavior remain unverified at this commit.
 
+## M6 — long-term memory and authored lore
+
+- Accepted transcript search retrieves exact passages around current-message keywords from the selected conversation and its inherited prefix. Future/discarded branches and other chats are excluded. SQLite filters bounded candidates; actual input/narration text is checked again locally. Excerpts are not generated memories or global NPC knowledge.
+- Only a few retrieved excerpts enter the existing context budget, with pinned memories and the immediate scene protected. Ordinary roleplay needs no extra model call. Relevant open promises get priority, including spoken commitments in mixed messages; private thoughts never become promises.
+- Internal v3 chapter digests cover the available 12-turn interval chronologically and preserve their original evidence. They remain memory compression, not user-visible save slots. Accepted travel locations and known conversation targets are linked to episode evidence.
+- Authored current/requested location descriptions and relevant public setting passages can be retrieved without sending raw location data or hidden NPC lore.
+- Search is lexical and bounded; it cannot guarantee semantic recall, and SQLite's default case folding is limited for some scripts. Live long-session evaluation and Android performance remain required. Editable pinned notes and correction controls still need their user-facing transactional flow (M7).
+- Prior CI passed strict analysis and 548 tests with one old schema-version assertion (3 versus 4); the assertion now tracks the actual schema constant.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.

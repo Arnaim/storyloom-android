@@ -16,6 +16,7 @@ import 'character_engine.dart';
 import 'context_payload_budget.dart';
 import 'memory_engine.dart';
 import 'relationship_engine.dart';
+import 'scene_lore.dart';
 import 'timeline_repository.dart';
 import 'transcript_recall.dart';
 import 'turn_journal.dart';
@@ -319,6 +320,7 @@ ${rules is String ? rules : ''}
 
     bool addMemory(MemoryHit hit, {int? ceiling}) {
       final m = hit.record;
+      if (selectedIds.contains(m.id)) return false;
       if (!hit.requiredInContext &&
           (coveredSources.contains(m.id) ||
               m.sourceMemoryIds.any(selectedIds.contains) ||
@@ -412,6 +414,15 @@ ${rules is String ? rules : ''}
     }
     final sceneChanges = characters.localSceneChanges(before, planned);
     if (sceneChanges.isNotEmpty) optional('localSceneChanges', sceneChanges);
+    if (narrativeFirst) {
+      final lore = sceneLore(scenario, planned, action.text,
+        requestedLocationId: travel?.destination.id ?? action.destinationId);
+      if (lore.isNotEmpty) {
+        final ceiling = budget.estimatedInputTokens +
+            (intent.inputTokenBudget - budget.estimatedInputTokens) ~/ 5;
+        budget.trySet('sceneLore', lore, ceiling: ceiling);
+      }
+    }
     final baseline = budget.estimatedInputTokens;
     final memoryCeiling = baseline + ((intent.inputTokenBudget - baseline) * 45 ~/ 100);
     // Exact recalled excerpts compete with compressed memory in a bounded
@@ -419,6 +430,11 @@ ${rules is String ? rules : ''}
     final recalled = <Map<String, Object?>>[];
     final recallEvidence = <String>{};
     if (narrativeFirst) {
+      // Keep relevant unresolved promises ahead of historical excerpts.
+      for (final hit in hits.where((hit) => hit.relevant &&
+          hit.record.kind == MemoryKind.promise && !hit.requiredInContext).take(2)) {
+        addMemory(hit, ceiling: memoryCeiling);
+      }
       final recallCeiling = baseline + (memoryCeiling - baseline) ~/ 2;
       for (final hit in transcriptRecall.take(4)) {
         if (hit.revision > intent.baseRevision ||

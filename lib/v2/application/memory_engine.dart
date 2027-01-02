@@ -1,6 +1,8 @@
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
+import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
+import '../domain/roleplay_input.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
 import '../domain/world_records.dart';
@@ -55,6 +57,7 @@ final class MemoryEngine {
     required TurnIntent intent,
     required ScenarioDefinition scenario,
     required WorldState before,
+    WorldState? after,
     required String narration,
     required Iterable<WorldEvent> observations,
   }) {
@@ -62,6 +65,7 @@ final class MemoryEngine {
     final evidence = 'turn:${intent.requestId}';
     final records = <MemoryRecord>[];
     final action = intent.action;
+    final narrativeFirst = usesNarrativeFirst(action, intent.simulationRulesVersion);
     final speech = continuityExcerpt(action.text, 360);
     final scene = continuityExcerpt(narration, 700);
     final text = 'Action: $speech\nNarration excerpt: $scene';
@@ -74,6 +78,12 @@ final class MemoryEngine {
         action.targetActorId!,
       if (action.destinationId != null && before.locationIds.contains(action.destinationId))
         action.destinationId!,
+      if (narrativeFirst && after != null) ...[
+        if (after.actorLocations['player'] != null) after.actorLocations['player']!,
+        for (final record in after.knowledge.values)
+          if (record.source == evidence && record.speakerId == 'player' &&
+              record.id.startsWith('speech:')) record.holderId,
+      ],
     };
     final entityIds = <String>{...entities, ...commandLinks, ?location};
     records.add(MemoryRecord(
@@ -83,11 +93,16 @@ final class MemoryEngine {
       entityIds: entityIds,
     ));
 
-    if (action.kind == PlayerActionKind.say &&
-        RegExp(r'^i\s+(?:promise|vow)\b', caseSensitive: false).hasMatch(action.text.trim())) {
-      // Keep the entire bounded player input as ledger evidence, not a
-      // synthesized promise. The record can be explicitly resolved later.
-      final promise = memoryExcerpt(action.text, 800);
+    final promisePattern = RegExp(r'^i\s+(?:promise|vow)\b', caseSensitive: false);
+    final promiseText = narrativeFirst
+        ? parseRoleplay(action.text).where((part) =>
+            part.channel == RoleplayChannel.speech &&
+            promisePattern.hasMatch(part.text.trim())).firstOrNull?.text
+        : action.kind == PlayerActionKind.say && promisePattern.hasMatch(action.text.trim())
+            ? action.text : null;
+    if (promiseText != null) {
+      // Only actual spoken commitment, never private thought or narrator prose.
+      final promise = memoryExcerpt(promiseText, 800);
       final duplicate = before.memories.values.any((m) =>
         m.ownerId == 'player' && m.kind == MemoryKind.promise && m.isActive &&
         normalizedClaim(m.text) == normalizedClaim(promise));
@@ -127,7 +142,9 @@ final class MemoryEngine {
     if (revision % consolidationInterval == 0) {
       final candidates = [...before.memories.values, ...records]
           .where((m) => m.ownerId == 'player' && m.isActive &&
-              m.kind == MemoryKind.episodic && m.revision > revision - consolidationInterval &&
+              m.kind == MemoryKind.episodic &&
+              (!narrativeFirst || m.id.startsWith('episode:')) &&
+              m.revision > revision - consolidationInterval &&
               m.revision <= revision).toList()
         ..sort((a, b) {
           final salience = b.importance.compareTo(a.importance);
@@ -135,7 +152,9 @@ final class MemoryEngine {
           final time = b.revision.compareTo(a.revision);
           return time != 0 ? time : a.id.compareTo(b.id);
         });
-      final selected = candidates.take(4).toList()
+      // V3 chapters are a chronological internal digest, not save slots.
+      // Keep each original and cover the whole available interval.
+      final selected = candidates.take(narrativeFirst ? consolidationInterval : 4).toList()
         ..sort((a, b) {
           final time = a.revision.compareTo(b.revision);
           return time != 0 ? time : a.id.compareTo(b.id);
@@ -144,7 +163,7 @@ final class MemoryEngine {
         records.add(MemoryRecord(
           id: 'summary:${intent.requestId}', kind: MemoryKind.summary,
           ownerId: 'player', text: selected.map((m) =>
-            '[Turn ${m.revision}] ${continuityExcerpt(m.text, 240)}').join('\n'),
+            '[Turn ${m.revision}] ${continuityExcerpt(m.text, narrativeFirst ? 120 : 240)}').join('\n'),
           importance: 55, evidenceId: evidence, revision: revision,
           origin: MemoryOrigin.extractiveSummary,
           entityIds: selected.expand((m) => m.entityIds),

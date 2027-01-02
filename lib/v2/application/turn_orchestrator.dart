@@ -169,7 +169,7 @@ final class TurnOrchestrator {
       // request; memory and narration share the same atomic finalization.
       if (choice == null) {
         final memoryEvents = memory.capture(intent: intent, scenario: scenario,
-          before: before, narration: narration.text, observations: observationEvents);
+          before: before, after: planned, narration: narration.text, observations: observationEvents);
         events.addAll(memoryEvents);
       }
       reduceWorld(before, events);

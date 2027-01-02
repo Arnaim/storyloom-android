@@ -113,6 +113,27 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('long chat recalls exact older evidence without a second AI request', () async {
+    final padding = List.filled(1100, 'x').join();
+    gateway.scripts.add(_reply('Start $padding The sapphire compass is behind the bookshelf. $padding End.'));
+    await engine.submit(intent('opening-recall', 0, action: PlayerAction.opening()));
+    for (var i = 1; i <= 9; i++) {
+      gateway.scripts.add(_reply('The hall remains quiet.'));
+      await engine.submit(TurnIntent(requestId: 'recall-filler-$i', sourceId: 'root',
+        expectedHead: i, action: PlayerAction.roleplay('*I wait quietly.*'), profile: profile,
+        simulationRulesVersion: narrativeSimulationRulesVersion));
+    }
+    gateway.scripts.add(_reply('Behind the bookshelf.'));
+    final answer = await engine.submit(TurnIntent(requestId: 'recall-question', sourceId: 'root',
+      expectedHead: 10, action: PlayerAction.roleplay('Where is the sapphire compass?'),
+      profile: profile, simulationRulesVersion: narrativeSimulationRulesVersion));
+    expect(answer.turn.narration, 'Behind the bookshelf.');
+    expect(gateway.calls, hasLength(11));
+    final data = decodeObject(gateway.calls.last.messages.last.text);
+    expect(canonicalJson(data['recalledTranscript']), contains('behind the bookshelf'));
+    expect((await repo.history('root')), hasLength(11));
+  });
+
   test('narrative travel reconciles only an explicit allowed arrival in one request', () async {
     gateway.scripts.add(_reply('The hall is quiet.'));
     await engine.submit(intent('opening', 0, action: PlayerAction.opening()));
