@@ -104,9 +104,10 @@ final class LocalTurnPlanner {
           revision: revision, requestId: requestId));
       }
       apply(characters.planCommand(scenario, current, action: action,
-        revision: revision, requestId: requestId, activateGoals: !narrativeFirst));
+        revision: revision, requestId: requestId, activateGoals: !narrativeFirst,
+        inferRoleplayTarget: narrativeFirst));
       apply(relationships.planCommand(scenario, current, action: action,
-        revision: revision, requestId: requestId));
+        revision: revision, requestId: requestId, inferRoleplayTarget: narrativeFirst));
       if (narrativeArrival) {
         apply([WorldEvent.moveActor('player', travel!.destination.id)]);
       }

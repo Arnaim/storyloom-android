@@ -1,6 +1,7 @@
 import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
+import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/social_models.dart';
@@ -41,14 +42,17 @@ final class RelationshipEngine {
   /// is always the holder's own choice, never an automatic reciprocal update.
   List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState state, TurnIntent intent) =>
       planCommand(scenario, state, action: intent.action,
-        revision: intent.baseRevision + 1, requestId: intent.requestId);
+        revision: intent.baseRevision + 1, requestId: intent.requestId,
+         inferRoleplayTarget: usesNarrativeFirst(intent.action, intent.simulationRulesVersion));
 
   List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState state, {
     required PlayerAction action, required int revision, required String requestId,
+    bool inferRoleplayTarget = false,
   }) {
     final policy = ExperiencePolicy.fromScenario(scenario);
     final target = characters.dialogueTarget(state, action,
-      focusActorId: policy.focusedActorId(state, action));
+      focusActorId: policy.focusedActorId(state, action), scenario: scenario,
+      inferRoleplayTarget: inferRoleplayTarget);
     if (target == null) return const [];
     final evidence = 'turn:$requestId';
     final gesture = action.socialGesture;

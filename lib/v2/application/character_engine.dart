@@ -3,6 +3,7 @@ import '../domain/character_state.dart';
 import '../domain/experience_policy.dart';
 import '../domain/json_value.dart';
 import '../domain/memory_index.dart';
+import '../domain/narrative_travel.dart';
 import '../domain/player_action.dart';
 import '../domain/scenario_definition.dart';
 import '../domain/world_event.dart';
@@ -82,7 +83,10 @@ final class CharacterEngine {
             a == null && b == null;
   }
 
-  String? dialogueTarget(WorldState state, PlayerAction action, {String? focusActorId}) {
+  String? dialogueTarget(WorldState state, PlayerAction action, {
+    String? focusActorId, ScenarioDefinition? scenario,
+    bool inferRoleplayTarget = false,
+  }) {
     if (!action.hasSpeech) return null;
     final explicit = action.targetActorId;
     if (explicit != null) {
@@ -99,8 +103,35 @@ final class CharacterEngine {
       final actor = state.characters.keys.single;
       if (canConverse(state, 'player', actor)) return actor;
     }
-    // Do not infer that a name mentioned in free prose heard the player.
-    return null;
+    if (!inferRoleplayTarget || !action.isRoleplay || scenario == null ||
+        state.mode == ExperienceMode.character) {
+      return null;
+    }
+    // A vocative is stronger evidence than a mere mention. Match the entire
+    // cast first so a remote addressee never falls through to a local actor.
+    final speech = action.spokenText.trim().toLowerCase().replaceFirst(
+      RegExp(r'^hey\s+'), '');
+    final addressed = <String>{};
+    for (final actor in scenario.actors) {
+      final name = actor.name.trim().toLowerCase();
+      for (final alias in {name, name.split(RegExp(r'\s+')).first}) {
+        if (!speech.startsWith(alias)) continue;
+        final remainder = speech.substring(alias.length).trimLeft();
+        if (remainder.isEmpty || ',!:'.contains(remainder[0])) {
+          addressed.add(actor.id);
+        }
+      }
+    }
+    final local = scenario.actors.where((actor) =>
+      state.characters.containsKey(actor.id) &&
+      canConverse(state, 'player', actor.id)).map((actor) => actor.id).toSet();
+    if (addressed.isNotEmpty) {
+      return addressed.length == 1 && local.contains(addressed.single)
+          ? addressed.single : null;
+    }
+    // Never broadcast mixed or ambiguous speech to the whole scene.
+    return action.kind == PlayerActionKind.say && local.length == 1
+        ? local.single : null;
   }
 
   List<CharacterInitiative> initiatives(ScenarioDefinition scenario, WorldState state,
@@ -140,18 +171,21 @@ final class CharacterEngine {
   /// No background clock, model call, random affection or semantic guess.
   List<WorldEvent> planTurn(ScenarioDefinition scenario, WorldState planned, TurnIntent intent) =>
       planCommand(scenario, planned, action: intent.action,
-        revision: intent.baseRevision + 1, requestId: intent.requestId);
+        revision: intent.baseRevision + 1, requestId: intent.requestId,
+        activateGoals: !usesNarrativeFirst(intent.action, intent.simulationRulesVersion),
+        inferRoleplayTarget: usesNarrativeFirst(intent.action, intent.simulationRulesVersion));
 
   List<WorldEvent> planCommand(ScenarioDefinition scenario, WorldState planned, {
     required PlayerAction action, required int revision, required String requestId,
-    bool activateGoals = true,
+    bool activateGoals = true, bool inferRoleplayTarget = false,
   }) {
     final evidence = 'turn:$requestId';
     final events = <WorldEvent>[];
     final policy = ExperiencePolicy.fromScenario(scenario);
     final limits = policy.modeLimits(planned.mode);
     final target = dialogueTarget(planned, action,
-      focusActorId: policy.focusedActorId(planned, action));
+      focusActorId: policy.focusedActorId(planned, action), scenario: scenario,
+      inferRoleplayTarget: inferRoleplayTarget);
     if (target != null) {
       final root = 'speech:$requestId:player';
       final claim = memoryExcerpt(action.spokenText, 800);

@@ -74,7 +74,8 @@ final class TurnContextBuilder {
     final policy = ExperiencePolicy.fromScenario(scenario);
     final limits = policy.modeLimits(planned.mode);
     final focus = policy.focusedActorId(planned, action);
-    final target = characters.dialogueTarget(planned, action, focusActorId: focus);
+    final target = characters.dialogueTarget(planned, action, focusActorId: focus,
+      scenario: scenario, inferRoleplayTarget: narrativeFirst);
     final system = '''
 You are the narrator and NPCs of StoryYou, an interactive roleplay. The player
 alone controls their protagonist. This is a collaborative scene, not a novel
