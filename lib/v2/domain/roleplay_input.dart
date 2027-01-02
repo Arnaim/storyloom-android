@@ -43,3 +43,44 @@ List<RoleplaySegment> parseRoleplay(String input) {
   if (parts.isEmpty) throw const FormatException('Enter a roleplay message');
   return List.unmodifiable(parts);
 }
+
+/// Narrator-facing interpretation of marked prose. This does not change
+/// RoleplayChannel, durable action envelopes, or what NPCs actually heard.
+/// Explicit third-person scene cues are author directions, not something the
+/// protagonist tried to tell a character. Ambiguity remains non-spoken.
+enum RoleplayMeaning { speech, playerAction, privateThought, sceneDirection, nonSpoken }
+
+RoleplayMeaning roleplayMeaning(RoleplaySegment segment,
+    {Iterable<String> actorNames = const []}) {
+  if (segment.channel == RoleplayChannel.speech) return RoleplayMeaning.speech;
+  final text = segment.text.trim();
+  if (RegExp(r'^(?:i\s+(?:think|wonder|imagine|suspect|remember|hope|wish|realize|realise|consider|believe|mentally|silently\s+think)\b|my\s+(?:thoughts?|mind)\b|in\s+my\s+(?:mind|head)\b)',
+      caseSensitive: false).hasMatch(text)) {
+    return RoleplayMeaning.privateThought;
+  }
+  // First-person observations can also contain user-authored scene details.
+  // The narrator must distinguish those from the protagonist's attempts.
+  if (RegExp(r"^(?:i\b|i'm\b|i've\b|i'll\b|me\b|my\b|we\b|we're\b|our\b)",
+      caseSensitive: false).hasMatch(text)) {
+    return RoleplayMeaning.playerAction;
+  }
+  if (RegExp(r'^(?:ooc|narrator|story\s+direction|scene\s+direction)\s*:',
+      caseSensitive: false).hasMatch(text)) {
+    return RoleplayMeaning.sceneDirection;
+  }
+  if (RegExp(r'^(?:she|he|they|it|the|a|an|everyone|someone|meanwhile|suddenly|later)\s+',
+      caseSensitive: false).hasMatch(text)) {
+    return RoleplayMeaning.sceneDirection;
+  }
+  final normalized = text.toLowerCase();
+  for (final name in actorNames) {
+    final full = name.trim().toLowerCase();
+    if (full.isEmpty) continue;
+    final first = full.split(RegExp(r'\s+')).first;
+    if (normalized.startsWith('$full ') ||
+        (first.length > 2 && normalized.startsWith('$first '))) {
+      return RoleplayMeaning.sceneDirection;
+    }
+  }
+  return RoleplayMeaning.nonSpoken;
+}

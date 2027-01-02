@@ -37,6 +37,23 @@ void main() {
     expect(parseRoleplay(r'Use \* literally').single.text, 'Use * literally');
   });
 
+  test('author-directed scene cues never become protagonist speech', () {
+    const cue = '*she starts speaking bout the demon lord attacking the world and thus they summoned heroes which is apparently us and then told us to say status to see our stats*';
+    final action = PlayerAction.roleplay(cue);
+    expect(action.hasSpeech, isFalse);
+    expect(action.spokenText, isEmpty);
+    expect(action.targetActorId, isNull);
+    expect(roleplayMeaning(parseRoleplay(cue).single), RoleplayMeaning.sceneDirection);
+    expect(PlayerAction.fromJson(action.toJson()).text, cue);
+    final mixed = parseRoleplay('*Aurelia explains the ritual.* What now? *I wonder if she is lying.* *I step back.*');
+    expect(mixed.map((part) => roleplayMeaning(part, actorNames: ['Aurelia von Aster'])),
+      [RoleplayMeaning.sceneDirection, RoleplayMeaning.speech,
+       RoleplayMeaning.privateThought, RoleplayMeaning.playerAction]);
+    expect(roleplayMeaning(parseRoleplay('*look around*').single), RoleplayMeaning.nonSpoken);
+    expect(roleplayMeaning(parseRoleplay('*OOC: shift the plot toward the frontier*').single),
+      RoleplayMeaning.sceneDirection);
+  });
+
   test('legacy action envelopes retain their original shape', () {
     final action = PlayerAction.act('Inspect the room.');
     expect(action.toJson().containsKey('roleplay'), isFalse);

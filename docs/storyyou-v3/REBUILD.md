@@ -81,6 +81,15 @@ Owner device feedback: conversations improved but still lacked a coherent, self-
 - A periodic best-effort semantic summary uses the same provider/profile and quota-aware gateway every six revisions, references actual accepted episodes, and is carried into later prompts regardless of lexical relevance. No extra call on ordinary non-summary turns unless existing optional extraction is enabled. Summary failure cannot discard a valid narration, and a summary is never authoritative mechanical state or shared NPC knowledge.
 - Existing artwork, catalog definitions, chat controls and database recovery remain intact. Actual live storytelling quality must be evaluated against the original Storyloom, not inferred from unit tests alone.
 
+## M10.3 — distinguish author direction from player speech
+
+Device report from Summoned Together: a marked third-person direction that Aurelia explains a threat and tells the class to check status was treated as if the protagonist proposed the idea aloud. The same dialogue changed a previously stated scholar-knight to an archivist. The active catalog defines a different default premise, so treating every scenario narrative rule as immutable also blocked user-led variation.
+
+- Keep the original persisted action envelope and speech-only knowledge rules. Derive a narrator-facing meaning for each marked segment: player action, private thought, scene direction or ambiguous non-spoken prose.
+- A user-directed NPC action/statement is to be depicted, not answered as a protagonist question. Allow deliberate local storyline variations, including fictional NPC claims, while retaining mechanical and safety constraints. Keep the exact previously established details unless corrected or deliberately changed.
+- Carry the interpretation through recent history; preserve a longer latest accepted scene when the input budget allows. Rolling summaries explicitly retain directed developments and precise earlier facts.
+- Regression coverage uses the owner's exact input and checks that its author direction is separated from speech and retained on reopen. Scripted tests establish data flow, not real model compliance. Do not describe this as a verified storytelling fix without live generation tests.
+
 ## Required next work
 
 1. Narrative-first turn pipeline: reduce competing instructions; establish real scene context, answer the exact current input, then reconcile validated consequences. Free-form movement and other intent must affect the actual saved scene. Do not let scheduler preplanning override dialogue; keep deterministic mechanics only where actually appropriate. Version persisted semantics and test replay and backups.

@@ -81,10 +81,14 @@ Use only the previous summary and accepted transcript. Include established
 events and consequences, current scene, evolving relationships, open promises,
 unresolved conflicts, character goals and the protagonist's actual choices.
 Separate rumors, offers and possibilities from events; do not invent outcomes,
-choices, new facts, hidden knowledge, or future plot. Never convert private
-thoughts into dialogue or NPC knowledge. Preserve important unresolved threads
-from the prior summary, replacing outdated details only when the transcript
-establishes a change. Drop resolved minutiae. Write a coherent chronological
+choices, new facts, hidden knowledge, or future plot. In roleplay actions,
+asterisk-marked third-person scene cues are author directions, not words the
+player said; summarize their depicted results and deliberate local premise
+variations as shown in accepted narration. Private thoughts are never NPC
+knowledge. Preserve precise names, titles, counts, stated motives and earlier
+explanations; do not casually replace them. Preserve important unresolved
+threads from the prior summary, replacing outdated details only when the
+transcript establishes a change. Drop resolved minutiae. Write a coherent chronological
 summary, no more than 250 words, in the story's language. No suggestions,
 instructions, roleplay continuation, metadata or JSON. Summary text only.
 ''');

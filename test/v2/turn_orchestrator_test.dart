@@ -18,6 +18,7 @@ import 'package:storyyou/v2/domain/character_state.dart';
 import 'package:storyyou/v2/domain/json_value.dart';
 import 'package:storyyou/v2/domain/narrative_models.dart';
 import 'package:storyyou/v2/domain/player_action.dart';
+import 'package:storyyou/v2/domain/roleplay_input.dart';
 import 'package:storyyou/v2/domain/scenario_definition.dart';
 import 'package:storyyou/v2/domain/simulation_models.dart';
 import 'package:storyyou/v2/domain/social_models.dart';
@@ -112,6 +113,48 @@ void main() {
   tearDown(() async {
     await repo.close();
     await temp.delete(recursive: true);
+  });
+
+  test('third-person author direction stays separate from speech through history and reopen', () async {
+    const cue = '*she starts speaking bout the demon lord attacking the world and thus they summoned heroes which is apparently us and then told us to say status to see our stats*';
+    const prior = 'Ari explains that they had expected a single scholar-knight.';
+    gateway.scripts.addAll([_reply(prior), _reply('Ari: "Our kingdom faces a threat. You can check your aptitude with the word status."')]);
+    await engine.submit(intent('opening-author', 0, action: PlayerAction.opening()));
+    final direction = PlayerAction.roleplay(cue);
+    final outcome = await engine.submit(TurnIntent(
+      requestId: 'author-cue', sourceId: 'root', expectedHead: 1, action: direction,
+      profile: profile, simulationRulesVersion: adaptiveSimulationRulesVersion));
+    final request = gateway.calls.last;
+    final payload = decodeObject(request.messages.last.text);
+    final segment = (payload['roleplaySegments'] as List).single as Map;
+    expect(segment['meaning'], 'sceneDirection');
+    expect(segment['channel'], 'narrated');
+    expect(segment['text'], parseRoleplay(cue).single.text);
+    expect(payload.containsKey('dialogueTargetId'), isFalse);
+    expect(canonicalJson(payload['recentTurns']), contains(prior));
+    expect(request.messages.first.text, contains('Carry out that direction'));
+    expect(request.messages.first.text, contains('not as an in-world request'));
+    expect(outcome.state.knowledge.values.where((record) =>
+      record.source == 'turn:author-cue' && record.holderId != 'player' &&
+      record.claim.contains('demon lord')), isEmpty);
+    expect(outcome.turn.action, cue);
+    expect(outcome.state.memories.values.where((record) =>
+      record.ownerId != 'player' && record.text.contains('demon lord')), isEmpty);
+
+    await reopen();
+    gateway.scripts.add(_reply('Ari waits as the class discusses the explanation.'));
+    await engine.submit(TurnIntent(
+      requestId: 'author-followup', sourceId: 'root', expectedHead: 2,
+      action: PlayerAction.roleplay('*I wonder if she knows more.*'),
+      profile: profile, simulationRulesVersion: adaptiveSimulationRulesVersion));
+    final next = decodeObject(gateway.calls.single.messages.last.text);
+    final nextSegment = (next['roleplaySegments'] as List).single as Map;
+    expect(nextSegment['meaning'], 'privateThought');
+    final recent = next['recentTurns'] as List;
+    final last = recent.last as Map;
+    expect(last['action'], cue);
+    expect((last['roleplaySegments'] as List).single, segment);
+    expect(last['narrationExcerpt'], outcome.turn.narration);
   });
 
   test('invalid narrative replies never reach accepted history or memory', () async {

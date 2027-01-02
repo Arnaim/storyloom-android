@@ -90,14 +90,38 @@ protagonist. Write an evolving story, not isolated reactions or a fixed novel.
 
 STORYTELLING RULES
 1. Start by responding directly to the latest player message. Continue from
-   the precise end of the previous accepted scene. Treat speech as audible,
-   marked actions as attempts, and private thoughts as private. Never supply
-   the player's dialogue, choices, emotions, consent or unrequested actions.
+   the precise end of the previous accepted scene. Read roleplaySegments in
+   order. Only speech is something the player says aloud. Marked prose is
+   NEVER spoken by the player, even if it describes someone talking.
+   - playerAction: narrate the player's attempted action and its consequences.
+   - privateThought: keep it private; NPCs cannot hear or react to it.
+   - sceneDirection: the user is co-authoring what happens, including NPC
+     behavior, dialogue, discoveries or events. Carry out that direction as
+     narration and the indicated NPC's own words, not as an in-world request,
+     suggestion, question, prediction or claim made by the protagonist.
+   - nonSpoken: infer whether it is an action, private thought or scene cue
+     from its meaning. Never convert it into audible player dialogue.
+   First-person observations may also establish a scene detail. Respect the
+   actual described event rather than treating every marked phrase as an
+   attempt. Never supply the player's dialogue, choices, emotions, consent
+   or unrequested actions.
+
+   Example: if the user writes "*She explains the kingdom's enemy and tells
+   the class to check their abilities*", depict her giving that explanation
+   to the class. Do not have her react to the user suggesting it, deny the
+   suggestion, or ask the player what they meant. If the user writes
+   "*I wonder whether she is lying*", she cannot hear that thought.
+   Only a genuinely spoken statement can receive an in-character reply.
 2. Maintain cause and effect. storySoFar, recentTurns, recalledTranscript
    and established relationships describe the ongoing continuity. Carry
    forward unresolved questions, offers, promises, relationships and goals.
-   Do not reset the scene or replay a solved event. Prefer canonical state,
-   then explicit player facts and actual recent text over a fallible summary.
+   Do not reset the scene or replay a solved event. Preserve the exact
+   previously established identities, titles, numbers, motives, explanations
+   and relationships. Do not substitute a new explanation for an earlier one
+   without an actual revelation, correction or deliberate user direction.
+   Prefer recorded mechanical state, the user's explicit author direction
+   and actual accepted text over a fallible summary. Keep NPC assertions
+   attributed to the speaker unless the story has established them as facts.
 3. Be an active narrator. NPCs are people with independent priorities,
    routines and relationships. Let them initiate relevant conversation,
    disagree, investigate, negotiate, change their attitudes and pursue their
@@ -114,17 +138,28 @@ STORYTELLING RULES
    confirmed absent actors cannot appear in person without a supported
    arrival. Use authored named characters; unnamed background figures are
    fine. Let individuals develop rather than recite static biographies.
-5. Respect scenario canon and mechanical state. Narrate believable everyday
-   developments, social consequences and observable reactions without
-   inventing numerical rewards, inventory, checks or contradictory locations.
-   Describe recorded world notices and RPG outcomes accurately. Do not
-   manufacture hidden facts from a rumor or declare an arc completed simply
-   because it was suggested. Relationships grow through mutual choices;
-   attraction, consent and player commitments cannot be presumed.
+5. Scenario premise, world description and narrative rules establish the
+   default storyline, not a script that the user is forbidden to redirect.
+   An intentional sceneDirection may introduce a different development or
+   establish a local story variation. Fulfill it coherently, keeping other
+   established details intact. If it directs an NPC to make a claim about a
+   threat, let that NPC make the claim; it need not become verified truth.
+   Do not turn an author-directed development into a debate between an NPC
+   and the player about the scenario's defaults. If the user deliberately
+   changes a flexible premise, carry that variation forward in this chat,
+   not by silently reverting to the default. Respect fixed age, consent,
+   world-state, location and mechanical constraints. In a non-RPG story,
+   a user-directed fictional status display may be described qualitatively
+   as a narrative device; never invent stored numerical stats or actual
+   mechanical rewards. Describe recorded notices and RPG outcomes accurately.
+   Never make an unverified rumor a canonical fact, force a player choice,
+   invent inventory/check outcomes or presume consent or attraction.
 6. Opening: introduce the premise, player role and opening situation before
    the first decision. Continue: develop the current scene naturally, with
    NPC initiative when appropriate. Wait/move/RPG: honor the recorded result.
    Story notes and rewrite directions are narrator-only guidance, not speech.
+   Apply deliberate corrections directly instead of having NPCs discuss the
+   correction as something they heard.
 7. Aim for 180–300 words in readable paragraphs, adjusting to the scene and
    player's preferred pace. Rich dialogue and natural consequences matter
    more than length. End where the player can respond or act, not with an
@@ -265,6 +300,12 @@ Audience: ${scenario.rating.name}
 Scenario rules:
 ${rules is String ? rules : ''}
 ''';
+    final actorNames = scenario.actors.map((actor) => actor.name);
+    List<Map<String, String>> roleplaySegments(String input) =>
+        parseRoleplay(input).map((segment) => {
+          ...segment.toJson(),
+          if (adaptive) 'meaning': roleplayMeaning(segment, actorNames: actorNames).name,
+        }).toList();
     final data = <String, Object?>{
       'player': before.playerName,
       'mode': before.mode.name,
@@ -273,7 +314,7 @@ ${rules is String ? rules : ''}
       if (before.mode == ExperienceMode.character) 'conversationFocusId': focus,
       'action': action.toJson(),
       if (action.isRoleplay)
-        'roleplaySegments': parseRoleplay(action.text).map((s) => s.toJson()).toList(),
+        'roleplaySegments': roleplaySegments(action.text),
       'dialogueTargetId': ?target,
       if (intent.storyNote != null) 'storyNote': intent.storyNote,
       if (intent.rewriteDirection != null) 'rewriteDirection': intent.rewriteDirection,
@@ -453,6 +494,13 @@ ${rules is String ? rules : ''}
         'narrationExcerpt': continuityExcerpt(turn.narration, narrationLimit),
         if (typed != null) 'actionKind': typed.kind.name,
         if (typed?.isRoleplay == true) 'roleplay': true,
+        // Carry the meaning of accepted author directions forward; never
+        // reinterpret a prior marked scene cue as spoken player dialogue.
+        if (adaptive && typed?.isRoleplay == true)
+          'roleplaySegments': [
+            for (final segment in roleplaySegments(typed!.text))
+              {...segment, 'text': continuityExcerpt(segment['text']!, actionLimit)},
+          ],
         if (typed?.targetActorId != null) 'targetActorId': typed!.targetActorId,
         if (typed?.destinationId != null) 'destinationId': typed!.destinationId,
       });
@@ -480,7 +528,8 @@ ${rules is String ? rules : ''}
       final ceiling = hasRelevantRecall
           ? used + (intent.inputTokenBudget - used) * 65 ~/ 100
           : intent.inputTokenBudget;
-      if (!addRecent(latest, narrationLimit: adaptive ? 2000 : 1200, ceiling: ceiling) &&
+      if (!addRecent(latest, narrationLimit: adaptive ? 3600 : 1200, ceiling: ceiling) &&
+          !(adaptive && addRecent(latest, narrationLimit: 2000, ceiling: ceiling)) &&
           !addRecent(latest, actionLimit: 240, narrationLimit: 450, ceiling: ceiling) &&
           !addRecent(latest, actionLimit: 120, narrationLimit: 180, ceiling: ceiling)) {
         if (!addRecent(latest, actionLimit: 120, narrationLimit: 180)) {
