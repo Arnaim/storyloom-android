@@ -46,7 +46,7 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
-            'StoryYou',
+            'Storyloom',
             style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
           ),
           actions: [

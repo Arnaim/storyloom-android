@@ -124,7 +124,7 @@ class StoryExportService {
     // Basic signature check
     final app = data['app'] as String?;
     if (app != null && app != 'Storyloom') {
-      throw FormatException('Unrecognized legacy story export source: "$app".');
+      throw FormatException('Unrecognized file source: expected "Storyloom", got "$app".');
     }
 
     final type = data['type'] as String?;
@@ -137,7 +137,7 @@ class StoryExportService {
       return _importSingleStory(data);
     } else {
       throw const FormatException(
-          'Unrecognized legacy story export file format: missing "type" or "story" key.');
+          'Unrecognized Storyloom export file format: missing "type" or "story" key.');
     }
   }
 

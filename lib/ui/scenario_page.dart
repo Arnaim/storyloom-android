@@ -107,7 +107,7 @@ class _ScenarioPageState extends State<ScenarioPage> {
       builder: (context) => AlertDialog(
         title: const Text('API key required'),
         content: const Text(
-          'StoryYou needs an API key to generate stories. '
+          'Storyloom needs an API key to generate stories. '
           'You can add one in Settings.',
         ),
         actions: [

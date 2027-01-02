@@ -1,4 +1,4 @@
-name: storyyou
+name: storyloom
 description: "Create worlds. Become anyone. Write your own story."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.0.0-beta.15+15
+version: 1.8.0+3
 
 environment:
   sdk: ^3.13.2
@@ -47,8 +47,6 @@ dependencies:
   file_picker: ^13.3.1
 
 dev_dependencies:
-  integration_test:
-    sdk: flutter
   flutter_test:
     sdk: flutter
 
@@ -74,20 +72,6 @@ flutter:
   assets:
     - assets/covers/
     - assets/branding/
-    - assets/storyloom_v2/unhurried/
-    - assets/storyloom_v2/arcanum/
-    - assets/storyloom_v2/adventurers_under_one_roof/
-    - assets/storyloom_v2/analog_heart/
-    - assets/storyloom_v2/bullies/
-    - assets/storyloom_v2/ellen/
-    - assets/storyloom_v2/hollow_crown/
-    - assets/storyloom_v2/last_light/
-    - assets/storyloom_v2/ninth_hour/
-    - assets/storyloom_v2/ones_they_cast_aside/
-    - assets/storyloom_v2/only_human_beyond_border/
-    - assets/storyloom_v2/summoned_together/
-    - assets/storyloom_v2/tower/
-    - assets/storyloom_v2/villainess/
 
   fonts:
     - family: HankenGrotesk

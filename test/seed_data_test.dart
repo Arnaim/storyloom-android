@@ -4,9 +4,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:storyyou/data/database.dart';
-import 'package:storyyou/data/seed_scenarios.dart';
-import 'package:storyyou/models/scenario.dart';
+import 'package:storyloom/data/database.dart';
+import 'package:storyloom/data/seed_scenarios.dart';
+import 'package:storyloom/models/scenario.dart';
 
 void main() {
   setUpAll(() {
